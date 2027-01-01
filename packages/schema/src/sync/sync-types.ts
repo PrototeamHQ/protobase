@@ -27,6 +27,11 @@ export type SyncSourceOptions = {
   conflict?: SyncConflict
   /** How it lists its people. Without it every change is the app's there, and the source's here. */
   users?: SyncPeople
+  /**
+   * What each change sent adds to the source's record: `url` opens the change in the record's history here, for whoever
+   * may read that. It names nobody, so who changed what stays here. The map may not read these fields.
+   */
+  stamp?: (change: { url: string }) => SyncRow
 }
 
 /** An outside system that resources are kept in step with. */

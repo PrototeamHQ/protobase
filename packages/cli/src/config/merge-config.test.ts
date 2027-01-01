@@ -83,7 +83,7 @@ describe('mergeConfig', () => {
 
   it("gives the API its options from the config's top-level keys, by their names there", async () => {
     const options = await projectOptions(mergeConfig(source('app', { apiPath: '/api/v1', mcpEndpoint: false, runtimeUpdates: false, remoteResources: false, locale: 'nl', statementTimeoutMs: 500, url: 'https://x.example' })))
-    expect(options).toEqual({ basePath: '/api/v1', mcp: false, runtime: false, sources: false, locale: 'nl', statementTimeoutMs: 500 })
+    expect(options).toEqual({ origin: 'https://x.example', basePath: '/api/v1', mcp: false, runtime: false, sources: false, locale: 'nl', statementTimeoutMs: 500 })
   })
 
   it("offers every folder's mcp/tools.ts on the MCP endpoint, the extensions' first, and assistant/tools.ts only in the dock", async () => {

@@ -38,6 +38,8 @@ export const addressWords = {
   call: 'call',
   /** A record's earlier saved version shown read-only, by number, as a field type that keeps versions draws it. */
   version: 'version',
+  /** The change a record's history opens at, by the transaction that made it. */
+  change: 'change',
   /** The run a workflow's page shows on its graph, by its key. */
   run: 'run',
   /** The panel a focus page opens with, by a name its surface knows. */
@@ -108,6 +110,7 @@ const recordQuery = (address: Extract<AppAddress, { kind: 'record' }>) => {
   if (address.standard) query.set(addressWords.standard, 'true')
   if (address.call) query.set(addressWords.call, address.call)
   if (address.version !== undefined) query.set(addressWords.version, String(address.version))
+  if (address.change) query.set(addressWords.change, address.change)
   if (address.run) query.set(addressWords.run, address.run)
   if (address.panel) query.set(addressWords.panel, address.panel)
   if (address.item) query.set(addressWords.item, address.item)
@@ -171,6 +174,9 @@ const valuesQuery = (values: Readonly<Record<string, string>> = {}) => {
 // A version's number: a whole number from 1, or none for anything else
 const readVersion = (text: string | null) => (text !== null && /^[1-9]\d{0,8}$/.test(text) ? Number(text) : undefined)
 
+// A transaction's number, or none for anything else
+const readChange = (text: string | null) => (text !== null && /^[1-9]\d{0,17}$/.test(text) ? text : undefined)
+
 const filterLayout = (value: string | null): FilterLayout | undefined => (value === 'bar' || value === 'panel' ? value : undefined)
 
 /**
@@ -201,6 +207,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
     const standard = url.searchParams.get(addressWords.standard) === 'true'
     const call = url.searchParams.get(addressWords.call) === 'join'
     const version = readVersion(url.searchParams.get(addressWords.version))
+    const change = readChange(url.searchParams.get(addressWords.change))
     const run = url.searchParams.get(addressWords.run) || undefined
     const panel = url.searchParams.get(addressWords.panel) || undefined
     const item = url.searchParams.get(addressWords.item) || undefined
@@ -219,6 +226,7 @@ export const readAppPath = (pathAndQuery: string, pages: ReadonlySet<string>): A
       ...(standard && { standard }),
       ...(call && { call: 'join' as const }),
       ...(version !== undefined && { version }),
+      ...(change && { change }),
       ...(run && { run }),
       ...(panel && { panel }),
       ...(item && { item }),

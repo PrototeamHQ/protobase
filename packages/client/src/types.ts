@@ -29,6 +29,8 @@ export type HistoryChange = {
   after?: Record<string, unknown>
   /** Who made it through the API, with their name when the server knows it; `null` for a write from elsewhere. */
   actor: { id: string; name?: string } | null
+  /** What wrote for them, such as `sync:crm` for a change they made in a system the resource is synced with. */
+  via?: string
   /** The database role that wrote; `null` when unknown. */
   databaseRole: string | null
 }

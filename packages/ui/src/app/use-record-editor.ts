@@ -27,6 +27,9 @@ export type RecordEditorParams = {
   lines?: LinesDraft
 }
 
+/** A value as its editor takes it: booleans and files as they are stored, everything else as text. */
+export const asInput = (field: ResourceModel['fields'][string], value: unknown) => (['boolean', 'file'].includes(field.type) ? value : toDraft(value))
+
 const without = <V>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
 
 /**
@@ -67,8 +70,7 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     writeDraft(localStorage, draftKey, keep ? { etag: stored.etag, fields: kept, ...(lines?.order && { order: lines.order }) } : undefined)
   }, [draftKey, model, draft, lines?.order, stored.etag])
 
-  // Booleans and files are edited as they are stored; everything else as text
-  const value = (name: string) => (name in draft ? draft[name] : ['boolean', 'file'].includes(model.fields[name]!.type) ? stored.record[name] : toDraft(stored.record[name]))
+  const value = (name: string) => (name in draft ? draft[name] : asInput(model.fields[name]!, stored.record[name]))
 
   const change = (name: string, next: unknown) => {
     setErrors((current) => without(current, name))
@@ -91,7 +93,7 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     setConflicts(theirs)
   }
 
-  const patchOf = () => Object.fromEntries(changed.map(([name, entry]) => [name, toPatchValue(model.fields[name]!, entry)]))
+  const patchOf = (leaving: readonly string[]) => Object.fromEntries(changed.filter(([name]) => !leaving.includes(name)).map(([name, entry]) => [name, toPatchValue(model.fields[name]!, entry)]))
 
   const reject = (error: unknown) => {
     const found = fieldErrors(error)
@@ -99,9 +101,9 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     if (Object.keys(found).length > 0) setRejections((count) => count + 1)
   }
 
-  const saveRecordOnly = async () => {
+  const saveRecordOnly = async (patch: Record<string, unknown>) => {
     try {
-      await update.mutateAsync({ patch: patchOf(), etag: stored.etag })
+      await update.mutateAsync({ patch, etag: stored.etag })
     } catch (error) {
       if (isConflict(error)) await adoptLatest()
       else if (isApiError(error)) reject(error)
@@ -109,8 +111,8 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     }
   }
 
-  const saveBatch = async (linesPlan: LinesPlan) => {
-    const recordOps: BatchOp[] = fieldsDirty ? [{ op: 'update', resource: model.name, key: recordKey, data: patchOf(), etag: stored.etag }] : []
+  const saveBatch = async (linesPlan: LinesPlan, patch: Record<string, unknown>) => {
+    const recordOps: BatchOp[] = Object.keys(patch).length > 0 ? [{ op: 'update', resource: model.name, key: recordKey, data: patch, etag: stored.etag }] : []
     const ops = [...recordOps, ...linesPlan.ops]
     try {
       await client.batchWrite(ops)
@@ -132,11 +134,12 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     lines?.reset()
   }
 
-  const save = () =>
+  /** Saves the changes, but for those of the fields in `leaving`, which are dropped. */
+  const save = (leaving: readonly string[] = []) =>
     feedback.run(async () => {
       const linesPlan = lines?.plan()
-      if (linesPlan && linesPlan.ops.length > 0) await saveBatch(linesPlan)
-      else await saveRecordOnly()
+      if (linesPlan && linesPlan.ops.length > 0) await saveBatch(linesPlan, patchOf(leaving))
+      else await saveRecordOnly(patchOf(leaving))
       setDraft({})
       setConflicts({})
       setErrors({})
@@ -158,6 +161,9 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     change,
     save,
     dirty,
+    isChanged: (name: string) => changed.some(([other]) => other === name),
+    /** Whether anything else than these fields changed. */
+    dirtyBeside: (names: readonly string[]) => changed.some(([name]) => !names.includes(name)) || Boolean(lines?.dirty),
     discard,
     /** The changes on screen were brought back from this browser. */
     restored: showRestored && dirty,
@@ -173,8 +179,11 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     rejections,
     keepMine: (name: string) => setConflicts((current) => without(current, name)),
     useTheirs: (name: string) => {
+      setErrors((current) => without(current, name))
       setConflicts((current) => without(current, name))
       setDraft((current) => without(current, name))
     },
   }
 }
+
+export type RecordEditor = ReturnType<typeof useRecordEditor>

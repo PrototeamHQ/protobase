@@ -385,6 +385,8 @@ export type AppAddress =
        * workflow's graph: the record page shows it read-only, as its read view.
        */
       version?: number
+      /** The change its history shows, by the transaction that made it, wherever in the history it is. */
+      change?: string
       /** The run a workflow's page shows on its graph, by its key, on the version it ran on; `{{field}}` takes it from a record. */
       run?: string
       /** The panel a focus page opens with, by a name its surface knows (`?panel=`). */

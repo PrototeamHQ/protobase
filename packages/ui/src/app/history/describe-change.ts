@@ -7,7 +7,7 @@ import { text } from './messages'
 /** A field an update changed: its values as the list shows them, none for a sensitive field, whose values are never kept. */
 export type ChangedField = { name: string; label: string; before?: string; after?: string }
 
-export type DescribedChange = { who: string; verb: string; fields: ChangedField[] }
+export type DescribedChange = { who: string; verb: string; /** The system that brought it, when it names who did it there. */ via?: string; fields: ChangedField[] }
 
 /** Who made a change: their name, else their id; a write from outside the app names the database role. */
 export const changedBy = (change: HistoryChange) => {
@@ -30,5 +30,8 @@ export const describeChange = (change: HistoryChange, model: ResourceModel, view
   })
   // An update of only fields the record page does not show, such as one gone from the model, is still a change
   const verb = change.operation === 'update' && fields.length === 0 ? text('changedThis') : text(change.operation)
-  return { who: changedBy(change), verb, fields }
+  // A sync writes as `sync:<system>`; one that knows no person is named by its system alone
+  const source = change.via?.slice(change.via.indexOf(':') + 1)
+  const system = source !== undefined && source === model.sync?.source ? model.sync.label : source
+  return { who: changedBy(change), verb, ...(system !== undefined && change.actor?.id !== change.via && { via: system }), fields }
 }

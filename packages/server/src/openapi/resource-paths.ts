@@ -233,7 +233,7 @@ export const resourcePaths = (access: RequestAccess) => {
           tags: tag,
           summary: `The changes of a ${entry.name} record`,
           description: 'Newest first, with the same access as a get, a deleted record included. Each change carries only the fields the caller may read, never a sensitive value; an update of only other fields is left out.',
-          parameters: [param('key'), query('page_size', 'Changes per page, at most 100 (default 20)', { type: 'integer' }), query('page_token', 'The next_page_token of the previous page')],
+          parameters: [param('key'), query('page_size', 'Changes per page, at most 100 (default 20)', { type: 'integer' }), query('page_token', 'The next_page_token of the previous page'), query('transaction', 'Only the change this transaction made')],
           responses: {
             200: {
               description: 'A page of changes',

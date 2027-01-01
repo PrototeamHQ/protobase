@@ -886,7 +886,8 @@
           "reader": {
             "reads": [
               "resource",
-              "record_key"
+              "record_key",
+              "transaction"
             ]
           }
         },

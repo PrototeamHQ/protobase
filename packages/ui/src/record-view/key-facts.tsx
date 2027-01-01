@@ -1,11 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { cn } from '../lib/cn'
 
 export type KeyFact = {
   label: string
   value: ReactNode
   /** Drawn above the value in place of the label, which screen readers and the tooltip still give. */
   icon?: LucideIcon
+  /** A sign beside the label, such as of a value that waits for someone. */
+  mark?: ReactNode
 }
 
 /**
@@ -15,9 +18,9 @@ export type KeyFact = {
  */
 export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
   <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:flex sm:flex-wrap sm:gap-x-10">
-    {facts.map(({ label, value, icon: Icon }) => (
+    {facts.map(({ label, value, icon: Icon, mark }) => (
       <div key={label} title={label} className="flex min-w-0 flex-col gap-1.5">
-        <dt className="text-muted-foreground">
+        <dt className={cn('text-muted-foreground', Boolean(mark) && 'flex items-center gap-1.5')}>
           {Icon ? (
             <>
               <Icon className="size-5" aria-hidden />
@@ -26,6 +29,7 @@ export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
           ) : (
             label
           )}
+          {mark}
         </dt>
         <dd className="min-w-0 break-words text-base font-semibold text-foreground">{value}</dd>
       </div>

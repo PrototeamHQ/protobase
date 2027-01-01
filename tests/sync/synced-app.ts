@@ -44,6 +44,10 @@ export type AppOptions = {
   refusal?: SyncPush['refusal']
   /** Whether the source's people are matched with the app's users, Ada and Ben. */
   users?: boolean
+  /** Whether each change sent leaves a link in the source's `internal` field. */
+  stamp?: boolean
+  /** Where the app is served, for links to it. Default `appAt` with a stamp. */
+  origin?: string
   /** Whether requests are signed in to as the person themselves. */
   ownSignIn?: boolean
   conflict?: SyncConflict
@@ -55,6 +59,9 @@ export type AppOptions = {
 
 /** The app's own users, whose addresses two of the mock's people have. */
 const accounts: Record<string, string> = { 'ada@crm.test': 'user-ada', 'ben@crm.test': 'user-ben' }
+
+/** Where the app with a stamp is served. */
+export const appAt = 'https://app.test'
 
 /** A statement as text. */
 export const sqlOf = (text: string) => sql<any>`${sql.raw(text)}`
@@ -98,12 +105,13 @@ const mapOf = ({ map, push = true, scoreConflict }: AppOptions): Record<string, 
   }
 
 const resources = (url: string, options: AppOptions) => {
-  const { push = true, readFirst = true, conflict, users = false } = options
+  const { push = true, readFirst = true, conflict, users = false, stamp = false } = options
   const crm = syncSource({
     name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', tell: options.tell ?? (() => ['user-admin']),
     // Signed in as the person whose change it is, beside the token of the app.
     headers: ({ user }) => ({ authorization: 'Bearer mock', ...(user && { 'x-signed-in': user.email }) }),
     ...(conflict && { conflict }),
+    ...(stamp && { stamp: ({ url: link }: { url: string }) => ({ internal: link }) }),
     ...(users && { users: { ...(options.ownSignIn && { ownSignIn: true }), path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
   })
   const bare = resource('companies').table('companies')
@@ -147,7 +155,7 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
   if (options.notifications) await pg.exec(notificationsSchemaSql())
 
   const start = async (given = built) => {
-    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs } })
+    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs, ...((options.origin ?? options.stamp) && { origin: options.origin ?? appAt }) } })
     const runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 2, onError: (error) => errors.push(error) })
     return { admin, runtime }
   }
@@ -187,7 +195,7 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
     /** A record's changes the source does not have, as its page reads them. */
     recordSync: (id: number) => ask('GET', `contacts/${id}:sync`),
     /** A record's history as its page reads it, newest first. */
-    history: async (id: number) => ((await ask('GET', `contacts/${id}:history`)) as { items: any[] }).items,
+    history: async (id: number, query = '') => ((await ask('GET', `contacts/${id}:history${query}`)) as { items: any[] }).items,
     remove: (id: number) => running.admin.request(`/api/v1/contacts/${id}`, { method: 'DELETE', headers: { 'if-match': '*' } }),
     /** The changes the source does not have yet, by field. */
     pending: () => all(sql<any>`select "key", "field", "old_value", "new_value", "source_value", "state", "actor", "error" from sync.pending order by "key", "field"`),

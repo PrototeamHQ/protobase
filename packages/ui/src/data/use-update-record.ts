@@ -20,6 +20,8 @@ export const useUpdateRecord = (resource: string, key: KeyValue | readonly KeyVa
     mutationFn: ({ patch, etag }: UpdateArgs): Promise<LiveRecord> => client.update(resource, key, patch, etag),
     onSuccess: (stored) => {
       queryClient.setQueryData(keys.record(resource, encoded), stored)
+      // What the system it is synced with does not have yet, which the save changed
+      void queryClient.invalidateQueries({ queryKey: keys.recordSync(resource, encoded) })
       void queryClient.invalidateQueries({ queryKey: ['page', resource] })
       void queryClient.invalidateQueries({ queryKey: ['list', resource] })
       void queryClient.invalidateQueries({ queryKey: ['map', resource] })

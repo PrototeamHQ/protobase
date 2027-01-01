@@ -8,6 +8,8 @@ export const crm = syncSource({
   headers: () => ({ authorization: `Bearer ${process.env.CRM_TOKEN}` }),
   // Who has an account on both sides, by their address.
   users: { path: 'users', rows: 'data', id: 'id', email: 'email', name: 'name' },
+  // A link to the change here, in a field made for it there.
+  stamp: ({ url }) => ({ custom: { modified_in: url } }),
 })
 
 // How this system's lists are asked: 100 rows a page, going on after the last row by a time and its id.

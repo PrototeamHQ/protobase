@@ -213,9 +213,9 @@ export const createClient = (options: ClientOptions = {}) => {
   const createFrom = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], action: string, inputs: Record<string, unknown> = {}): Promise<Stored<Record<string, unknown>>> =>
     storedOf(await send({ method: 'POST', path: `${keyPath(resource, key)}:create`, body: { action, inputs } }), origin)
 
-  /** A page of a record's changes, newest first, for a resource with `.history()`; `pageToken` is the previous page's `nextPageToken`. */
-  const history = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken }: { pageSize?: number; pageToken?: string } = {}): Promise<HistoryPage> => {
-    const query = queryString({ page_size: pageSize, page_token: pageToken || undefined })
+  /** A page of a record's changes, newest first, for a resource with `.history()`; `pageToken` is the previous page's `nextPageToken`. `transaction` gives only the change that transaction made. */
+  const history = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], { pageSize, pageToken, transaction }: { pageSize?: number; pageToken?: string; transaction?: string } = {}): Promise<HistoryPage> => {
+    const query = queryString({ page_size: pageSize, page_token: pageToken || undefined, transaction })
     const body = (await (await send({ method: 'GET', path: `${keyPath(resource, key)}:history`, query })).json()) as { items: Array<Omit<HistoryChange, 'databaseRole'> & { database_role: string | null }>; next_page_token: string }
     return { items: body.items.map(({ database_role, ...change }) => ({ ...change, databaseRole: database_role })), nextPageToken: body.next_page_token }
   }

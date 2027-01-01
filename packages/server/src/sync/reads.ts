@@ -12,15 +12,16 @@ import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
+import type { TellAuthors } from './tell-authors'
 import type { TellStopped } from './tell-stopped'
 import { databaseNow, lockSynced, type ReadName, type Synced } from './synced'
 import { takeChanged, takeDeletes, takeNew, takeUnseen, type Taking } from './take-rows'
 
 /**
- * What a read needs of the app and of its job. `changes` is the schema of the change capture, and `match` finds the app's
- * users by address.
+ * What a read needs of the app and of its job. `changes` is the schema of the change capture, `match` finds the app's
+ * users by address, and `origin` is where the app is served.
  */
-export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped; match?: MatchUsers }
+export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped; tellAuthors: TellAuthors; match?: MatchUsers; origin?: string }
 
 type Read = Place & { rechecking: boolean; since: Date | null; started_at: Date | null; done_at: Date | null }
 
@@ -79,6 +80,7 @@ export const readPage = async (reading: Reading, synced: Synced, read: ReadName)
     await lockSynced(trx, synced)
     if (!sameRead(await readOf(trx, synced, read), at)) return 'overtaken'
     await take(trx, synced, taking, read, rows, requestedAt)
+    if (read === 'changed') await reading.tellAuthors(trx, synced)
     await answered(trx, sync.source.name)
     // Whether a recheck lacks too many records shows at its end, so a page of one does not say that is over.
     await works(trx, synced, read, at.rechecking ? 'fewer' : undefined)

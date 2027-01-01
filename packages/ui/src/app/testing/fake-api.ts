@@ -325,9 +325,10 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       const value = find(resource, key)[field] ?? null
       return reveal ? reveal(resource, key, field, value) : value
     },
-    history: async (resource: string, key: string, { pageSize = 20, pageToken = '' }: { pageSize?: number; pageToken?: string } = {}) => {
+    history: async (resource: string, key: string, { pageSize = 20, pageToken = '', transaction }: { pageSize?: number; pageToken?: string; transaction?: string } = {}) => {
       find(resource, key)
-      const newest = [...(history[`${resource}/${key}`] ?? [])].reverse()
+      // Each change here is of a transaction of its own, which has its id.
+      const newest = [...(history[`${resource}/${key}`] ?? [])].reverse().filter((change) => transaction === undefined || change.id === transaction)
       const start = Number(pageToken || 0)
       return { items: newest.slice(start, start + pageSize), nextPageToken: start + pageSize < newest.length ? String(start + pageSize) : '' }
     },

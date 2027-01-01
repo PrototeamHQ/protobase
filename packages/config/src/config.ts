@@ -74,7 +74,7 @@ type AppKeys = AppIdentity & {
 }
 
 /** The API's options (see `AdminOptions`), as data, four of them renamed so they read plainly beside the rest. */
-type ApiOptionKeys = Omit<AdminOptions, 'basePath' | 'roles' | 'writeHooks' | 'audit' | 'onUnhandledError' | 'assistant' | 'locale' | 'mcp' | 'runtime' | 'sources'> & {
+type ApiOptionKeys = Omit<AdminOptions, 'basePath' | 'origin' | 'roles' | 'writeHooks' | 'audit' | 'onUnhandledError' | 'assistant' | 'locale' | 'mcp' | 'runtime' | 'sources'> & {
   /** The path of the REST API; default `/api/v1` (`AdminOptions['basePath']`). */
   apiPath?: AdminOptions['basePath']
   /** The write hooks by name, run in this order inside each write's transaction; each is `hooks/<name>.ts`. */

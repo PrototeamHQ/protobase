@@ -47,7 +47,7 @@ description: The page of one record, with its sections, lines such as an invoice
 - [JSON fields on forms](/reference/ui-config/#names-and-columns): A JSON field, such as a workflow run's input, is edited on forms as JSON text and shown written out on several lines.
 - [Member fields](/reference/ui-config/#names-and-columns): A field that holds a list of people, such as a private channel's members, picks people from the app's directory by name on forms and shows them by avatar and name.
 - [Save feedback](/reference/ui-config/#the-record-page): A view shows saving on the Save button instead of in a toast.
-- [Save conflicts](/reference/ui-config/#editing-a-record): When someone else changed a record while you edited it, Save shows their value beside yours for each field you both changed, and you keep yours or take theirs.
+- [Save conflicts](/reference/ui-config/#editing-a-record): When someone else changed a record while you edited it, a sign at each field you both changed shows their value, and you keep yours or take theirs.
 - [Groups and tabs](/reference/ui-config/#groups): Parts of a record page sit under headings that open on click, or in tabs, and the open ones are kept in the address.
 - [Conditional tabs](/reference/ui-config/#tabs): A record page's tab shows only while a condition on the record holds, and opens at an address parameter the view names, such as `?branch=development`.
 - [Read-only values and a title badge](/reference/ui-config/#read-only-values-and-a-title-badge): Read-only fields show as values, and one field can show as a badge beside the title.
