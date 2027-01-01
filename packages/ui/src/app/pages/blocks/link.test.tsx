@@ -48,6 +48,7 @@ describe('LinkBlock', () => {
 
   it('loads a path the server serves outside the app in this tab, and opens a web address in a new one', () => {
     expect(html(node('Link', { href: '/start' }, ['Finish signing up']))).toBe(`<a href="/start" ${look}>Finish signing up</a>`)
+    expect(html(node('Link', { href: '/files/a.pdf', newTab: true }, ['Steps']))).toBe(`<a href="/files/a.pdf" ${look} target="_blank" rel="noreferrer">Steps</a>`)
     expect(html(node('Link', { href: 'https://example.com' }, ['Site']))).toBe(`<a href="https://example.com" ${look} target="_blank" rel="noreferrer">Site</a>`)
   })
 
