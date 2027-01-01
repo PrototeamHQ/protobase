@@ -2,7 +2,7 @@
 
 Contacts, products, stock, quotes, orders, invoices and staff come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: its organizations and users, the old payroll table, and columns of its own on orders, stock moves and locations.
 
-A real Postgres 18 database for the sample ERP: five schemas plus one legacy schema, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
+A real Postgres 18 database for the sample ERP: seven schemas, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
 
 ## Start
 
@@ -31,7 +31,8 @@ Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` 
 | `crm` | `companies` (trigram index on `name`), `people`, `tags`, `company_tags` (join table with `added_by`, `added_at`) |
 | `catalog` | `categories` (`parent_id` tree with `position`), `products` (bigint identity, `jsonb attributes`, soft delete via `deleted_at`) |
 | `sales` | `quotes`, `orders` and `invoices` (enum `invoice_status`), each with its lines: `quote_lines`, `order_lines` and `invoice_lines` (`position`, generated `line_total`) |
-| `inventory` | `warehouses`, `locations` (with the ERP's `ltree path`), `stock_moves` (with the ERP's `unit_cost`), `stock_levels` (kept in step with the moves by triggers) |
+| `stock` | `warehouses`, `locations` (with the ERP's `ltree path`), `stock_moves` (with the ERP's `unit_cost`), `stock_levels` (kept in step with the moves by triggers) |
+| `inventory` | The ERP's stock from before it took the stock module, in tables of the same names. Nothing reads or fills them any more |
 | `hr` | `employees`, and the ERP's own `"EMP_MASTER"` (legacy, uppercase columns) with the same people |
 
 Every table has `organization_id` except `countries`, `currencies` and `organizations` itself: text in the modules' tables, an integer reference to `core.organizations` in the ERP's own. The seed creates two organizations (70/30 split of the volumes) so tenant isolation can be tested.

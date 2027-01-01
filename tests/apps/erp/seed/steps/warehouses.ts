@@ -39,6 +39,6 @@ function* locationRows(world: World) {
 }
 
 export const seedWarehouses = async (sql: Db, world: World) => {
-  await copyRows(sql, 'inventory.warehouses (id, organization_id, code, name, city, country_code, created_at, updated_at)', warehouseRows(world))
-  await copyRows(sql, 'inventory.locations (id, organization_id, warehouse_id, path, code, name, created_at, updated_at)', locationRows(world))
+  await copyRows(sql, 'stock.warehouses (id, organization_id, code, name, city, country_code, created_at, updated_at)', warehouseRows(world))
+  await copyRows(sql, 'stock.locations (id, organization_id, warehouse_id, path, code, name, created_at, updated_at)', locationRows(world))
 }

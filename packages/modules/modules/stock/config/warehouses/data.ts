@@ -1,8 +1,8 @@
 import { f, resource } from '@protobase/schema'
 
-/** inventory.warehouses. Unique: (organization_id, code) */
+/** stock.warehouses. Unique: (organization_id, code) */
 export const warehouses = resource('warehouses')
-  .table('inventory.warehouses')
+  .table('stock.warehouses')
   .fields({
     id: f.integer().readOnly().filterable().sortable().dbDefault(),
     organization_id: f.text().readOnly(),

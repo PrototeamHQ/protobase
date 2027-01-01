@@ -1,6 +1,6 @@
 import type { Db } from '../db/connection'
 
-const schemas = ['core', 'crm', 'catalog', 'sales', 'inventory', 'hr']
+const schemas = ['core', 'crm', 'catalog', 'sales', 'inventory', 'stock', 'hr']
 
 export const truncateAll = async (sql: Db) => {
   const tables = await sql`

@@ -32,13 +32,13 @@ describe.skipIf(!reachable)('query statistics on the medium erp database', () =>
     expect(estimate).toBeLessThan(filteredExact * 2)
   })
 
-  describe('seekToPosition on inventory.stock_moves.moved_at', () => {
+  describe('seekToPosition on stock.stock_moves.moved_at', () => {
     it('lands near the requested position in statistics mode', async () => {
       const total = await estimateCount(db, allStockMoves)
       expect(total).toBeGreaterThan(100_000)
       const target = Math.round(total / 2)
       const page = await seekToPosition(db, allStockMoves, { position: target, orderBy: [['moved_at', 'asc']], columns: ['moved_at'], limit: 1 })
-      const [{ below } = { below: 0 }] = await rows(`select count(*)::int below from inventory.stock_moves where moved_at < '${(page.rows[0]!.moved_at as Date).toISOString()}'`)
+      const [{ below } = { below: 0 }] = await rows(`select count(*)::int below from stock.stock_moves where moved_at < '${(page.rows[0]!.moved_at as Date).toISOString()}'`)
       expect(Math.abs(below - target)).toBeLessThan(total * 0.03)
     })
 

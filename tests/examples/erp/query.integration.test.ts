@@ -23,7 +23,7 @@ describe.skipIf(!reachable)('query layer against the seeded erp database', () =>
     // The small seed counts in a few milliseconds, as fast as any short timeout on some machines; another transaction
     // holding the table makes the count wait until the timeout fires, however fast the machine.
     await pg.begin(async lock => {
-      await lock`lock table inventory.stock_moves in access exclusive mode`
+      await lock`lock table stock.stock_moves in access exclusive mode`
       const slow = facetCounts(db, stockMoves, 'reference', undefined, { statementTimeoutMs: 50, scope })
       await expect(slow).rejects.toThrow(/statement timeout/)
     })
@@ -31,7 +31,7 @@ describe.skipIf(!reachable)('query layer against the seeded erp database', () =>
     expect(generous.length).toBeGreaterThan(0)
   })
 
-  describe('uncoveredColumns on inventory.stock_moves', () => {
+  describe('uncoveredColumns on stock.stock_moves', () => {
     const uncovered = async (source: string) => uncoveredColumns(stockMoves, await tableIndexes(db, stockMoves), { filter: check(stockMoves, source) }, scope)
 
     it('passes an indexed filter, the tenant pinning the first key of (organization_id, quantity)', async () => {
@@ -40,7 +40,7 @@ describe.skipIf(!reachable)('query layer against the seeded erp database', () =>
 
     it('names an unindexed column and the index to add', async () => {
       expect(await uncovered('reference = "no-such-reference"')).toEqual([
-        expect.objectContaining({ field: 'reference', suggestion: 'create index on "inventory"."stock_moves" ("reference")' }),
+        expect.objectContaining({ field: 'reference', suggestion: 'create index on "stock"."stock_moves" ("reference")' }),
       ])
     })
   })

@@ -33,8 +33,8 @@ const stockMoveFields = [
 export const orders = model('sales', 'orders', ['id'], orderFields, { tenant: 'organization_id' })
 /** Same table without tenant scoping, for table-wide estimates and statistics. */
 export const allOrders = model('sales', 'orders', ['id'], orderFields)
-export const stockMoves = model('inventory', 'stock_moves', ['id'], stockMoveFields, { tenant: 'organization_id' })
-export const allStockMoves = model('inventory', 'stock_moves', ['id'], stockMoveFields)
+export const stockMoves = model('stock', 'stock_moves', ['id'], stockMoveFields, { tenant: 'organization_id' })
+export const allStockMoves = model('stock', 'stock_moves', ['id'], stockMoveFields)
 
 /** AIP-160 text to a checked filter; throws with the checker's messages when it is invalid. */
 export const check = (target: ResourceModel, source: string) => {

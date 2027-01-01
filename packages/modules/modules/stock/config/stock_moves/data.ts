@@ -1,8 +1,8 @@
 import { f, resource } from '@protobase/schema'
 
-/** inventory.stock_moves. Without a warehouse the database takes the location's, and it keeps the stock levels in step. */
+/** stock.stock_moves. Without a warehouse the database takes the location's, and it keeps the stock levels in step. */
 export const stockMoves = resource('stock_moves')
-  .table('inventory.stock_moves')
+  .table('stock.stock_moves')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
     organization_id: f.text().readOnly(),

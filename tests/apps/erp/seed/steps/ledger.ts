@@ -82,7 +82,7 @@ const createLedger = (org: Org) => {
 export const seedLedger = async (sql: Db, world: World) => {
   for (const org of world.orgs) {
     const ledger = createLedger(org)
-    await copyRows(sql, 'inventory.stock_moves (id, organization_id, product_id, warehouse_id, location_id, kind, quantity, unit_cost, reference, moved_at, moved_by)', ledger.moves())
-    await copyRows(sql, 'inventory.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity, updated_at)', ledger.levels())
+    await copyRows(sql, 'stock.stock_moves (id, organization_id, product_id, warehouse_id, location_id, kind, quantity, unit_cost, reference, moved_at, moved_by)', ledger.moves())
+    await copyRows(sql, 'stock.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity, updated_at)', ledger.levels())
   }
 }

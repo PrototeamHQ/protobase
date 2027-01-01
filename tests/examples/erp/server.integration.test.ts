@@ -12,7 +12,7 @@ afterAll(async () => { await db.destroy() })
 
 /** The same table as stock_moves with an unindexed text column exposed as filterable. */
 const stockMoveReferences = resource('stock_move_references')
-  .table('inventory.stock_moves')
+  .table('stock.stock_moves')
   .fields({
     id: f.bigint().readOnly().filterable().sortable(),
     organization_id: f.text().readOnly(),
@@ -45,7 +45,7 @@ describe.skipIf(!reachable)('the scan guard against the seeded erp database', ()
     const problem = await response.json()
     expect(response.status).toBe(400)
     expect(problem.type).toBe('urn:protobase:problem:expensive-query')
-    expect(problem.suggestion).toBe('create index on "inventory"."stock_moves" ("reference")')
+    expect(problem.suggestion).toBe('create index on "stock"."stock_moves" ("reference")')
   })
 
   it('lets an indexed filter through on the large table', async () => {

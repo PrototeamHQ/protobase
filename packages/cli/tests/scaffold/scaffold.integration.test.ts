@@ -29,9 +29,14 @@ describe.skipIf(!reachable)('scaffold against the ERP database', () => {
 
   afterAll(() => rm(configDir, { recursive: true, force: true }))
 
-  it('declares the composite key of inventory.stock_levels', async () => {
-    expect(await read('stock_levels', 'data.ts')).toContain("export const stockLevels = resource('stock_levels')")
-    expect(await read('stock_levels', 'data.ts')).toContain('.primaryKey((r) => [r.product_id, r.location_id])')
+  // Two schemas have a table of this name, so each resource is named after its schema too.
+  it.each([
+    { schema: 'inventory', declared: "export const inventoryStockLevels = resource('inventory_stock_levels')" },
+    { schema: 'stock', declared: "export const stockStockLevels = resource('stock_stock_levels')" },
+  ])('declares the composite key of $schema.stock_levels', async ({ schema, declared }) => {
+    const data = await read(`${schema}_stock_levels`, 'data.ts')
+    expect(data).toContain(declared)
+    expect(data).toContain('.primaryKey((r) => [r.product_id, r.location_id])')
   })
 
   it('maps sales.invoices.status to the Postgres enum values', async () => {

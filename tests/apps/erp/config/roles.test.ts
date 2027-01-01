@@ -9,7 +9,7 @@ const as = (role: string) => ({ user: { id: 3, roles: [role] } })
 const orders = resource('orders').table('sales.orders').fields({ id: f.bigint(), owner_id: f.relation('users').optional().filterable() }).primaryKey((r) => r.id)
 
 // The stock module's resource with the cost config/stock/costs.ts adds.
-const stockMoves = resource('stock_moves').table('inventory.stock_moves').fields({ id: f.bigint(), quantity: f.integer(), ...moveCosts.fields }).primaryKey((r) => r.id)
+const stockMoves = resource('stock_moves').table('stock.stock_moves').fields({ id: f.bigint(), quantity: f.integer(), ...moveCosts.fields }).primaryKey((r) => r.id)
 
 describe('ERP roles on orders', () => {
   const rows = [

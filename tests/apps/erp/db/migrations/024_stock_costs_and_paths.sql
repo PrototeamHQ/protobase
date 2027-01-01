@@ -8,11 +8,11 @@
 -- protobase:breaks-older-code
 -- What the ERP keeps of stock beside the stock module (config/stock/): the cost of a moved product, and a location's
 -- place in its warehouse as a tree.
-alter table inventory.stock_moves add column unit_cost numeric(12, 2);
-alter table inventory.locations add column path ltree;
+alter table stock.stock_moves add column unit_cost numeric(12, 2);
+alter table stock.locations add column path ltree;
 
-create index locations_path_idx on inventory.locations using gist (path);
-create index locations_path_btree_idx on inventory.locations (organization_id, path);
+create index locations_path_idx on stock.locations using gist (path);
+create index locations_path_btree_idx on stock.locations (organization_id, path);
 
 -- protobase:record 78016d78-d0ef-4002-bfc3-c3427cffd880
 -- The row that records this migration as applied, which the server reads at startup.
