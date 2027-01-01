@@ -30,6 +30,7 @@ import { userTablesModule } from '../user-tables/user-tables-module'
 import { queryModule } from '../assistant/query-runner/query-module'
 import { assistantModule } from '../assistant/conversation-table/assistant-module'
 import { functionPrivilegesModule } from '../supabase-api/function-privileges-module'
+import { syncModule } from '../sync/sync-module'
 import type { ModuleInput, ModuleModel, SchemaModule } from './schema-module'
 import { latestModel } from './module-difference'
 
@@ -50,6 +51,7 @@ export const schemaModules = {
   history: historyModule,
   derived: derivedModule,
   effects: effectsModule,
+  sync: syncModule,
   notices: noticesModule,
   comments: commentsModule,
   webhooks: webhooksSchemaModule,

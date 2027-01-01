@@ -20,6 +20,7 @@ export const activityResource = (schema: string, { tenant }: { tenant: boolean }
       after: f.json().optional().readOnly(),
       changed: f.json().readOnly(),
       actor_id: f.text().optional().readOnly().filterable(),
+      via: f.text().optional().readOnly(),
       actor_roles: f.json().optional().readOnly(),
       database_role: f.text().optional().readOnly().filterable(),
       transaction: f.bigint().readOnly().filterable(),
@@ -42,6 +43,7 @@ export const activityView = view<ReturnType<typeof activityResource>>('record_hi
     before: r.before.label('Before'),
     after: r.after.label('After'),
     actor_id: r.actor_id.label('By'),
+    via: r.via.label('Via'),
     actor_roles: r.actor_roles.label('Acting as'),
     database_role: r.database_role.label('Database role'),
     changed: r.changed.label('Changed fields'),
@@ -52,5 +54,5 @@ export const activityView = view<ReturnType<typeof activityResource>>('record_hi
   .layout((r) => [
     l.section('Change', [r.resource, r.record_key, r.operation, r.changed]),
     l.section('Before and after', [r.before, r.after]),
-    l.sidebar([r.at, r.actor_id, r.actor_roles, r.database_role, r.transaction]),
+    l.sidebar([r.at, r.actor_id, r.via, r.actor_roles, r.database_role, r.transaction]),
   ])

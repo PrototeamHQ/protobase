@@ -1,0 +1,152 @@
+import { Kysely, sql } from 'kysely'
+import { f, resource, syncSource, type SyncPosition, type SyncRule } from '@protobase/schema'
+import { createAdmin, startJobs } from '@protobase/server'
+import { captureSchemaSql } from '@protobase/server/internal/migrations'
+import { openPostgresDatabase, statementTimeoutMs } from '../../test-support/postgres-database'
+import { startMockCrm, type Behaviour } from './mock-crm'
+
+export type AppOptions = {
+  recheck?: string
+  overlap?: string
+  /** How long a request may take. */
+  timeout?: string
+  pageSize?: number
+  /** Pages by a number of rows to skip. */
+  bySkip?: boolean
+  /** Asks by POST, with a cursor, or going on from the last row's time where the source sorts by one thing only. */
+  bySearch?: 'by cursor' | 'by time'
+  map?: Record<string, SyncRule>
+  /** Whether the source has a list of what was deleted. Default true. */
+  listsDeletes?: boolean
+  /** Whether a deleted contact is only marked as such. */
+  softDelete?: boolean
+  /** The type of the column that keeps a contact's id of the source. Default text. */
+  idAs?: 'integer'
+  /** How the source reads a time, when not as ISO. */
+  timeAs?: (at: Date) => string
+}
+
+/** A statement as text. */
+export const sqlOf = (text: string) => sql<any>`${sql.raw(text)}`
+
+const lists = ({ recheck, pageSize = 10, bySkip = false, listsDeletes = true, timeAs = (at) => at.toISOString() }: AppOptions) => {
+  const place = (time: string, { last, skip }: SyncPosition) => ({ size: pageSize, ...(bySkip ? { skip } : last && { at_time: last[time], at_id: last.id }) })
+  return {
+    rows: 'rows',
+    key: { from: 'id', into: 'external_id' },
+    everything: (at: SyncPosition) => ({ order: 'newest', ...place('created', at) }),
+    changed: (at: SyncPosition) => ({ since: timeAs(at.since), ...place('modified', at) }),
+    ...(listsDeletes && { deleted: (at: SyncPosition) => ({ only: 'deleted', since: timeAs(at.since), ...place('deleted', at) }) }),
+    ...(bySkip && { bySkip }),
+    ...(recheck && { recheck }),
+  }
+}
+
+const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.toISOString() }: AppOptions) => {
+  if (!bySearch) return {}
+  const ask = (body: Record<string, unknown>) => ({ request: { method: 'POST', path: `${path}/search`, body: { size: pageSize, ...body } } })
+  const after = ({ cursor }: SyncPosition) => cursor && { after: cursor }
+  return {
+    cursor: 'next.after',
+    everything: (at: SyncPosition) => ask({ order: 'newest', ...after(at) }),
+    changed: (at: SyncPosition) => ask(bySearch === 'by time' ? { since: at.last?.modified ?? timeAs(at.since) } : { since: timeAs(at.since), ...after(at) }),
+    deleted: (at: SyncPosition) => ask({ only: 'deleted', since: timeAs(at.since), ...after(at) }),
+  }
+}
+
+const resources = (url: string, options: AppOptions) => {
+  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }) })
+  const companies = resource('companies').table('companies')
+    .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional() })
+    .primaryKey((r) => r.id)
+    .sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
+  const bare = resource('contacts').table('contacts')
+    .fields({
+      id: f.integer().readOnly().dbDefault(), external_id: (options.idAs === 'integer' ? f.integer() : f.text()).optional().readOnly(), name: f.text().readOnly(), email: f.text().optional().readOnly(), phone: f.text().optional().readOnly(), score: f.integer().readOnly(), company_id: f.relation('companies').optional().readOnly(),
+      // Ours alone, which the map does not name.
+      note: f.text().optional(), local_status: f.text().dbDefault(), deleted_at: f.timestamp().optional().readOnly(),
+    })
+    .primaryKey((r) => r.id)
+  const contacts = (options.softDelete ? bare.softDelete((r) => r.deleted_at) : bare).sync(crm, {
+    path: 'contacts', ...lists(options), ...searches('contacts', options),
+    map: options.map ?? { name: { from: (row) => `${row.first} ${row.last}` }, email: 'email', phone: 'phone', score: 'score', company_id: { from: 'company.id', matchBy: 'external_id' } },
+  })
+  // Contacts first, so their companies are not here yet when they arrive.
+  return [contacts, companies]
+}
+
+const tables = ({ idAs = 'text' }: { idAs?: string }) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique);
+  create table contacts (id integer generated always as identity primary key, external_id ${idAs} unique, name text not null default '', email text, phone text, score integer not null default 1 check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open', deleted_at timestamptz);
+  create index on contacts (company_id);`
+
+/** An app with contacts and companies synced from a mock CRM, on a Postgres database of its own, with its real jobs. */
+export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptions = {}) => {
+  const crm = await startMockCrm(behaviour)
+  const pg = await openPostgresDatabase('jobs')
+  const db = new Kysely<any>({ dialect: pg.dialect })
+  const errors: unknown[] = []
+  const built = resources(crm.url, options)
+  await pg.exec(tables(options))
+  await pg.exec(captureSchemaSql(built.map((one) => one.toModel())))
+
+  const start = async (given = built) => {
+    const admin = await createAdmin({ resources: given, db, authenticate: () => ({ user: { id: 'user-ada', roles: ['admin'] } }), options: { statementTimeoutMs } })
+    const runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 2, onError: (error) => errors.push(error) })
+    return { admin, runtime }
+  }
+  let running = await start()
+  const all = async <Row = any>(query: ReturnType<typeof sql<Row>>) => (await query.execute(db)).rows
+  const settled = async () => {
+    const { drained } = await running.runtime.drain(20)
+    if (!drained) throw new Error('The jobs did not end')
+  }
+  const ask = async (method: string, path: string, body?: unknown) => {
+    const response = await running.admin.request(`/api/v1/${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }), headers: { 'content-type': 'application/json', 'if-match': '*' } })
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    return response.json() as Promise<any>
+  }
+
+  const app = {
+    crm, db, errors, all, ask, settled,
+    /** Starts a poll and does not wait for it. */
+    startPoll: () => running.admin.jobs.find((one) => one.name === 'sync.poll.crm')!.enqueue(db),
+    poll: async () => {
+      await app.startPoll()
+      await settled()
+    },
+    /** Asks for a page of everything once more, as a job does that waited while another read the last one. */
+    readEverything: async () => {
+      await running.admin.jobs.find((one) => one.name === 'sync.everything')!.enqueue(db, { resource: 'contacts' })
+      await settled()
+    },
+    contact: async (externalId: string) => (await all(sql<any>`select * from contacts where external_id = ${externalId}`))[0],
+    /** The errors of the jobs in the admins' list of failed jobs, oldest first. */
+    failedJobs: async () => ((await ask('GET', 'failed_jobs?page_size=100&order_by=failed_at')) as { items: { error: string }[] }).items.map((one) => one.error),
+    /** Why each read fails, by resource and read. */
+    failing: () => all(sql<{ resource: string; read: string; error: string }>`select "resource", "read", "error" from sync.reads where "failed_at" is not null order by 1, 2`),
+    /** The rows that could not be taken, and why. */
+    problems: () => all(sql<{ resource: string; remote_key: string; problem: string }>`select "resource", "remote_key", "problem" from sync.problems`),
+    /** Ours and theirs side by side, as the map makes them. */
+    differences: async () => {
+      const ours = await all(sql<any>`select t.external_id as id, t.name, coalesce(t.email, '') as email, coalesce(t.phone, '') as phone, t.score, c.external_id as company from contacts t left join companies c on c.id = t.company_id`)
+      const theirs = [...crm.records.contacts.values()].map((one) => ({ id: one.id, name: `${one.first} ${one.last}`, email: one.email, phone: one.phone, score: one.score, company: one.company?.id ?? null }))
+      const texts = (rows: any[]) => new Set(rows.map((row) => JSON.stringify(row)))
+      const [a, b] = [texts(ours), texts(theirs)]
+      return { onlyOurs: [...a].filter((one) => !b.has(one)), onlyTheirs: [...b].filter((one) => !a.has(one)), count: ours.length }
+    },
+    /** Stops the jobs and starts them again as a new process, with another map when given. */
+    restart: async (changed?: AppOptions) => {
+      await running.runtime.stop()
+      running = await start(changed ? resources(crm.url, { ...options, ...changed }) : built)
+    },
+    close: async () => {
+      await running.runtime.stop()
+      await pg.close()
+      await crm.close()
+    },
+  }
+  return app
+}
+
+export const equal = (count: number) => ({ onlyOurs: [], onlyTheirs: [], count })
+export type SyncedApp = Awaited<ReturnType<typeof openSyncedApp>>

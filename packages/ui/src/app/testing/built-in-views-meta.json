@@ -215,6 +215,16 @@
           "sortable": false,
           "aliases": []
         },
+        "via": {
+          "name": "via",
+          "column": "via",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
         "actor_roles": {
           "name": "actor_roles",
           "column": "actor_roles",
@@ -855,6 +865,9 @@
         "actor_id": {
           "label": "By"
         },
+        "via": {
+          "label": "Via"
+        },
         "actor_roles": {
           "label": "Acting as"
         },
@@ -896,6 +909,7 @@
           "fields": [
             "at",
             "actor_id",
+            "via",
             "actor_roles",
             "database_role",
             "transaction"

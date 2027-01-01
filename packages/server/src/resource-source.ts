@@ -1,7 +1,7 @@
 import { isMailTemplate } from './mail/template/is-mail-template'
 import type { z } from 'zod'
 import { isDialogDefinition, isDocumentDefinition, isLocaleFiles, isPageDefinition, isShellSource, isTranslations, localeTranslations, mergeTranslations, type DialogDefinition, type DocumentDefinition, type PageDefinition } from '@protobase/layout'
-import type { AccessSource, BottomBarSource, ComputedReveal, Effect, ReaderDefinition, EventMatch, FileProcessor, Preparer, UserMenuSource, ViewModel } from '@protobase/schema'
+import type { AccessSource, BottomBarSource, ComputedReveal, Effect, ReaderDefinition, EventMatch, FileProcessor, Preparer, SyncDefinition, UserMenuSource, ViewModel } from '@protobase/schema'
 import { isSubscription } from './webhooks/subscription'
 
 type FieldSource = { schema: z.ZodType; meta: { readOnly: boolean; nullable: boolean; file?: { derive?: Record<string, FileProcessor> } } }
@@ -19,6 +19,8 @@ export type ResourceSource = AccessSource & {
   eventMatches?(): Record<string, EventMatch<any>>
   /** Its effects, its fields' and its own, by name. */
   effectDefinitions?(): Record<string, Effect>
+  /** Its sync with an outside system, with its code. */
+  syncDefinition?(): SyncDefinition | undefined
   /** Its reader fields' code, by name. */
   readerDefinitions?(): Record<string, ReaderDefinition>
 }

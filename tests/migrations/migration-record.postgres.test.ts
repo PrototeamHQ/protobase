@@ -229,7 +229,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
     const text = await readFile(file, 'utf8')
     expect(text).toContain("-- The change capture the resources' events and history need: at step 1 (outbox), its capture at version 1, its triggers of notes, logs.")
-    expect(text).toContain('-- The history table of the resources with history: at step 1 (history).')
+    expect(text).toContain('-- The history table of the resources with history: at step 2 (history-via).')
     await database.exec(text)
     expect((await migrateModels(project, auth, captured, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()

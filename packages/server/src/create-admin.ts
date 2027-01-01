@@ -78,6 +78,7 @@ import type { ResourceChange } from './changes/resource-change'
 import { createDerived } from './derived/derived-values'
 import { setRunningEffects } from './effects/current-effects'
 import { createEffects } from './effects/effects-runtime'
+import { createSync } from './sync/sync-runtime'
 import type { DerivedCompute } from './derived/run-derived'
 import { changesSchema, type EventsOptions } from './changes/events-options'
 import { appOrigin } from './comments/app-origin'
@@ -825,10 +826,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The outbox's dispatch is the effects' source of changes.
   const effects = createEffects({ deps, schema: changes })
   if (effects) setRunningEffects(effects)
+  const sync = createSync({ deps, changes })
   const onChanges = [engine?.onChanges, derived?.onChanges, effects?.intake, relay?.onChanges].filter((hook) => hook !== undefined)
   const webhooks = createWebhooks({ deps, subscriptions, functions: apiFunctions, channels, live: refresh, schema: changes, log: (line) => console.log(line), ...(table && { table }), ...(onChanges.length > 0 && { onChanges: async (trx: Db, batch: readonly ResourceChange[]) => { for (const hook of onChanges) await hook(trx, batch) } }) })
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
+  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(sync ? sync.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
 }

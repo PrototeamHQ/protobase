@@ -15,6 +15,8 @@ import { derivedProblems } from './derived/derived-problems'
 import type { Effect } from './effects/effect-types'
 import type { EffectModel } from './effects/effect-model'
 import { effectProblems } from './effects/effect-problems'
+import { syncModel, syncProblems } from './sync/sync-model'
+import type { SyncDefinition } from './sync/sync-types'
 import { lookupProblems } from './lookup/lookup-problems'
 import { readerProblems } from './reader/reader-problems'
 import type { ReaderCompute } from './reader/reader-types'
@@ -50,6 +52,7 @@ export type ResourceState = {
   buckets?: BucketsModel
   derived?: DerivedModel[]
   effects?: Effect[]
+  sync?: SyncDefinition
   /** Its reader fields (`.reader()`), by name: the field each is shown as, the fields it reads and its code. */
   readers?: Record<string, { field: AnyField; reads: string[]; compute: ReaderCompute }>
 }
@@ -163,6 +166,7 @@ const assembleModel = (state: ResourceState): ResourceModel => {
     ...(state.checks && { checks: Object.fromEntries(Object.entries(state.checks).map(([name, check]) => [name, { ...check }])) }),
     ...(state.buckets && { buckets: structuredClone(state.buckets) }),
     ...(state.derived && { derived: state.derived.map((value) => ({ ...value, reads: [...value.reads] })) }),
+    ...(state.sync && { sync: syncModel(state.sync) }),
     ...(effectsOf(state).length > 0 && { effects: effectsOf(state).map(({ effect, field }) => effectModel(effect, field)) }),
   }
 }
@@ -347,7 +351,7 @@ const liveReadsProblems = (model: ResourceModel) => {
 export const buildResourceModel = (state: ResourceState): ResourceModel => {
   const model = assembleModel(state)
   const events = state.events && buildEventModels(model, state.events)
-  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...readerProblems(model), ...(events?.problems ?? [])]
+  const problems = [...sensitiveProblems(model), ...encryptedProblems(model), ...fileProblems(model), ...sharedTargetProblems(model), ...positionProblems(model), ...parentProblems(model), ...linkProblems(model), ...aiProblems(model), ...openExistingProblems(model), ...checksProblems(model), ...computedProblems(model), ...bucketsProblems(model), ...derivedProblems(model), ...effectProblems(model), ...syncProblems(model, state.sync), ...liveReadsProblems(model), ...historyIgnoreProblems(model), ...lookupProblems(model, state.fields ?? {}), ...readerProblems(model), ...(events?.problems ?? [])]
   if (problems.length > 0) throw new Error(`Resource "${model.name}": ${problems.join('; ')}`)
   return events && events.events.length > 0 ? { ...model, events: events.events } : model
 }
