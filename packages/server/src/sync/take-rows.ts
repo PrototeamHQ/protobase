@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { idText, mapRow, valueAt, withoutId, type MappedRow } from './map-row'
-import { keepProblems } from './problems'
+import { dropUnlisted, keepProblems } from './problems'
 import { matchRelations } from './relations'
 import { sourceKeys } from './source-keys'
 import { field, type Synced } from './synced'
@@ -129,7 +129,9 @@ export const takeUnseen = async (trx: Db, synced: Synced): Promise<string | unde
   const { rows: gone } = await sql<{ key: string }>`select t.${remote}::text as key from ${ours}
     and not exists (select 1 from "sync"."seen" s where s."resource" = ${synced.name} and s."remote_key" = t.${remote}::text)`.execute(trx)
   if (gone.length > 1 && gone.length > count!.ours * deletedShare) return `The source no longer lists ${gone.length} of ${count!.ours} records, so none was deleted`
-  await takeDeleted(trx, synced, gone.map((one) => one.key))
+  const keys = gone.map((one) => one.key)
+  await takeDeleted(trx, synced, keys)
+  await dropUnlisted(trx, synced, keys)
   await sql`delete from "sync"."seen" where "resource" = ${synced.name}`.execute(trx)
   return
 }

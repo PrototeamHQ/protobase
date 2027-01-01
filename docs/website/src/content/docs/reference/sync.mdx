@@ -71,7 +71,7 @@ What the map does not name is dropped. A field gets its value from:
 - **A function of the row**, for a value the row has in parts.
 - **A related record**: `{ from: 'company.id', matchBy: 'external_id' }` finds the company whose `external_id` is that value. A record that is not here yet is filled in once it comes. A value that several records hold is left empty.
 
-Values are converted to the type of the field as in an [import](/reference/ui-config/#importing-records), a time without a zone being UTC. A row with a value that does not fit is left out and the others go in. [Sync issues](#sync-issues-and-sync-log) lists which rows and why, until a later read brings one that fits.
+Values are converted to the type of the field as in an [import](/reference/ui-config/#importing-records), a time without a zone being UTC. A row with a value that does not fit is left out and the others go in. [Sync issues](#sync-issues-and-sync-log) lists which rows and why, until a later read brings one that fits, or a recheck no longer finds the row.
 
 A field the map does not name, such as `note` above, is yours: no read changes or clears it. It has to be optional or have a database default, or new records cannot come in.
 
