@@ -8,6 +8,8 @@ export type UseListParams = {
   orderBy?: string
   pageSize?: number
   fields?: string[]
+  /** Keeps to the records the reader may do this on, as `client.list`'s `can`. */
+  can?: string
   /** Names the records relations point at, as `client.list`'s `labels`: `{ product_id: 'name' }`. */
   labels?: Record<string, string>
   /** Start at this page token instead of the first page, for example one from `useAnchors`. */
@@ -21,15 +23,15 @@ export type UseListParams = {
 
 type Row = Record<string, unknown>
 
-type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fields' | 'labels' | 'startToken' | 'live'>
+type ListRequest = Pick<UseListParams, 'filter' | 'orderBy' | 'pageSize' | 'fields' | 'can' | 'labels' | 'startToken' | 'live'>
 
 /** Infinite pages of a resource, following `next_page_token`, as `useList` reads them. */
-export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, labels, startToken = '', live }: ListRequest) => {
+export const listPagesQuery = (client: Client, resource: string, { filter, orderBy, pageSize = 50, fields, can, labels, startToken = '', live }: ListRequest) => {
   const text = filterText(filter) ?? ''
   return {
-    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(labels ? [labels] : []), ...(live ? [liveListMark, live === true ? 0 : live.every] : [])],
+    queryKey: [...keys.list(resource, text, orderBy ?? '', pageSize, startToken), fields?.join(',') ?? '', ...(can === undefined ? [] : [{ can }]), ...(labels ? [labels] : []), ...(live ? [liveListMark, live === true ? 0 : live.every] : [])],
     initialPageParam: startToken,
-    queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, labels, pageToken: pageParam, ...(live && { live }) }),
+    queryFn: ({ pageParam }: { pageParam: string }): Promise<ListPage<Row>> => client.list(resource, { filter: text, orderBy, pageSize, fields, can, labels, pageToken: pageParam, ...(live && { live }) }),
     getNextPageParam: (last: ListPage<Row>) => last.nextPageToken || undefined,
   }
 }

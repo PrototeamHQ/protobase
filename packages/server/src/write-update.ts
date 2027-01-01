@@ -5,6 +5,7 @@ import { bindingOf } from './encryption/binding'
 import { sealValues } from './encryption/seal-values'
 import { attachFiles } from './files/attach'
 import { checkMailSenders } from './personal-mail/check-mail-senders'
+import { checkPicks } from './picks'
 import type { ScheduledDelete } from './files/cleanup-schedule'
 import { badRequest } from './problem'
 import { fetchRecord, updateRecord, type StoredRecord } from './records'
@@ -31,7 +32,7 @@ export const planUpdate = async (trx: Db, access: RequestAccess, key: (string | 
   if (!current) throw missing(entry)
   checkPrecondition(current, ifMatch, required)
   // The rules see the mail senders as they are stored.
-  const checked = checkRules(access, 'update', await checkMailSenders(access, validateFields(access, 'update', body), current.record), current.record)
+  const checked = checkRules(access, 'update', await checkPicks(access, await checkMailSenders(access, validateFields(access, 'update', body), current.record), current.record, trx), current.record)
   // The rules check what the caller sent, and again what `.prepare()` returns.
   const values = await prepareValues(trx, access, 'update', await attachFiles(access, checked, current.record), current.record)
   const changing = Object.keys(values).length > 0

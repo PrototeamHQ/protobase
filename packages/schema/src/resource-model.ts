@@ -89,7 +89,7 @@ export const fieldModel = (name: string, field: AnyField): FieldModel => {
     ...(meta.strongSignIn && { strongSignIn: { minutes: meta.strongSignIn.minutes } }),
     ...(meta.enumValues && { enumValues: [...meta.enumValues] }),
     ...(meta.relation && {
-      relation: { resource: meta.relation.resource, columns: meta.relation.columns ?? [column] },
+      relation: { resource: meta.relation.resource, columns: meta.relation.columns ?? [column], ...(meta.relation.picks && { picks: meta.relation.picks }) },
     }),
     ...(meta.file && {
       file: {

@@ -37,7 +37,7 @@ export const batchable = (deps: Deps, access: RequestAccess, request: WriteReque
   const files = Boolean(deps.files) && fields.some((field) => field.file)
   if (request.operation === 'delete') return !files && (request.ifMatch === null || ifMatchCheckable(entry, request.ifMatch))
   return request.ifMatch !== null && ifMatchCheckable(entry, request.ifMatch) && !entry.source.preparers?.length && entry.source.validators.length === 0
-    && !resolved.rowFilter.update && !files && !fields.some((field) => field.type === 'mail_sender')
+    && !resolved.rowFilter.update && !files && !fields.some((field) => field.type === 'mail_sender' || field.relation?.picks)
 }
 
 /**

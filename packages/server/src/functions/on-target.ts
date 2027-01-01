@@ -2,6 +2,7 @@ import type { ScopedDb } from '@protobase/query'
 import { parseCapability } from '@protobase/schema/internal'
 import { forbidden } from '../problem'
 import { actionRows, type ActionAccess } from '../record-grants/actions'
+import type { Picks } from '../picks'
 import { targetKey } from '../record-grants/path'
 import type { Session } from '../types'
 import type { FunctionRecords, TargetRecords } from './records'
@@ -9,6 +10,8 @@ import type { FunctionRecords, TargetRecords } from './records'
 export type FunctionAccess = ActionAccess & {
   /** A targeted handler's `records`, in the transaction that holds its target. */
   targetRecords?: (session: Session, db: ScopedDb) => TargetRecords
+  /** Those of these keys that a picker of such records does not offer the caller (`notOffered`). */
+  notOffered?: (session: Session, picks: Picks, keys: readonly unknown[]) => Promise<unknown[]>
 }
 
 /** Runs `run` in a transaction that holds the target record, once the caller may run `capability`'s action on it. */

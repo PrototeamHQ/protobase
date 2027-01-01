@@ -102,6 +102,7 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
         label={relationLabel}
         invalid={invalid}
         choices={hints?.choices}
+        can={field.relation?.picks?.can}
         form={relationPicker.form}
         onChange={(next, label) => onChange({ key: next, label })}
       />
