@@ -656,6 +656,19 @@ describe('pruneView', () => {
     expect(list(without({ repairs: ['status'] }))).toEqual({ columns: ['number'], displays: [{ kind: 'timeline', name: 'timeline', start: 'bookedOn' }] })
     expect(list(without({ repairs: ['bookedOn'] }))).toEqual({ columns: ['number'] })
   })
+
+  it("keeps the details of a record's lines that the caller can read", () => {
+    const parts = resource('parts').table('parts').fields({ id: f.integer(), repair_id: f.relation('repairs').filterable(), position: f.integer().sortable(), note: f.text(), cost: f.text() }).primaryKey((r) => r.id).position((r) => r.position, { within: (r) => r.repair_id }).toModel()
+    const written = view<typeof repairs>('repairs').layout(() => [l.related('Parts', { resource: 'parts', field: 'repair_id', lines: { details: ['note', 'cost'] } })]).toModel()
+    const served = (...hidden: string[]) => {
+      const models = { ...all, parts: { ...parts, fields: Object.fromEntries(Object.entries(parts.fields).filter(([name]) => !hidden.includes(name))) } }
+      const [item] = pruneView(written, models.repairs, models).layout
+      return item?.kind === 'related' && item.lines
+    }
+    expect(served()).toEqual({ details: ['note', 'cost'] })
+    expect(served('cost')).toEqual({ details: ['note'] })
+    expect(served('note', 'cost')).toBe(true)
+  })
 })
 
 describe('prunePageDestinations', () => {

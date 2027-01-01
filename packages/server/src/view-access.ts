@@ -24,11 +24,12 @@ type Leads = { createPages: ReadonlySet<string>; pages?: ReadonlySet<string> }
 // a card's `time` or `tone` field they cannot read.
 const pruneRelated = (item: RelatedModel, resource: string, models: Record<string, ResourceModel>): RelatedModel | undefined => {
   if (isRecordCondition(item.when) && !conditionReadable(item.when, resource, models)) return undefined
-  const { columns, open, button, time, tone, ...rest } = item
+  const { columns, open, button, time, tone, lines, ...rest } = item
   const target = models[item.resource]
   const readable = (name: string | undefined) => (name !== undefined && target !== undefined && Object.hasOwn(target.fields, name) ? name : undefined)
   const visible = target ? columns?.filter((column) => resolveFieldPath(models, item.resource, column).ok) : undefined
-  const carded: RelatedModel = { ...rest, ...(readable(time) && { time }), ...(readable(tone) && { tone }) }
+  const details = typeof lines === 'object' ? lines.details.filter((name) => readable(name)) : []
+  const carded: RelatedModel = { ...rest, ...(lines && { lines: details.length > 0 ? { details } : true }), ...(readable(time) && { time }), ...(readable(tone) && { tone }) }
   const narrowed: RelatedModel = visible && visible.length > 0 ? { ...carded, columns: visible } : carded
   const opened = open !== undefined && openErrors({ ...narrowed, open }, models).length === 0 ? { ...narrowed, open } : narrowed
   const followable = button !== undefined && target !== undefined && !item.lines ? followableRowButton(button, target, { models }) : undefined
