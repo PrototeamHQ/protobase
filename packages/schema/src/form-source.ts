@@ -50,6 +50,8 @@ export type SourcedForm = {
       sent: string
     }
   }
+  /** Of the filled-in form asked for, the records it is about, which its record need not tell who reads it. Needed with `creates.about`. */
+  about?: RecordAddress[]
   /** Of the filled-in form asked for, where its file answers are, whose JSON field holds no link to them. */
   files?: {
     /** The resource whose records hold them. */
@@ -110,6 +112,8 @@ export type FormSourceInput = {
   find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
   /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none, and the unfinished ones of `user`. */
   list?: (db: Kysely<any>, asked: FormsAsked) => Promise<ListedForm[]>
+  /** Those of `asked` that open one of its forms, in one query; asked of `find` one by one when omitted. */
+  opens?: (db: Kysely<any>, asked: readonly FormAsked[]) => Promise<readonly FormAsked[]>
 }
 
 /** Where the app finds forms its config does not declare. */

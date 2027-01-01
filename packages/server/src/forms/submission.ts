@@ -1,4 +1,4 @@
-import { recordText, type RecordAddress } from '@protobase/schema'
+import { recordText } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
 import { decodeKeyText } from '../key'
@@ -31,12 +31,17 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
 }
 
+// The records it is about. A source that leaves them out would let anyone past the check below
+const subjectsOf = ({ about, creates }: Sourced) => {
+  if (creates.about !== undefined && !about) throw new Error(`The form source that makes "${creates.resource}" has to say what a filled-in form is about`)
+  return about ?? []
+}
+
 // Its record as it is, for someone who may change it and read every record it is about, as one who fills in a new form
 // must. Opening it, saving or signing it and adding a file to it all start here
 const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedForm) => {
   const read = await readRecord(deps, entry, session, decodeKeyText(entry, key))
-  const { about } = sourced.creates
-  const subjects = about === undefined ? [] : (read.record[about] as RecordAddress[] | undefined) ?? []
+  const subjects = subjectsOf(sourced)
   const readable = await readableRecords(deps.db, deps, session, subjects)
   if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
   if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
@@ -47,8 +52,8 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
 export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { sourced, session, key } = saved
   const { record, etag } = await readToChange(deps, saved)
-  const { answers, about, status } = sourced.creates
-  const [subject] = about === undefined ? [] : (record[about] as RecordAddress[] | undefined) ?? []
+  const { answers, status } = sourced.creates
+  const [subject] = subjectsOf(sourced)
   const shownAbout = subject && (await findAbout(deps, session, recordText(subject)))
   const draft = status !== undefined && record[status.field] === status.draft
   return {

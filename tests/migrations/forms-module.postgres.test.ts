@@ -16,7 +16,8 @@ const seed = `
     select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes', jsonb_build_array(jsonb_build_object('resource', 'tags', 'key', (g / 20)::text)),
       jsonb_build_object('co_ppm', ((g / 20) % 100)::text, 'result', case when (g / 20) % 50 = 0 then 'fail' else 'pass' end, 'safe', (g / 20) % 50 <> 0, 'serial', md5(g::text))
     from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
-  analyze forms.templates, forms.versions, forms.submissions, forms.answers, forms.links;`
+  insert into crm.tags (organization_id, name, color) select 'main', 'Tag ' || g, 'red' from generate_series(1, 20000) g;
+  analyze crm.tags, forms.templates, forms.versions, forms.submissions, forms.answers, forms.links;`
 
 const answered = (question: string, value: string) => `related(id, form_answers.submission_id, (template_id = 4 AND question = "${question}" AND ${value}))`
 
@@ -24,7 +25,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
   let app: Awaited<ReturnType<typeof serve>>
   let books: Awaited<ReturnType<typeof app.as>>
   beforeAll(async () => {
-    app = await serve('forms()', rolesWithoutCompanies)
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'tags', label: 'Tag' }] })`, rolesWithoutCompanies)
     await app.database.exec(seed)
     books = await app.as('books')
     return () => app.stop()
@@ -45,7 +46,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
     if (found !== undefined) expect(answer.body.total_size).toBe(found)
     const plans = await app.statements.plansOf('submissions')
     expect(plans.length).toBeGreaterThan(0)
-    for (const table of ['submissions', 'answers', 'links']) expect(seqScansOf(plans, table)).toEqual([])
+    for (const table of ['submissions', 'answers', 'links', 'tags']) expect(seqScansOf(plans, table)).toEqual([])
   })
 
   it('opens one that was filled in again from an index', async () => {

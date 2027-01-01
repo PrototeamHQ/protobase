@@ -1,6 +1,7 @@
 import { defineModule } from '@protobase/config'
 import { z } from 'zod'
 import { formsAbout } from './config/about-records'
+import { formLinksIn } from './config/form_links/data'
 import { formSubmissionsIn } from './config/form_submissions/data'
 import { formTemplatesIn } from './config/form_templates/data'
 import { formTemplatesViewIn } from './config/form_templates/ui'
@@ -30,6 +31,7 @@ export const forms = defineModule(
       formTemplates: formTemplatesIn(about),
       formTemplatesView: formTemplatesViewIn(about),
       formSubmissions: formSubmissionsIn(about),
+      formLinks: formLinksIn(about),
       storedForms: storedFormsIn(about),
       ...Object.fromEntries(about.map((each) => [`formsAbout_${each.resource}`, formsAbout(each)])),
     }),

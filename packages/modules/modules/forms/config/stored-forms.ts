@@ -5,8 +5,11 @@ import { askedOf, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 import { isAboutNow, type AboutResource } from './about-records'
 
+// Any other key no submission has, and Postgres would refuse it as a number
+const isKey = (text: string) => /^\d{1,18}$/.test(text)
+
 type StoredFiles = Record<string, string>
-type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null }
+type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null; records: RecordAddress[] | null }
 
 /**
  * The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. One
@@ -14,15 +17,15 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
  */
 export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
   find: async (db, { name, version, submission, about: resource }) => {
-    // A key no submission has, which Postgres would refuse as a number
-    if (submission !== undefined && !/^\d{1,18}$/.test(submission)) return
+    if (submission !== undefined && !isKey(submission)) return
     // One already begun opens in its own version, also once its form is archived
     const asked = submission === undefined
       ? sql`not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`} ${resource === undefined ? sql`` : sql`and t.about = ${resource}`}`
       : sql`v.id = (select version_id from forms.submissions where id = ${submission}::bigint)`
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions,
-        ${submission === undefined ? sql`null` : sql`(select jsonb_object_agg(question, id::text) from forms.answers where organization_id = t.organization_id and submission_id = ${submission}::bigint and file is not null)`} as files
+        ${submission === undefined ? sql`null` : sql`(select jsonb_object_agg(question, id::text) from forms.answers where organization_id = t.organization_id and submission_id = ${submission}::bigint and file is not null)`} as files,
+        ${submission === undefined ? sql`null` : sql`(select about from forms.submissions where id = ${submission}::bigint)`} as records
       from forms.templates t join forms.versions v on v.template_id = t.id
       where t.slug = ${name} and ${asked}
       order by v.number desc limit 1`.execute(db)
@@ -37,6 +40,7 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       layout: formLayout(form.questions),
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
+      ...(form.records && { about: form.records }),
       ...(form.files && { files: { resource: 'form_answers', field: 'file', keys: form.files } }),
     }
   },
@@ -58,5 +62,15 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records } })),
       ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
     ]
+  },
+  opens: async (db, asked) => {
+    const keys = asked.flatMap(({ submission }) => (submission !== undefined && isKey(submission) ? [submission] : []))
+    const { rows } = await sql<{ name: string; about: string | null; submission: string | null }>`
+      select t.slug as name, t.about, null as submission from forms.templates t
+      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))}) and exists (select from forms.versions where template_id = t.id)
+      union all select t.slug, t.about, s.id::text from forms.submissions s join forms.templates t on t.id = s.template_id
+      where s.id in (${keys.length > 0 ? sql.join(keys.map((key) => sql`${key}::bigint`)) : sql`null`})`.execute(db)
+    const open = rows.filter((row) => isAboutNow(about, row.about))
+    return asked.filter(({ name, about: resource, submission = null }) => open.some((row) => row.name === name && row.submission === submission && (submission !== null || resource === undefined || row.about === resource)))
   },
 })
