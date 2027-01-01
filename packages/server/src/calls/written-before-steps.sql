@@ -89,15 +89,3 @@ create table if not exists "calls"."organization_guests" (
   "set_by" text not null,
   "set_at" timestamptz not null
 );
-
-create schema if not exists "changes";
-
-create table if not exists "changes"."notices" (
-  "id" bigint generated always as identity primary key,
-  "resource" text not null,
-  "record_key" text not null,
-  "tenant_id" text,
-  "operation" text not null check ("operation" in ('create', 'update', 'delete', 'undelete')),
-  "at" timestamptz not null default now()
-);
-create index if not exists "notices_at" on "changes"."notices" ("at");

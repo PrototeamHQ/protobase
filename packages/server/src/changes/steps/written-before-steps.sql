@@ -85,18 +85,6 @@ create index if not exists "history_actor" on "changes"."history" ("actor_id");
 create index if not exists "history_database_role" on "changes"."history" ("database_role");
 create index if not exists "history_transaction" on "changes"."history" ("transaction");
 
-create schema if not exists "changes";
-
-create table if not exists "changes"."notices" (
-  "id" bigint generated always as identity primary key,
-  "resource" text not null,
-  "record_key" text not null,
-  "tenant_id" text,
-  "operation" text not null check ("operation" in ('create', 'update', 'delete', 'undelete')),
-  "at" timestamptz not null default now()
-);
-create index if not exists "notices_at" on "changes"."notices" ("at");
-
 drop trigger if exists "orders_changes" on "sales"."orders";
 
 create trigger "orders_changes" after insert or delete on "sales"."orders" for each row execute function "changes"."capture"('orders', '{"id","status"}', '{"iban"}');
