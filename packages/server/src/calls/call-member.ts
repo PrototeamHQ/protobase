@@ -1,5 +1,5 @@
 import type { CallRingInput } from './call-ring'
-import type { CallRemoteTrack, CallTrackSource } from '@protobase/schema/internal'
+import { callTrackSources, type CallRemoteTrack, type CallTrackSource } from '@protobase/schema/internal'
 
 /** What a member may send and hear in a call. */
 export type CallRights = {
@@ -8,6 +8,9 @@ export type CallRights = {
   /** Which of the other members' tracks the member hears; every one by default. */
   hears?: (track: CallRemoteTrack) => boolean
 }
+
+/** The sources a member with these rights may send. */
+export const publishSources = ({ publish }: Pick<CallRights, 'publish'>): CallTrackSource[] => callTrackSources.filter((source) => publish === true || (Array.isArray(publish) && publish.includes(source)))
 
 /** A record's key, as the records of a function take it: one value, or the values of a key of several fields. */
 export type CallRecordKey = string | number | Array<string | number>

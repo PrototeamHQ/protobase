@@ -251,6 +251,7 @@
       "peerDependencies": {
         "@protobase/config": "workspace:*",
         "@protobase/schema": "workspace:*",
+        "@protobase/server": "workspace:*",
       },
     },
     "packages/presets": {

@@ -1,6 +1,7 @@
 import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
 import type { AddressInfo } from 'node:net'
 import type { Db } from '@protobase/query'
+import type { CallTrackSource } from '@protobase/schema/internal'
 import { defineFunction, type CallsOptions, type FunctionRecords, type FunctionSocket } from '@protobase/server'
 import { apiWebSocketServer } from '../../../packages/cli/src/project/api-websocket-server'
 import type { CallsService } from '../../../packages/server/src/calls/calls-service-type'
@@ -22,7 +23,7 @@ export type CallServerInput = {
 /**
  * The function an app would write to admit members to the call on a meeting, served with the app's function routes:
  * the meeting is `?call=`, the member `?as=`, which stands in for the signed-in user; `?role=listener` may not
- * publish; `?hears=<member>` hears only that member's video; `?invites=true` makes guest links and lets guests in.
+ * publish, `?publish=<sources>` only these; `?hears=<member>` hears only that member's video; `?invites=true` makes guest links and lets guests in.
  * The guests' lobby and call socket are served beside it. A member in `denied` cannot read any meeting, as after
  * their access was taken away. Every socket it accepts is kept, so a test can drop them as a deploy would.
  */
@@ -45,7 +46,7 @@ export const startCallServer = async ({ calls, db, page }: CallServerInput) => {
     const events = await access.join({
       record: { resource: 'meetings', key: query.get('call')! },
       member: String(session.user.id),
-      publish: query.get('role') !== 'listener',
+      publish: (query.get('publish')?.split(',') as CallTrackSource[] | undefined) ?? query.get('role') !== 'listener',
       ...(hears && { hears: (track) => track.member === hears && track.kind === 'video' }),
       ...(query.get('invites') === 'true' && { invites: true }),
     })

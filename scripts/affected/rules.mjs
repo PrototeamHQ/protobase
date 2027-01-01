@@ -66,7 +66,7 @@ export const edges = [
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
-  { from: ['tests/migrations/chat-module-replies.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/migrations/chat-module-integrity.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
   { from: ['packages/cli/tests/project/command-exit.integration.test.ts'], starts: ['packages/cli/tests/support/exit-check.mjs', 'tests/apps/erp/protobase.config.ts'], reads: ['tests/apps/erp/**'] },
@@ -92,7 +92,8 @@ export const edges = [
   { from: ['packages/cli/src/project/examples-admin.test.ts'], loads: ['tests/apps/*/protobase.config.ts'] },
   // Every example served on its own migrations, with the resources its config/ holds.
   { from: ['packages/cli/tests/project/examples-schema.integration.test.ts'], loads: ['tests/apps/*/protobase.config.ts'], reads: ['tests/apps/*/config/**', 'tests/apps/*/db/migrations/**'] },
-  // The admin app, found by @protobase/ui's path, which a build bundles and checks a theme against.
+  // The admin app, found by @protobase/ui's path, which a build bundles and checks a theme against, and whose texts the
+  // dev server's test (packages/cli/src/dev/app-server.test.ts) asks for.
   { from: ['packages/cli/src/project/admin-app.ts'], loads: ['packages/ui/src/app/main.tsx'], reads: ['packages/ui/**'] },
   // Modules the CLI loads by path (module-file.ts).
   { from: ['packages/cli/src/build/entry-code.ts'], loads: ['packages/cli/src/project/convention.ts'] },
@@ -136,6 +137,8 @@ export const edges = [
   { from: ['packages/documents/tests/sample-invoice.test.ts'], reads: ['packages/documents/tests/sample-invoice/*.png'] },
   // The browser clients the e2e tests bundle.
   { from: ['tests/e2e/support/bundle-client.ts'], loads: ['tests/e2e/support/browser-client.ts', 'tests/e2e/support/sources-client.ts'] },
+  // The calls' contract bundles its members' pages by path.
+  { from: ['tests/calls/support/call-browsers.ts'], loads: ['tests/calls/support/call-page.ts', 'packages/ui/src/calls/testing/call-view-page.tsx'] },
   { from: ['scripts/shell-release/shell-release.ts'], reads: ['scripts/shell-release/public-key.pem'] },
   // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },

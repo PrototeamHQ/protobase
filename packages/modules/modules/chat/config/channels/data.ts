@@ -27,9 +27,13 @@ export const channels = resource('channels')
   .tenant((r) => r.organization_id)
   .author((r) => r.author_id)
   .validate((channel) => {
-    if (channel.kind === 'public' && channel.member_ids != null) return [{ field: 'member_ids', message: 'A public channel has no member list: everyone in the organization reads it' }]
-    if (channel.kind === 'private' && channel.member_ids != null && !memberIds(channel.member_ids)) {
-      return [{ field: 'member_ids', message: `Pick at most ${maxMembers} members, by their user ids` }]
+    const members = channel.member_ids
+    if (channel.kind === 'public' && members != null) return [{ field: 'member_ids', message: 'A public channel has no member list: everyone in the organization reads it' }]
+    if (channel.kind === 'private') {
+      if (members != null && !memberIds(members)) return [{ field: 'member_ids', message: `Pick at most ${maxMembers} members, by their user ids` }]
+      if (channel.author_id !== undefined && (!Array.isArray(members) || !members.includes(channel.author_id))) {
+        return [{ field: 'member_ids', message: 'Keep the channel creator in the member list' }]
+      }
     }
     return
   })
