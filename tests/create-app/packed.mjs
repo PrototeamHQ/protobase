@@ -25,7 +25,8 @@ const root = mkdtempSync(path.join(tmpdir(), 'protobase-packed-'))
 const fixture = await Bun.file(path.join(import.meta.dirname, 'fixture/package.json')).json()
 const archive = 'fixture-modules-1.0.0.tgz'
 const types = packed.find(({ name }) => name === '@protobase/types')
-const modules = packed.find(({ name }) => name === '@protobase/modules')
+// The modules, and what draws the PDF one of them makes, with the packages that needs.
+const modules = packed.filter(({ name }) => ['@protobase/modules', '@protobase/documents', '@protobase/layout', '@protobase/schema'].includes(name))
 const packument = (manifest, file, url) => {
   const integrity = `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`
   return Response.json({
@@ -162,7 +163,7 @@ try {
   await checkLayoutBuild(blank, run)
   const erp = path.join(root, 'erp')
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
-  await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), modulesTarball: path.join(archives, modules.tarball), tools: blank, run })
+  await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), modules: Object.fromEntries(modules.map(({ name, tarball }) => [name, `file:${path.join(archives, tarball)}`])), tools: blank, run })
   const starter = path.join(root, 'starter')
   await generateApp({ name: 'starter', modules: [], targetDir: starter })
   useRegistry(starter)
