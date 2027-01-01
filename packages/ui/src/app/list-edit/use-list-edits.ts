@@ -4,7 +4,7 @@ import { isApiError } from '@protobase/client'
 import type { ResourceModel } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { useClient } from '../../data/api-provider'
-import { keys } from '../../data/query-keys'
+import { invalidateResource, keys } from '../../data/query-keys'
 import type { GridRow } from '../../data-grid'
 import { recordKey } from '../../live/model-helpers'
 import { useToast } from '../../toasts'
@@ -40,10 +40,7 @@ export const useListEdits = (model: ResourceModel) => {
       const stored = await client.update(model.name, key, values, etag)
       patch(row.id, { ...Object.fromEntries(names.map((each) => [each, stored.record[each]])), etag: stored.etag })
       queryClient.setQueryData(keys.record(model.name, encodeKey(key)), stored)
-      void queryClient.invalidateQueries({ queryKey: ['page', model.name] })
-      void queryClient.invalidateQueries({ queryKey: ['list', model.name] })
-      void queryClient.invalidateQueries({ queryKey: ['map', model.name] })
-      void queryClient.invalidateQueries({ queryKey: ['count', model.name] })
+      void invalidateResource(queryClient, [model.name])
       return stored.record
     } catch (error) {
       if (!isApiError(error)) {

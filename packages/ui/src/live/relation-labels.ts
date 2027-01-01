@@ -9,15 +9,15 @@ const where = createWhere()
 export type Labels = Map<string, string>
 
 /** Names for the given keys of a single-key resource, fetched in one list call and cached. */
-export const fetchLabels = async (queryClient: QueryClient, client: Client, target: ResourceModel, ids: string[], view?: ViewModel): Promise<Labels> => {
+export const labelsQueryOptions = (client: Client, target: ResourceModel, ids: string[], view?: ViewModel) => {
   const keyField = target.primaryKey[0]!
   const unique = [...new Set(ids)].sort()
-  if (unique.length === 0 || target.primaryKey.length !== 1) return new Map()
-  const labelField = labelFieldOf(target, view)
-  const entries = await queryClient.fetchQuery({
-    queryKey: keys.labels(target.name, unique.join(',')),
+  return {
+    queryKey: keys.labels(target.name, unique),
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (unique.length === 0 || target.primaryKey.length !== 1) return []
+      const labelField = labelFieldOf(target, view)
       const page = await client.list(target.name, {
         filter: printFilter(where.in(keyField, unique)),
         fields: [keyField, labelField],
@@ -25,9 +25,12 @@ export const fetchLabels = async (queryClient: QueryClient, client: Client, targ
       })
       return page.items.map((item): [string, string] => [String(item[keyField]), String(item[labelField])])
     },
-  })
-  return new Map(entries)
+  }
 }
+
+/** Read the same cached entries outside a component. */
+export const fetchLabels = async (queryClient: QueryClient, client: Client, target: ResourceModel, ids: string[], view?: ViewModel): Promise<Labels> =>
+  new Map(await queryClient.fetchQuery(labelsQueryOptions(client, target, ids, view)))
 
 const relationColumns = (resources: Record<string, ResourceModel>, model: ResourceModel, columns: string[]) =>
   columns.flatMap((name) => {

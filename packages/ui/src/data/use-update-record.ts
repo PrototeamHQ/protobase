@@ -3,7 +3,7 @@ import type { KeyValue } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { PreconditionFailedError } from '@protobase/client'
 import { useClient } from './api-provider'
-import { keys, readsResource } from './query-keys'
+import { invalidateResource, keys } from './query-keys'
 import type { LiveRecord } from './use-record'
 
 export type UpdateArgs = { patch: Record<string, unknown>; etag: string }
@@ -22,12 +22,7 @@ export const useUpdateRecord = (resource: string, key: KeyValue | readonly KeyVa
       queryClient.setQueryData(keys.record(resource, encoded), stored)
       // What the system it is synced with does not have yet, which the save changed
       void queryClient.invalidateQueries({ queryKey: keys.recordSync(resource, encoded) })
-      void queryClient.invalidateQueries({ queryKey: ['page', resource] })
-      void queryClient.invalidateQueries({ queryKey: ['list', resource] })
-      void queryClient.invalidateQueries({ queryKey: ['map', resource] })
-      void queryClient.invalidateQueries({ queryKey: ['count', resource] })
-      void queryClient.invalidateQueries({ queryKey: ['aggregate', resource] })
-      void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'plan' && readsResource(query.queryKey, new Set([resource])) })
+      void invalidateResource(queryClient, [resource])
     },
   })
 }

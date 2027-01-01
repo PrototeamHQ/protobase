@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { PreconditionFailedError, isApiError, type ApiError } from '@protobase/client'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useClient } from '../../data/api-provider'
+import { invalidateResource } from '../../data/query-keys'
 import { humanize } from '../../live/naming'
 import { useToast } from '../../toasts'
 import { useAdminMeta } from '../meta-gate'
@@ -56,8 +57,7 @@ export const useDeleteFlow = ({ model, view, onDeleted, onReview, restore }: Del
     error.blockedBy && blockedDelete({ blockedBy: error.blockedBy, resources, views, noun, ...(model.primaryKey.length === 1 && { key: target.key }) })
 
   const refresh = (resource = model.name) => {
-    for (const prefix of ['page', 'list', 'first-page', 'map']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
-    for (const prefix of ['facets', 'series', 'aggregate', 'histogram', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
+    void invalidateResource(queryClient, [resource])
   }
 
   /** Deletes with the given ETag (`*` for any version). Returns false after opening the conflict dialog on a 412. */

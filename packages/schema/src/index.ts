@@ -65,6 +65,7 @@ export type {
   SectionPresentation,
   RelatedPresentation,
   RelatedModel,
+  RecordLinesModel,
   RowButtonChoice,
   RowButtonModel,
   SectionModel,
