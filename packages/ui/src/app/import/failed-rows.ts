@@ -6,7 +6,7 @@ import { text as message } from './messages'
 // Ends the two headers this file adds, the line's and the problems', when its texts took an apostrophe. Of a file with
 // both marks an import takes the apostrophes off; in any other an apostrophe is what its maker wrote. The marks are the
 // same in every language, so a file reads back in any.
-const guardMark = ' [protobase:apostrophes]'
+const guardMark = ' (protobase apostrophes)'
 
 // Whether the text takes an apostrophe, so no spreadsheet runs it as a formula; a number, such as -5, cannot run and stays
 // one. A text that already has apostrophes before a formula takes one more, so taking one off gives back each as it was.

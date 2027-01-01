@@ -32,12 +32,12 @@ describe('failedRowsCsv', () => {
     setFallbackLocale('nl')
     const dutch = failedRowsCsv(['A'], [{ line: 2, cells: ['=1'], problems: [] }])
     setFallbackLocale('en')
-    expect(await read(dutch)).toEqual([['A', 'Regel [protobase:apostrophes]', 'Problemen (apostrofs toegevoegd) [protobase:apostrophes]'], ['=1', '2', '']])
-    expect(await read(text)).toEqual([['=A', 'B', 'C', 'D', 'Line [protobase:apostrophes]', 'Problems (apostrophes added) [protobase:apostrophes]'], [...cells, '2', '=B: taken']])
+    expect(await read(dutch)).toEqual([['A', 'Regel (protobase apostrophes)', 'Problemen (apostrofs toegevoegd) (protobase apostrophes)'], ['=1', '2', '']])
+    expect(await read(text)).toEqual([['=A', 'B', 'C', 'D', 'Line (protobase apostrophes)', 'Problems (apostrophes added) (protobase apostrophes)'], [...cells, '2', '=B: taken']])
   })
 
   it('leaves the apostrophes of any other file, even one whose last header ends the same way', async () => {
-    for (const headers of [['Code', "Angle [']"], ['Code', 'Notes [protobase:apostrophes]']]) {
+    for (const headers of [['Code', "Angle [']"], ['Code', 'Notes (protobase apostrophes)']]) {
       expect(await read(`${headers.join(',')}\r\n'=1,'-x\r\n`)).toEqual([headers, ["'=1", "'-x"]])
     }
   })
