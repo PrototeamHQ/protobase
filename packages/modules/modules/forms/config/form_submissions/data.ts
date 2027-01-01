@@ -12,6 +12,7 @@ export const formSubmissions = resource('form_submissions')
     title: f.text().readOnly(),
     answers: f.json(),
     about: f.json().default([]),
+    has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),

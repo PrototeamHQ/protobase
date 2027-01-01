@@ -41,7 +41,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
 
     expect((await ask('/inspection', 'books', { values: { notes: 'Fine' }, about })).status).toBe(204)
     const links = await books(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${company.id}" AND resource = "companies"))`)}`)
-    expect(links.body.items).toEqual([expect.objectContaining({ title: 'Inspection', about: [{ resource: 'companies', key: String(company.id) }] })])
+    expect(links.body.items).toEqual([expect.objectContaining({ title: 'Inspection', about: [{ resource: 'companies', key: String(company.id) }], has_about: true })])
 
     // The clerk fills in forms but reads no companies, so they learn nothing of one, whichever way they ask
     for (const address of [`?about=${about}`, `/inspection?about=${about}`, '?about=companies/999999']) expect((await ask(address, 'kim')).status, address).toBe(404)

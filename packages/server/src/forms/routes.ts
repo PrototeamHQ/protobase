@@ -72,7 +72,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
-  app.get('/', async (c) => c.json(await listForms(deps, runtime.sources, await authenticate(c.req.raw), c.req.query('about'))))
+  app.get('/', async (c) => c.json(await listForms(deps, runtime.sources, await authenticate(c.req.raw), c.req.query('about')), 200, { 'Cache-Control': 'private, no-store' }))
 
   app.get('/:target', async (c) => {
     const { form, action } = await find(c.req.param('target'))
