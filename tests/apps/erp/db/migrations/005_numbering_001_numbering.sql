@@ -3,7 +3,7 @@
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
 -- protobase:breaks-older-code
--- protobase:module {"module":"@protobase/modules/numbering","version":"0.14.2","step":"001_numbering.sql","hash":"d97fd14b0fe4065a1c43df2078b8b7999ebffc059520e1d88b56381e3d7d5e9f"}
+-- protobase:module {"module":"@protobase/modules/numbering","version":"0.14.2","step":"001_numbering.sql","hash":"fabc297bfb8e181db199b9fff7a3aef2ec322b02c2fc35454986031598e23156"}
 -- protobase:additive
 create schema if not exists core;
 
@@ -28,18 +28,15 @@ declare
   wanted integer := extract(year from on_date);
   found core.number_series;
 begin
-  insert into core.number_series (organization_id, name, year, prefix, digits)
-  select organization, series, wanted, coalesce(previous.prefix, default_prefix), coalesce(previous.digits, 6)
+  insert into core.number_series as s (organization_id, name, year, prefix, digits, last_number)
+  select organization, series, wanted, coalesce(previous.prefix, default_prefix), coalesce(previous.digits, 6), 1
   from (select 1) as one
   left join lateral (
-    select s.prefix, s.digits from core.number_series s
-    where s.organization_id = organization and s.name = series and s.year < wanted
-    order by s.year desc limit 1
+    select p.prefix, p.digits from core.number_series p
+    where p.organization_id = organization and p.name = series and p.year < wanted
+    order by p.year desc limit 1
   ) as previous on true
-  on conflict (organization_id, name, year) do nothing;
-
-  update core.number_series s set last_number = s.last_number + 1, updated_at = now()
-  where s.organization_id = organization and s.name = series and s.year = wanted
+  on conflict (organization_id, name, year) do update set last_number = s.last_number + 1, updated_at = now()
   returning s.* into found;
   return found.prefix || wanted || '-' || lpad(found.last_number::text, greatest(found.digits, length(found.last_number::text)), '0');
 end $$;
@@ -62,4 +59,4 @@ create table if not exists migrations.history (
 );
 create index if not exists history_applied_at on migrations.history (applied_at);
 alter table migrations.history add column if not exists decisions jsonb, add column if not exists after_sql text;
-insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fnumbering/001_numbering.sql', 5, '005_numbering_001_numbering', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, '861bc8fadd0e9052c7e2d0c29b0f139a94a6cdb7acfbbb935145f230ac4a47a3', clock_timestamp(), null;
+insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fnumbering/001_numbering.sql', 5, '005_numbering_001_numbering', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, '977405ed0a56f6828a413f9e99eab0449713cf0f0f5c4d47577a610b4f6795e6', clock_timestamp(), null;

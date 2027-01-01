@@ -22,18 +22,15 @@ declare
   wanted integer := extract(year from on_date);
   found core.number_series;
 begin
-  insert into core.number_series (organization_id, name, year, prefix, digits)
-  select organization, series, wanted, coalesce(previous.prefix, default_prefix), coalesce(previous.digits, 6)
+  insert into core.number_series as s (organization_id, name, year, prefix, digits, last_number)
+  select organization, series, wanted, coalesce(previous.prefix, default_prefix), coalesce(previous.digits, 6), 1
   from (select 1) as one
   left join lateral (
-    select s.prefix, s.digits from core.number_series s
-    where s.organization_id = organization and s.name = series and s.year < wanted
-    order by s.year desc limit 1
+    select p.prefix, p.digits from core.number_series p
+    where p.organization_id = organization and p.name = series and p.year < wanted
+    order by p.year desc limit 1
   ) as previous on true
-  on conflict (organization_id, name, year) do nothing;
-
-  update core.number_series s set last_number = s.last_number + 1, updated_at = now()
-  where s.organization_id = organization and s.name = series and s.year = wanted
+  on conflict (organization_id, name, year) do update set last_number = s.last_number + 1, updated_at = now()
   returning s.* into found;
   return found.prefix || wanted || '-' || lpad(found.last_number::text, greatest(found.digits, length(found.last_number::text)), '0');
 end $$;

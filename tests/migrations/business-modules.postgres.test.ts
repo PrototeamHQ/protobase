@@ -170,6 +170,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('contacts, products and
     expect((await books('invoices?filter=number="INV-2026-000002"')).body.items).toMatchObject([{ vat_rate: '21.00' }])
   })
 
+  it('keeps a number and a VAT rate that make sense', async () => {
+    const { id } = await company('Echo')
+    const numbered = await invoice(id, { number: '   ' })
+    expect(numbered.number).toMatch(/^INV-2026-\d{6}$/)
+    for (const values of [{ number: '' }, { number: '   ' }, { vat_rate: '-21' }]) expect((await books(`invoices/${numbered.id}`, values, 'PATCH')).status, JSON.stringify(values)).toBe(400)
+    expect((await books('invoices', { company_id: id, issued_at: '2026-10-01', due_at: '2026-10-31', currency_code: 'EUR', vat_rate: '-21' })).status).toBe(400)
+    expect((await books(`invoices/${numbered.id}`)).body).toMatchObject({ number: numbered.number, vat_rate: numbered.vat_rate })
+  })
+
   it('takes no number for an invoice that is refused, and continues a series numbered elsewhere', async () => {
     const { id } = await company('Bolt')
     const [series] = (await books('number_series?filter=name="invoices"&order_by=id')).body.items
