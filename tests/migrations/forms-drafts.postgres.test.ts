@@ -51,10 +51,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     const response = await app.request(`/api/forms${address}`, { as, ...(body && { body }), ...(etag && { headers: { 'if-match': etag } }) })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
   }
-  const upload = async (name: string, question: string, as: Person) => {
-    const response = await app.request(`/api/forms/${name}:upload?field=${question}&name=${question}.png`, { as, raw: png, type: 'image/png' })
-    return (await response.json()).value as string
-  }
+  const uploading = (name: string, question: string, as: Person, submission?: string) =>
+    app.request(`/api/forms/${name}:upload?field=${question}&name=${question}.png${submission === undefined ? '' : `&submission=${submission}`}`, { as, raw: png, type: 'image/png' })
+  const upload = async (...asked: Parameters<typeof uploading>) => (await (await uploading(...asked)).json()).value as string
   const opened = async (name: string, key: string, as: Person) => (await ask(`/${name}?submission=${key}`, as)).body
   const sent = async (key: string) => (await books(`form_submissions/${key}`)).body
 
@@ -133,6 +132,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await books(`form_templates/${template.id}`, { archived: true }, 'PATCH')).status).toBe(200)
     expect((await ask('/co-reading', 'tim')).status).toBe(404)
     expect((await answer(key, 'tim')).status).toBe(200)
+
+    // A photo is still added to it, by who began it alone
+    expect((await uploading('co-reading', 'meter', 'tim')).status).toBe(404)
+    for (const as of ['kim', 'books'] as const) expect((await uploading('co-reading', 'meter', as, key)).status).toBe(404)
+    const { submission: { etag } } = await opened('co-reading', key, 'tim')
+    const meter = await upload('co-reading', 'meter', 'tim', key)
+    expect((await ask(`/co-reading?submission=${key}`, 'tim', { etag, body: { values: { co_ppm: '2', meter } } })).status).toBe(204)
+    expect((await uploading('co-reading', 'meter', 'tim', key)).status).toBe(403)
   })
 
   it('is thrown away by who began it, and kept by nobody who cannot open it again', async () => {

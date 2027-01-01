@@ -14,7 +14,7 @@ import { listForms, recordAbout } from './list-forms'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
-import { openSubmission, saveSubmission, type SavedForm } from './submission'
+import { openSubmission, saveSubmission, uploadToSubmission, type SavedForm } from './submission'
 import { uploadAnswer } from './upload-answer'
 
 const refusedProof = {
@@ -32,7 +32,7 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
  * the form does not read the record back. `POST .../<name>:upload?field=<question>` takes a file for a question of a form
  * for people who sign in, and `GET <systemPath>/forms?about=<resource>/<key>` lists the forms they may fill in. With
- * `draft: true` a form is saved unfinished, and `?submission=<key>` opens and sends one that was saved, as its person.
+ * `draft: true` a form is saved unfinished, and `?submission=<key>` opens, sends and uploads to one that was saved, as its person.
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
@@ -71,7 +71,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (signedIn.anonymous) throw unauthorized('Sign in to open a filled-in form')
     const { form, action } = await find(target, { submission })
     const { name } = form.template
-    if (!form.sourced || action !== '') throw notServed(name)
+    if (!form.sourced || (action !== '' && action !== 'upload')) throw notServed(name)
     const session = await personOf(form, request, signedIn)
     const entry = entryOf(form, form.sourced.creates.resource)
     if (!(await requestAccess(deps, entry, session)).resolved.operations.read) throw notServed(name)
@@ -83,13 +83,12 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     }
   }
 
-  // What the person signed in may do with the record the form makes, which they must be allowed to create, or with
-  // `changes` to change; nothing for a visitor
-  const senderAccess = async (form: ServedForm, request: Request, { changes = false } = {}) => {
+  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request) => {
     const session = await senderOf(form, request)
     if (form.template.access === 'public') return
     const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
-    requireOperation(access, changes && access.resolved.operations.update ? 'update' : 'create')
+    requireOperation(access, 'create')
     return access
   }
 
@@ -126,10 +125,12 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
 
   // The raw file is the body, so the version comes in the address
   app.post('/:target{[^/:]+:upload}', async (c) => {
+    const submission = c.req.query('submission')
+    if (submission !== undefined) return c.json(await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => uploadToSubmission(deps, saved, c.req.raw)), 201)
     const version = c.req.query('version')
     const resource = readRecordText(c.req.query('about') ?? '')?.resource
     const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }), ...(resource !== undefined && { about: resource }) })
-    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw, { changes: true }), c.req.raw), 201)
+    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
   })
 
   app.post('/:target', async (c) => {

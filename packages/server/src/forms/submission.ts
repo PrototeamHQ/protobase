@@ -6,11 +6,13 @@ import { listRecords } from '../list-service'
 import { forbidden } from '../problem'
 import { readRecord } from '../read-service'
 import type { Entry } from '../registry'
+import { requestAccess } from '../request-access'
 import type { Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
 import { findAbout } from './list-forms'
 import { statusValue } from './sourced-form'
+import { uploadAnswer } from './upload-answer'
 
 type Sourced = NonNullable<ServedForm['sourced']>
 
@@ -28,10 +30,17 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
 }
 
+// Its record as it is, for someone who may change it
+const readToChange = async (deps: Deps, { entry, session, key }: SavedForm) => {
+  const read = await readRecord(deps, entry, session, decodeKeyText(entry, key))
+  if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
+  return read
+}
+
 /** A filled-in form as the page opens it again, for someone who may change it, with the record it is about. */
-export const openSubmission = async (deps: Deps, { sourced, entry, session, key }: SavedForm) => {
-  const { record, etag, permissions } = await readRecord(deps, entry, session, decodeKeyText(entry, key))
-  if (!permissions.update) throw forbidden('access-denied', 'You may not change this form')
+export const openSubmission = async (deps: Deps, saved: SavedForm) => {
+  const { sourced, session, key } = saved
+  const { record, etag } = await readToChange(deps, saved)
   const { answers, about, status } = sourced.creates
   const [subject] = about === undefined ? [] : (record[about] as RecordAddress[] | undefined) ?? []
   // Someone who may not read the record it is about still opens the form, without it
@@ -42,6 +51,12 @@ export const openSubmission = async (deps: Deps, { sourced, entry, session, key 
     ...(draft && { drafts: true }),
     submission: { key, etag, draft, answers: { ...(record[answers] as Record<string, unknown>), ...(await answeredFiles(deps, sourced, session)) } },
   }
+}
+
+/** Stores a file for a question of a filled-in form, in the version it was begun in, for someone who may change it. */
+export const uploadToSubmission = async (deps: Deps, saved: SavedForm, request: Request) => {
+  await readToChange(deps, saved)
+  return uploadAnswer(deps, saved.form, await requestAccess(deps, saved.entry, saved.session), request)
 }
 
 /** Saves a filled-in form again, with all its answers, as an update of its record, and sends it unless it stays a draft. */

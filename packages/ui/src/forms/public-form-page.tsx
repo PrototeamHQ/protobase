@@ -99,7 +99,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   // A file answer is uploaded to the form, which need not be a resource of the app
   const formClient = useMemo((): Client => ({
     ...client,
-    upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }), ...(form.about && { about: form.about }) }),
+    upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }), ...(form.about && { about: form.about }), ...(form.submission && { submission: form.submission.key }) }),
   }), [client, form])
   return (
     <AuthLayout title={title} size="md" {...(form.about && { description: <AboutRecord about={form.about} label={text('about', { record: form.about.label })} /> })}>

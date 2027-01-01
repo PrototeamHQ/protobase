@@ -622,4 +622,12 @@ describe('upload', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).slug).toBe('unsupported-type')
   })
+
+  it('uploads to a form by its version, or to one opened again by its key', async () => {
+    const { fetch, calls } = fakeFetch(() => json({ value: 'ticket' }, { status: 201 }))
+    const { uploadToForm } = createClient({ fetch })
+    await uploadToForm('co-reading', 'meter', new Blob(['abc']), { version: '3' })
+    await uploadToForm('co-reading', 'meter', new Blob(['abc']), { version: '3', submission: '7' })
+    expect(calls.map(({ url }) => url)).toEqual(['/api/forms/co-reading:upload?field=meter&version=3', '/api/forms/co-reading:upload?field=meter&submission=7'])
+  })
 })
