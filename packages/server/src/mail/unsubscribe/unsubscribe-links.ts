@@ -4,9 +4,9 @@ import { readUnsubscribeToken, signUnsubscribeToken, unsubscribeKey, type Unsubs
 /** The unsubscribe links of an app's bulk mail: made by the jobs' mail, read by the unsubscribe endpoint. */
 export type UnsubscribeLinks = {
   /** The link for `target`, on the app's URL. */
-  url(target: UnsubscribeTarget): string
+  url(target: UnsubscribeTarget): Promise<string>
   /** What a link's token names, or `undefined` for one the app did not sign. */
-  read(token: string): UnsubscribeTarget | undefined
+  read(token: string): Promise<UnsubscribeTarget | undefined>
 }
 
 /** The path of the unsubscribe endpoint under the API's system path, such as `/api/unsubscribe`. */
@@ -26,8 +26,8 @@ export const unsubscribeLinks = ({ appUrl, path, secret }: { appUrl: string; pat
   const key = unsubscribeKey(secret)
   const base = `${linkBase(appUrl)}${path}`
   return {
-    url: (target) => `${base}/${signUnsubscribeToken(key, target)}`,
-    read: (token) => readUnsubscribeToken(key, token),
+    url: async (target) => `${base}/${await signUnsubscribeToken(await key, target)}`,
+    read: async (token) => readUnsubscribeToken(await key, token),
   }
 }
 

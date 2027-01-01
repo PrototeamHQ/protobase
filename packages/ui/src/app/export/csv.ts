@@ -10,8 +10,11 @@ const formulaStart = /^[=+\-@\t\r]/
 /** One field as RFC 4180 writes it: in double quotes, its quotes doubled, when it holds a comma, quote or line break. */
 export const csvField = (value: string) => (needsQuotes.test(value) ? `"${value.replaceAll('"', '""')}"` : value)
 
+/** Whether a spreadsheet would run the text as a formula. */
+export const runsAsFormula = (value: string) => formulaStart.test(value)
+
 /** Text from a text field, kept from running as a formula in a spreadsheet. */
-export const csvTextField = (value: string) => csvField(formulaStart.test(value) ? `'${value}` : value)
+export const csvTextField = (value: string) => csvField(runsAsFormula(value) ? `'${value}` : value)
 
 /** One record, CRLF-terminated as RFC 4180 has it. */
 export const csvLine = (fields: string[]) => `${fields.join(',')}\r\n`

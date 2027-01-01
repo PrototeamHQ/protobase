@@ -213,6 +213,7 @@ export const checkRelayOptions = (options: RealtimeRelayOptions): RealtimeRelayS
   if (presence !== undefined) {
     if (!(nonEmpty(presence?.resource) && nonEmpty(presence.user) && nonEmpty(presence.status) && nonEmpty(presence.at))) throw new Error('realtime.relay.presence must be { resource, user, status, at, key }')
     if (typeof presence.key !== 'string' || presence.key.length < minKeyLength) throw new Error(`realtime.relay.presence.key or ${realtimeVariables.presenceKey} must be a string of at least ${minKeyLength} characters`)
+    if (/\s/.test(presence.key)) throw new Error(`realtime.relay.presence.key or ${realtimeVariables.presenceKey} must hold no spaces, as it is sent as a bearer token`)
   }
   return { ...options, socketUrl, ...(requestBytes !== undefined && { requestBytes }) } as RealtimeRelaySettings
 }

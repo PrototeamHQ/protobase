@@ -1,4 +1,5 @@
 import { APIError } from 'better-auth/api'
+import { toBase64Url } from '@protobase/schema/internal'
 import type { AuthContext } from '../organizations/store'
 import { hashOf } from './sign-up-code'
 
@@ -11,10 +12,7 @@ export const signUpTicketLifetimeSeconds = 30 * 60
 
 const identifierOf = async (ticket: string) => `sign-up-ticket-${await hashOf(ticket)}`
 
-const randomTicket = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-}
+const randomTicket = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
 
 /** A new ticket for `email`, whose code was right; the store keeps only its hash. */
 export const issueSignUpTicket = async (context: AuthContext, email: string) => {

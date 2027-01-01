@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Connect, Created, CreateCount, FieldInput, formPage, Image, Link, Show, Table, type LayoutNode } from '@protobase/layout'
 import { defineRoles, f, formTemplate, resource, view, type FormTemplateInput } from '@protobase/schema'
+import { memorySingleUse } from '../limits/testing/memory-single-use'
 import { buildRegistry } from '../registry'
 import { createFormsRuntime } from './runtime'
 
@@ -35,7 +36,7 @@ const views = [view<typeof requests>('contact_requests').forRoles(['admin']).toM
 const check = { models: Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), actions: () => new Set<string>(), functions: new Set<string>(), publicFunctions: new Set<string>() }
 
 const runtime = (templates: Parameters<typeof createFormsRuntime>[0]['templates'], options: { views?: typeof views; limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
-  createFormsRuntime({ registry, templates, views: options.views ?? views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
+  createFormsRuntime({ registry, templates, views: options.views ?? views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, used: memorySingleUse, ...(options.secret && { secret: options.secret }) })
 
 describe('createFormsRuntime', () => {
   it('serves nothing and needs no secret without templates', () => {
@@ -45,7 +46,7 @@ describe('createFormsRuntime', () => {
   it('starts with a source of forms about records only by their one key field', () => {
     const notes = resource('notes').table('notes').fields({ id: f.integer(), parent: f.relation('notes').optional() }).primaryKey((r) => r.id)
     const seats = resource('seats').table('seats').fields({ row: f.integer(), seat: f.integer() }).primaryKey((r) => [r.row, r.seat])
-    const about = (among: Record<string, string>) => () => createFormsRuntime({ registry: buildRegistry([notes, seats]), templates: [], sources: [{ kind: 'form_source', about: among, find: async () => undefined }], views: [], check, limits: roles.limits, env })
+    const about = (among: Record<string, string>) => () => createFormsRuntime({ registry: buildRegistry([notes, seats]), templates: [], sources: [{ kind: 'form_source', about: among, find: async () => undefined }], views: [], check, limits: roles.limits, env, used: memorySingleUse })
     expect(about({ notes: 'id' })).not.toThrow()
     // A relation holds the key of another record than the one the form is opened on
     expect(about({ notes: 'parent' })).toThrow('the key of "notes" is "id", not "parent"')

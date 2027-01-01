@@ -1,24 +1,8 @@
 import { StepError } from '@protobase/workflows'
+import { isWithin, realPath } from '../../files/real-path'
 import { isStoredPath } from './stored-path'
 
 const node = async () => ({ fs: await import('node:fs/promises'), path: await import('node:path') })
-
-const codeOf = (error: unknown) => (error instanceof Error ? (error as { code?: unknown }).code : undefined)
-
-// The real path of `target`, through its nearest folder that exists, so a symlink anywhere above it is followed.
-const realPath = async (target: string): Promise<string> => {
-  const { fs, path } = await node()
-  try {
-    return await fs.realpath(target)
-  } catch (error) {
-    if (codeOf(error) !== 'ENOENT') throw error
-    const parent = path.dirname(target)
-    if (parent === target) throw error
-    return path.join(await realPath(parent), path.basename(target))
-  }
-}
-
-const within = (inner: string, outer: string, sep: string) => inner === outer || inner.startsWith(outer.endsWith(sep) ? outer : `${outer}${sep}`)
 
 /**
  * The real folder a local configuration's `dir` names inside the storage `root`, created when missing. Both the root
@@ -32,11 +16,11 @@ export const localFolder = async (root: string, dir: unknown, providerDirs: read
   const realRoot = await realPath(path.resolve(root))
   for (const provider of providerDirs) {
     const realProvider = await realPath(path.resolve(provider))
-    if (within(realRoot, realProvider, path.sep) || within(realProvider, realRoot, path.sep)) {
+    if (isWithin(realRoot, realProvider, path.sep) || isWithin(realProvider, realRoot, path.sep)) {
       throw new Error('workflows.storage.root overlaps the folder of a file provider; give it a folder of its own')
     }
   }
-  const inside = (real: string) => real !== realRoot && within(real, realRoot, path.sep)
+  const inside = (real: string) => real !== realRoot && isWithin(real, realRoot, path.sep)
   const outside = () => new StepError('Storage.NotFound', 'The storage configuration has a folder outside the storage root')
   const target = path.join(realRoot, dir)
   // Checked before the folder is made, so nothing is created outside the root, and again on the folder made.

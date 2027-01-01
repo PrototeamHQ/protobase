@@ -1,6 +1,7 @@
 import type { DpopReplayStore } from 'better-auth/oauth2'
 import type { JWTPayload, JWTVerifyGetKey } from 'jose'
 import { MissingCredentials, unauthorized } from '../problem'
+import { bearerToken } from '../secrets/bearer-token'
 import type { Authenticator, Session, TenantValue } from '../types'
 
 export type JwtOptions = {
@@ -48,8 +49,8 @@ const authorizationOf = (header: string, dpop: typeof import('better-auth/oauth2
     if (!authorization || authorization.scheme === 'Unknown' || !authorization.token) throw unauthorized('Send an access token in the Authorization header')
     return authorization
   }
-  const [scheme, token] = header.split(' ')
-  if (scheme?.toLowerCase() !== 'bearer' || !token) throw unauthorized('Send a bearer token in the Authorization header')
+  const token = bearerToken(header)
+  if (token === undefined) throw unauthorized('Send a bearer token in the Authorization header')
   return { scheme: 'Bearer' as const, token }
 }
 

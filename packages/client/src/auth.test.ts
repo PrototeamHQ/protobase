@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthError, createAuthSession, tokenExpiry } from './auth'
 import { createClient } from './client'
+import { jwtPayload } from './jwt-payload'
 import { ApiError } from './problem'
 
 const jwt = (expiresInMs: number) => {
@@ -15,8 +16,17 @@ describe('tokenExpiry', () => {
     const token = jwt(10 * 60_000)
     expect(tokenExpiry(token) - Date.now()).toBeGreaterThan(9 * 60_000)
   })
+  it('reads a payload with text beyond Latin-1', () => {
+    const payload = Buffer.from(JSON.stringify({ name: 'Zoë 東京', exp: 1_800_000_000 })).toString('base64url')
+    expect(jwtPayload(`header.${payload}.signature`)).toEqual({ name: 'Zoë 東京', exp: 1_800_000_000 })
+    expect(tokenExpiry(`header.${payload}.signature`)).toBe(1_800_000_000_000)
+  })
   it('rejects things that are not tokens', () => {
     expect(() => tokenExpiry('nope')).toThrow('Not a JWT')
+    for (const payload of ['', 'no base64!', btoa('no json'), btoa('null'), btoa('7')]) {
+      expect(jwtPayload(`header.${payload}.signature`)).toBeUndefined()
+      expect(() => tokenExpiry(`header.${payload}.signature`)).toThrow('Not a JWT')
+    }
   })
 })
 
