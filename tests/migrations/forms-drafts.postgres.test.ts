@@ -117,6 +117,26 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect(unsigned).toMatchObject({ locked: false, status: 'submitted' })
   })
 
+  it('is sent by its status alone, with the files it holds', async () => {
+    const begin = async (values: object) => (await ask('/co-reading', 'tim', { body: { values: { meter: await upload('co-reading', 'meter', 'tim'), ...values }, draft: true } })).body.submission
+    const send = (key: string) => tim(`form_submissions/${key}`, { status: 'submitted' }, 'PATCH')
+    const open = await send(await begin({}))
+    expect([open.status, open.body.errors]).toEqual([422, [expect.objectContaining({ field: 'answers', path: ['co_ppm'] })]])
+    const key = await begin({ co_ppm: '3' })
+    const answer = await send(key)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(await sent(key)).toMatchObject({ status: 'submitted', submitted_at: expect.any(String), has_files: true, answers: { co_ppm: '3', meter: { file: expect.any(String), name: 'meter.png' } } })
+  })
+
+  it('loses a file its question no longer holds, also when a text names it', async () => {
+    const { body: { submission: key } } = await ask('/sign-off', 'tim', { body: { values: { customer: await upload('sign-off', 'customer', 'tim') }, draft: true } })
+    const { submission: { etag, answers: { customer: { uri } } } } = await opened('sign-off', key, 'tim')
+    const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const before = await setDown()
+    expect((await ask(`/sign-off?submission=${key}`, 'tim', { etag, body: { values: { notes: uri }, draft: true } })).status).toBe(200)
+    expect(await setDown()).toBe(before + 1)
+  })
+
   it('tells nobody else that it is there, and still opens once its form is archived', async () => {
     const { body: { submission: key } } = await ask('/co-reading', 'tim', { body: { values: {}, draft: true } })
     const answer = async (submission: string, as?: Person) => {
