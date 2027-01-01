@@ -3,7 +3,7 @@
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
 -- protobase:breaks-older-code
--- protobase:module {"module":"@protobase/modules/stock","version":"0.14.2","step":"001_stock.sql","hash":"1ce353c921870c9bfb6429db0b493d46cd44da80dfad4776cac0529531588978"}
+-- protobase:module {"module":"@protobase/modules/stock","version":"0.14.2","step":"001_stock.sql","hash":"f53b761e806adf75994b1227de75c5a7798f4be6fb3eb7c7d6665ae276e4ceb7"}
 -- protobase:additive
 create schema if not exists stock;
 
@@ -82,7 +82,12 @@ create index stock_levels_quantity_idx on stock.stock_levels (organization_id, q
 create function stock.stock_move_warehouse() returns trigger language plpgsql as $$
 begin
   if new.warehouse_id is null or (tg_op = 'UPDATE' and new.location_id <> old.location_id and new.warehouse_id = old.warehouse_id) then
-    select warehouse_id into new.warehouse_id from stock.locations where id = new.location_id;
+    select warehouse_id into new.warehouse_id from stock.locations where id = new.location_id and organization_id = new.organization_id;
+    -- Refused as the foreign key would, which an empty warehouse never reaches.
+    if not found and new.location_id is not null then
+      raise exception 'The organization has no location %', new.location_id
+        using errcode = 'foreign_key_violation', constraint = 'stock_moves_location_id_warehouse_id_organization_id_fkey', schema = 'stock', table = 'stock_moves';
+    end if;
   end if;
   return new;
 end $$;
@@ -163,4 +168,4 @@ create table if not exists migrations.history (
 );
 create index if not exists history_applied_at on migrations.history (applied_at);
 alter table migrations.history add column if not exists decisions jsonb, add column if not exists after_sql text;
-insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fstock/001_stock.sql', 22, '022_stock_001_stock', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, '08d473c2515686e6060cc9e80f24209427e04c351215df05f303f1b2fae0bc74', clock_timestamp(), null;
+insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fstock/001_stock.sql', 22, '022_stock_001_stock', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), false, 'bc9c30e2a852d7f05c330aeef88e0fe470815ed9793f128f12c435fa6ec79610', clock_timestamp(), null;

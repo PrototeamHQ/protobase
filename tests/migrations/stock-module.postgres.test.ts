@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
@@ -72,6 +73,23 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('stock on Postgres', ()
     const refused = await books('stock_moves', { product_id: product.id, warehouse_id: from.warehouse.id, location_id: to.a.id, kind: 'receipt', quantity: 5 })
     expect(refused.status).toBeGreaterThanOrEqual(400)
     expect(refused.status).toBeLessThan(500)
+  })
+
+  it("refuses a location that does not exist and another organization's alike, when the warehouse is left out", async () => {
+    const { warehouse, a } = await bins()
+    const { rows: [theirs] } = await sql<{ id: number }>`
+      with warehouse as (insert into stock.warehouses (organization_id, code, name) values ('other', 'W', 'Theirs') returning id)
+      insert into stock.locations (organization_id, warehouse_id, code) select 'other', id, 'A-01' from warehouse returning id`.execute(app.database.db)
+    const move = await create('stock_moves', { product_id: product.id, location_id: a.id, kind: 'receipt', quantity: 5 })
+    for (const location_id of [2147483647, theirs!.id]) {
+      const made = await books('stock_moves', { product_id: product.id, location_id, kind: 'receipt', quantity: 5 })
+      const changed = await books(`stock_moves/${move.id}`, { location_id }, 'PATCH')
+      expect([made.status, changed.status], JSON.stringify([made.body, changed.body])).toEqual([409, 409])
+      const refusal = { code: '23503', constraint: 'stock_moves_location_id_warehouse_id_organization_id_fkey' }
+      await expect(sql`insert into stock.stock_moves (organization_id, product_id, location_id, kind, quantity) values ('main', ${product.id}, ${location_id}, 'receipt', 5)`.execute(app.database.db)).rejects.toMatchObject(refusal)
+      await expect(sql`update stock.stock_moves set location_id = ${location_id} where id = ${move.id}`.execute(app.database.db)).rejects.toMatchObject(refusal)
+    }
+    expect(await levels(warehouse)).toEqual([[product.id, a.id, 5]])
   })
 
   it('counts the moves of one batch together, as both sides of a transfer', async () => {

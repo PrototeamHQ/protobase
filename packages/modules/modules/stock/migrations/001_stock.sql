@@ -76,7 +76,12 @@ create index stock_levels_quantity_idx on stock.stock_levels (organization_id, q
 create function stock.stock_move_warehouse() returns trigger language plpgsql as $$
 begin
   if new.warehouse_id is null or (tg_op = 'UPDATE' and new.location_id <> old.location_id and new.warehouse_id = old.warehouse_id) then
-    select warehouse_id into new.warehouse_id from stock.locations where id = new.location_id;
+    select warehouse_id into new.warehouse_id from stock.locations where id = new.location_id and organization_id = new.organization_id;
+    -- Refused as the foreign key would, which an empty warehouse never reaches.
+    if not found and new.location_id is not null then
+      raise exception 'The organization has no location %', new.location_id
+        using errcode = 'foreign_key_violation', constraint = 'stock_moves_location_id_warehouse_id_organization_id_fkey', schema = 'stock', table = 'stock_moves';
+    end if;
   end if;
   return new;
 end $$;
