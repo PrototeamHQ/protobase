@@ -1,5 +1,4 @@
 import { f, resource } from '@protobase/schema'
-import { erpAccess } from '../roles'
 
 /** sales.invoice_lines. Unique: (invoice_id, position) */
 export const invoiceLines = resource('invoice_lines')
@@ -7,9 +6,8 @@ export const invoiceLines = resource('invoice_lines')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
     invoice_id: f.relation('invoices').filterable().sortable(),
-    organization_id: f.relation('organizations').filterable().sortable(),
+    organization_id: f.text().readOnly(),
     position: f.integer().sortable(),
-    product_id: f.relation('products').optional().filterable().sortable(),
     description: f.text(),
     quantity: f.integer(),
     unit_price: f.decimal({ precision: 12, scale: 2 }),
@@ -20,4 +18,5 @@ export const invoiceLines = resource('invoice_lines')
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
   .position((r) => r.position, { within: (r) => r.invoice_id })
-  .access(erpAccess('invoice_lines'))
+  // Whoever may not read an invoice, such as a customer another one's, reads none of its lines
+  .parent((r) => r.invoice_id, 'read')

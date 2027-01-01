@@ -3,8 +3,8 @@
 A Protobase app: each resource's data config in `config/<name>/data.ts` and its screens in `config/<name>/ui.ts`, all
 exported from `config/index.ts`, over a Postgres database. Reference: https://docs.protobase.net.
 
-Contacts and products come from modules in `protobase.config.ts`. Add to them with `extendResource()`, or copy one into
-the app with `protobase module eject`.
+Contacts, products and invoices come from modules in `protobase.config.ts`. Add to them with `extendResource()`, as
+`config/orders/invoices.ts` does, or copy one into the app with `protobase module eject`.
 
 ## Database changes
 
@@ -26,5 +26,5 @@ the app with `protobase module eject`.
 ## Scripts
 
 The platform runs `db:migrate` (Protobase's own schema steps included), `typecheck` and `test`, with their settings in
-the environment: keep them working. Run `typecheck` and `test` before you finish. `db:seed:base` loads organization 1 (in the auth schema too),
+the environment: keep them working. Run `typecheck` and `test` before you finish. `db:seed:base` loads organization 1 (in the auth schema too) and its default tax rate,
 and `db:seed` the sample data, replacing everything in the app's tables.

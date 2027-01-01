@@ -66,8 +66,8 @@ export const edges = [
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
-  { from: ['tests/migrations/business-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
-  { from: ['tests/examples/erp/composed.ts'], loads: ['tests/apps/erp/protobase.config.ts', 'tests/apps/erp/config/index.ts', 'packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'] },
+  { from: ['tests/migrations/business-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/**/config/**/*.tsx', 'packages/modules/**/hooks/*.ts', 'packages/modules/**/jobs/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/examples/erp/composed.ts'], loads: ['tests/apps/erp/protobase.config.ts', 'tests/apps/erp/config/index.ts', 'packages/modules/**/config/**/*.ts', 'packages/modules/**/config/**/*.tsx', 'packages/modules/index.ts'] },
   { from: ['tests/migrations/chat-module-integrity.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
