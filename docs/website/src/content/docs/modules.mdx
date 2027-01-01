@@ -65,4 +65,27 @@ Name only the resources your app has. Lines follow their quote, order or invoice
 
 When each customer is an [organization](/reference/auth/#organizations) of its own and these records belong to it, they need no filter: a member reads their organization's records only.
 
+## Stock
+
+`products({ stock: true })` adds the stock of your products, in warehouses with their locations:
+
+```ts
+modules: [currencies(), products({ stock: true })]
+```
+
+- Every receipt, issue, transfer and adjustment is a stock move: a product, a location and a quantity, negative when it leaves the location. The move also keeps who made it.
+- The stock level of a product at a location follows its moves, also when you correct or delete one. Nobody can write a level through the API, so grant `stock_levels.read`.
+- A transfer is two moves, one out of a location and one into another. Write both in one [batch](/reference/api/#batch-writes), so neither is saved without the other.
+- A product's page lists where it lies and its moves. A level can go below zero, such as when goods leave before their receipt is written.
+
+<gap>A shipped order does not take its products out of stock because a link between orders and stock is not implemented.</gap>
+
+## Staff
+
+`staff()` adds the people who work for you, each with a job, a department, a manager and whether they still work there. It needs no other module. **User ID** holds the account an employee signs in with, if any, and an account belongs to one employee. A [role filter](/reference/access/#records-related-to-the-person) can use it to let people read only their own record:
+
+```ts
+fitter: [{ 'employees.read': { filter: 'user_id = @user.id' } }]
+```
+
 [App modules](/reference/app-modules/#select-and-configure) explains how to add one, set its options and customize it.

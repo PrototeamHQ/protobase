@@ -2,8 +2,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { SignJWT } from 'jose'
 import { jwtAuthenticator, createAdmin } from '@protobase/server'
-import { stockMoves } from '../../apps/erp/config'
 import { createDb } from '../../apps/erp/db/kysely'
+import { erp } from './composed'
 import { databaseReachable } from './reachable'
 
 const reachable = await databaseReachable()
@@ -12,10 +12,10 @@ afterAll(async () => { await db.destroy() })
 
 /** The same table as stock_moves with an unindexed text column exposed as filterable. */
 const stockMoveReferences = resource('stock_move_references')
-  .table('inventory.stock_moves')
+  .table('stock.stock_moves')
   .fields({
     id: f.bigint().readOnly().filterable().sortable(),
-    organization_id: f.relation('organizations').filterable().sortable(),
+    organization_id: f.text().readOnly(),
     reference: f.text().optional().filterable(),
   })
   .primaryKey((r) => r.id)
@@ -24,9 +24,9 @@ const stockMoveReferences = resource('stock_move_references')
 const secret = new TextEncoder().encode('integration-test-secret-integration-test')
 
 /** The API verifying real signed tokens; the returned `request` sends a token for `tenant`. */
-const adminFor = async (tenant: number) => {
+const adminFor = async (tenant: string) => {
   const app = await createAdmin({
-    resources: [stockMoves, stockMoveReferences],
+    resources: [erp.resources.find((source) => source.toModel().name === 'stock_moves')!, stockMoveReferences],
     db,
     authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }),
   })
@@ -34,7 +34,7 @@ const adminFor = async (tenant: number) => {
   return { request: (path: string) => app.request(`/api/v1${path}`, { headers: { authorization: `Bearer ${token}` } }) }
 }
 
-const org1 = await adminFor(1)
+const org1 = await adminFor('1')
 
 // The scan guard on the seeded ERP's indexes: paging, totals, aggregates and tenancy are @protobase/server's tests.
 describe.skipIf(!reachable)('the scan guard against the seeded erp database', () => {
@@ -45,7 +45,7 @@ describe.skipIf(!reachable)('the scan guard against the seeded erp database', ()
     const problem = await response.json()
     expect(response.status).toBe(400)
     expect(problem.type).toBe('urn:protobase:problem:expensive-query')
-    expect(problem.suggestion).toBe('create index on "inventory"."stock_moves" ("reference")')
+    expect(problem.suggestion).toBe('create index on "stock"."stock_moves" ("reference")')
   })
 
   it('lets an indexed filter through on the large table', async () => {

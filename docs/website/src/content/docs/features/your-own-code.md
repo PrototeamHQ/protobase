@@ -37,4 +37,6 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Contacts, products and financials](/modules/#contacts-products-and-financials): Add companies and people, a product catalog, and quotes, orders and invoices with VAT and numbers to an app, each as a module that also works without the others it does not need.
 - [From quote to order to invoice](/modules/#from-quote-to-order-to-invoice): Turn an accepted quote into an order and an order into an invoice with one button each, which takes the lines, products and VAT along.
 - [A customer's own quotes, orders and invoices](/modules/#show-customers-their-own-quotes-orders-and-invoices): Let a contact of a company sign in and read that company's quotes, orders and invoices, without drafts or anyone else's.
+- [Stock](/modules/#stock): Keep how many of each product lie at each location of your warehouses, counted from every move in, out and between them.
+- [Staff](/modules/#staff): Keep a list of the people who work for you, with their job, department, manager and account.
 - [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, list columns, buttons and related lists to a resource from an app or another module.

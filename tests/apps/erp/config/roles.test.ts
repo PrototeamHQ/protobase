@@ -1,12 +1,15 @@
 import { f, resolveAccess, resource } from '@protobase/schema'
 import { describe, expect, it } from 'vitest'
-import { empMaster, notificationSettings, stockMoves } from './index'
+import { empMaster, moveCosts, notificationSettings } from './index'
 import { roles } from './roles'
 
 const as = (role: string) => ({ user: { id: 3, roles: [role] } })
 
 // The orders module's resource with the owner config/orders/sales.ts adds, which the sales role's rows depend on.
 const orders = resource('orders').table('sales.orders').fields({ id: f.bigint(), owner_id: f.relation('users').optional().filterable() }).primaryKey((r) => r.id)
+
+// The stock module's resource with the cost config/stock/costs.ts adds.
+const stockMoves = resource('stock_moves').table('stock.stock_moves').fields({ id: f.bigint(), quantity: f.integer(), ...moveCosts.fields }).primaryKey((r) => r.id)
 
 describe('ERP roles on orders', () => {
   const rows = [
@@ -39,7 +42,7 @@ describe('hidden columns', () => {
   ] as const
 
   it.each(unitCost)('stock_moves.unit_cost for %s: %s', async (role, visible) => {
-    const access = await resolveAccess(stockMoves, as(role))
+    const access = await resolveAccess(stockMoves, as(role), { roles })
     expect(access.readableFields.includes('unit_cost')).toBe(visible)
     if (role === 'warehouse') expect(access.readableFields).toContain('quantity')
   })
@@ -54,7 +57,7 @@ describe('hidden columns', () => {
   )
 
   it('a field with only a read rule follows its resource for writes', async () => {
-    const access = await resolveAccess(stockMoves, as('warehouse'))
+    const access = await resolveAccess(stockMoves, as('warehouse'), { roles })
     expect(access.writableFields.create).toContain('unit_cost')
   })
 })

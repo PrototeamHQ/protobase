@@ -22,13 +22,14 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
     expect(await count('crm.companies')).toBe(expected.companies)
     expect(await count('catalog.products')).toBe(expected.productsPerOrg * 2)
     expect(await count('sales.orders')).toBe(expected.orders)
-    expect(await count('inventory.stock_moves')).toBe(expected.moves)
+    expect(await count('stock.stock_moves')).toBe(expected.moves)
     expect(await count('sales.invoices')).toBeGreaterThan(0)
     expect(await count('hr."EMP_MASTER"')).toBeGreaterThan(0)
+    expect(await count('hr.employees')).toBe(await count('hr."EMP_MASTER"'))
   })
 
   it('seeds both organizations in every business table', async () => {
-    const tables = ['crm.companies', 'catalog.products', 'sales.orders', 'sales.invoices', 'inventory.stock_moves']
+    const tables = ['crm.companies', 'catalog.products', 'sales.orders', 'sales.invoices', 'stock.stock_moves']
     for (const table of tables) {
       expect(await scalar(sql.unsafe(`select count(distinct organization_id) from ${table}`)), table).toBe(2)
     }
@@ -46,9 +47,9 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
   it('has stock levels equal to the sum of their moves', async () => {
     const bad = await scalar(sql`
       select count(*) as bad from (
-        select product_id, location_id, sum(quantity) as total from inventory.stock_moves group by product_id, location_id
+        select product_id, location_id, sum(quantity) as total from stock.stock_moves group by product_id, location_id
       ) moves
-      full join inventory.stock_levels levels using (product_id, location_id)
+      full join stock.stock_levels levels using (product_id, location_id)
       where moves.total is distinct from levels.quantity
     `)
     expect(bad).toBe(0)
@@ -56,13 +57,13 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
 
   it('keeps composite keys unique', async () => {
     const duplicates = await scalar(sql`
-      select count(*) as duplicates from (select 1 from inventory.stock_levels group by product_id, location_id having count(*) > 1) d
+      select count(*) as duplicates from (select 1 from stock.stock_levels group by product_id, location_id having count(*) > 1) d
     `)
     expect(duplicates).toBe(0)
 
     const duplicate = sql.begin((tx) => tx`
-      insert into inventory.stock_levels (product_id, location_id, organization_id, quantity)
-      select product_id, location_id, organization_id, quantity from inventory.stock_levels limit 1
+      insert into stock.stock_levels (product_id, location_id, warehouse_id, organization_id, quantity)
+      select product_id, location_id, warehouse_id, organization_id, quantity from stock.stock_levels limit 1
     `)
     await expect(duplicate).rejects.toMatchObject({ code: '23505' })
   })
@@ -71,13 +72,13 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
     const bad = await scalar(sql`
       select (select count(*) from sales.order_lines l left join catalog.products p on p.id = l.product_id where p.id is null)
            + (select count(*) from sales.orders o left join crm.companies c on c.id = o.company_id where c.id is null)
-           + (select count(*) from inventory.stock_moves m left join inventory.locations l on l.id = m.location_id where l.id is null) as bad
+           + (select count(*) from stock.stock_moves m left join stock.locations l on l.id = m.location_id where l.id is null) as bad
     `)
     expect(bad).toBe(0)
   })
 
   it('has analyzed stock_moves.moved_at', async () => {
-    const stats = await sql`select 1 from pg_stats where schemaname = 'inventory' and tablename = 'stock_moves' and attname = 'moved_at'`
+    const stats = await sql`select 1 from pg_stats where schemaname = 'stock' and tablename = 'stock_moves' and attname = 'moved_at'`
     expect(stats).toHaveLength(1)
   })
 })

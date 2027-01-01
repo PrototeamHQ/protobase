@@ -28,8 +28,8 @@ export const ordersViewIn = ({ currency }: OrderMoney) => view<ReturnType<typeof
 ```
 
 ```ts
-// config/stock_moves/ui.ts
-export const stockMovesView = view<typeof stockMoves>('stock_moves')
+// config/emp_master/ui.ts
+export const empMasterView = view<typeof empMaster>('emp_master')
   // ...
   .export(false)
 ```
