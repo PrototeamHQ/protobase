@@ -8,7 +8,7 @@ import { visitorTreeProblems, type FormTreeCheck } from './visitor-tree'
 export type ServedForm = {
   template: Pick<FormTemplateModel, 'name' | 'title' | 'thanks' | 'perMinute'> & { access: FormAccess }
   /** Which version of it this is, of a form from a source, where the record it makes, and the organization it is of. */
-  sourced?: Pick<SourcedForm, 'version' | 'creates' | 'tenant' | 'about' | 'files'>
+  sourced?: Pick<SourcedForm, 'version' | 'creates' | 'tenant' | 'about' | 'files'> & { reopens: boolean }
   fields: string[]
   /** The target resource, restricted to those fields, or the questions of a form from a source. */
   model: ResourceModel
@@ -27,12 +27,8 @@ export type CheckFormsInput = {
   check: FormTreeCheck
 }
 
-/**
- * Stops startup on a second form source, as both could have a form of one name, which has to mean one form wherever it is
- * opened, sent or listed; and on one about records by a field that is not their key, which would file a form under another.
- */
+/** Stops startup on a form source about records by a field that is not their key, which would file a form under another record. */
 export const checkSources = (registry: Registry, sources: readonly FormSource[]) => {
-  if (sources.length > 1) throw new Error(`An app has one form source, and this one has ${sources.length}: a name has to mean one form, and each could have one of the same name`)
   const problems = sources.flatMap(({ about = {} }) => Object.entries(about).flatMap(([resource, key]) => {
     const primary = registry.find(resource)?.model.primaryKey
     if (!primary) return [`there is no resource "${resource}"`]

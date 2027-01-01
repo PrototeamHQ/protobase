@@ -170,6 +170,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect((await ask('/changed', 'books', { version: '999999', values: { notes: 'Fine' } })).status).toBe(404)
   })
 
+  it('names every record it is about once it is opened again', async () => {
+    await published('Round', 'companies')
+    const { body: { version } } = await ask('/round', 'books')
+    const [one, other] = [await made('companies', { name: 'One', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Other', country_code: 'NL', city: 'Breda' })]
+    const { id } = await made('form_submissions', { version_id: version, answers: {}, status: 'draft', about: [one, other].map((company) => ({ resource: 'companies', key: String(company.id) })) })
+    const { body } = await ask(`/round?submission=${id}`, 'books')
+    expect([body.about.label, body.submission.about.map(({ label }: { label: string }) => label)]).toEqual(['Company: One', ['Company: One', 'Company: Other']])
+  })
+
   it('is checked the same when it is made through the API', async () => {
     await published('Audit trail', 'companies')
     const { body: { version } } = await ask('/audit-trail', 'books')

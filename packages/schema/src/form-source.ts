@@ -114,6 +114,8 @@ export type FormSourceInput = {
   about?: Readonly<Record<string, string>>
   /** The form at a name, read from the app's database; `undefined` when there is none. */
   find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
+  /** That its `find` takes `submission`, and gives the form only for one filled in at that name. Without it, none is opened again, changed or finished later. */
+  reopens?: true
   /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none, and the unfinished ones of `user`. */
   list?: (db: Kysely<any>, asked: FormsAsked) => Promise<ListedForm[]>
 }

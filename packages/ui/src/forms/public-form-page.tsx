@@ -102,8 +102,9 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
     ...client,
     upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }), ...(form.about && { about: form.about }), ...(form.submission && { submission: form.submission.key }) }),
   }), [client, form])
+  const records = form.submission?.about ?? (form.about ? [form.about] : [])
   return (
-    <AuthLayout title={title} size="md" {...(form.about && { description: <AboutRecord about={form.about} label={text('about', { record: form.about.label })} /> })}>
+    <AuthLayout title={title} size="md" {...(records.length > 0 && { description: <span className="flex flex-col">{records.map((record) => <AboutRecord key={recordText(record)} about={record} label={text('about', { record: record.label })} />)}</span> })}>
       {sent ? (
         <div className="flex flex-col gap-3">
           <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">

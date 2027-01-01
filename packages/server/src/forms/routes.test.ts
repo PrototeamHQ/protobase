@@ -16,7 +16,7 @@ describe('formRoutes body limit', () => {
     const verify = vi.fn()
     const app = new Hono()
     app.onError(createErrorHandler())
-    app.route('/', formRoutes({ limiter: { take } } as unknown as Deps, { forms: new Map(), challenges: { verify } } as unknown as FormsRuntime, authenticate))
+    app.route('/', formRoutes({ limiter: { take } } as unknown as Deps, { forms: new Map(), sources: [], challenges: { verify } } as unknown as FormsRuntime, authenticate))
 
     const oversized = JSON.stringify({ values: { message: 'x'.repeat(maxUnauthenticatedBodyBytes) } })
     const declared = await app.request('/contact', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(oversized.length) }, body: oversized })
