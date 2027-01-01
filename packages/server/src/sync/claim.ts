@@ -11,10 +11,10 @@ const batch = 50
 export type Due = { key: string; remote_key: string | null; actor: string | null }
 
 /**
- * What is sent of a record: its `changes`, by field, whose they are, the transaction that made the last of them, and its
+ * What is sent of a record: its `changes`, by field and oldest first, whose they are, the transaction that made each, and its
  * id in the source or, for one to make there, the id it is sent with (`createAs`).
  */
-export type Claimed = { changes: Record<string, unknown>; actor: string | null; transaction: string } & ({ remote_key: string } | { createAs: string })
+export type Claimed = { changes: Record<string, unknown>; actor: string | null; transactions: Record<string, string> } & ({ remote_key: string } | { createAs: string })
 
 type Value = { field: string; value: string }
 const byField = (rows: readonly Value[]) => Object.fromEntries(rows.map((row) => [row.field, parseExactJson(row.value)]))
@@ -65,7 +65,7 @@ export const claim = (db: Db, synced: Synced, { key, actor }: Due) =>
           and not exists (select 1 from "sync"."pending" s where s."resource" = p."resource" and s."key" = p."key" and s."state" = 'sending') returning p.*),
       logged as (${logging(synced, 'sent', sql`p`)}) select "field", "new_value"::text as value, "transaction"::text as transaction from p order by "changed_at", "id"`.execute(trx)
     if (rows.length === 0) return
-    const claimed = { changes: byField(rows), actor, transaction: rows.at(-1)!.transaction }
+    const claimed = { changes: byField(rows), actor, transactions: Object.fromEntries(rows.map((row) => [row.field, row.transaction])) }
     if (remote_key !== null) return { ...claimed, remote_key }
     const { rows: [creation] } = await sql<{ id: string }>`insert into "sync"."creations" as c ("resource", "key") values (${synced.name}, ${key}) on conflict ("resource", "key") do update set "key" = excluded."key" returning "id"`.execute(trx)
     return { ...claimed, createAs: creation!.id }

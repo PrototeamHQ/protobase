@@ -384,7 +384,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const withHistory = appModels.some((model) => model.history)
   const changes = changesSchema(events)
   const days = historyDays(historyOptions)
-  const servedAt = auth?.origins[0] ?? options.origin
+  const servedAt = auth?.origins[0] ?? options.origin?.replace(/\/+$/, '')
   const builtIn = builtInResources({ models: appModels, jobs: jobs.length > 0, notifications: notifications !== undefined, unsubscribe: unsubscribe !== undefined, mailFeedback, ...(events && { events }), ...(auth && { names: betterAuthActorNames(auth) }), ...(servedAt !== undefined && { origin: servedAt }) })
   const served = adminUserTables(userTables, [...appModels, ...builtIn.resources.map((resource) => resource.toModel())].map((model) => model.name), options.roles !== undefined, userTables?.organizations ?? Boolean(auth?.organizations))
   for (const warning of served.warnings) console.warn(warning)

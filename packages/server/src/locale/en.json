@@ -102,7 +102,7 @@
     "fewer": "{source} suddenly lists far fewer records",
     "fewerBody": "None was deleted here. Check whether this app may still see all of them.",
     "unsent": "{kind, select, conflict {{fields}: also changed in {source}} invalid {{source} rejected your change of {fields}} forbidden {{source} does not let you change {fields}} gone {{source} no longer has a record you changed} failing {{source} could not save your change of {fields}} other {Not all your changes are in {source}}}",
-    "unsentBody": "{kind, select, conflict {{count, plural, one {This was} other {These were}} changed in {source} too. Open the record to choose which value stays.} invalid {{reasons} Open the record to correct it.} forbidden {{reasons} {source} still has the earlier value.} gone {Your change of {fields} is not saved there.} failing {It gave an error each time. Open the record to send it again.} other {Open the record to see why, for {fields}.}}"
+    "unsentBody": "{kind, select, conflict {{count, plural, one {This was} other {These were}} changed in {source} too. Open the record to choose which value stays.} invalid {{reasons} Open the record to correct it.} forbidden {{reasons} Your change is not saved there.} gone {Your change of {fields} is not saved there.} failing {It gave an error each time. Open the record to send it again.} other {Open the record to see why, for {fields}.}}"
   },
   "calls": {
     "joinDenied": "Your account cannot join a call."

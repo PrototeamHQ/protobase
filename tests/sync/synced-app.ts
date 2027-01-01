@@ -46,6 +46,8 @@ export type AppOptions = {
   users?: boolean
   /** Whether each change sent leaves a link in the source's `internal` field. */
   stamp?: boolean
+  /** Where the app is served, for links to it. Default `appAt` with a stamp. */
+  origin?: string
   /** Whether requests are signed in to as the person themselves. */
   ownSignIn?: boolean
   conflict?: SyncConflict
@@ -153,7 +155,7 @@ export const openSyncedApp = async (behaviour: Behaviour = {}, options: AppOptio
   if (options.notifications) await pg.exec(notificationsSchemaSql())
 
   const start = async (given = built) => {
-    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs, ...(options.stamp && { origin: appAt }) } })
+    const admin = await createAdmin({ resources: given, db, authenticate: (request) => ({ user: { id: request.headers.get('x-user') ?? 'user-ada', roles: request.headers.get('x-role') === 'visitor' ? [] : ['admin'] } }), ...(options.notifications && { notifications: {} }), ...(options.days && { history: { days: options.days } }), options: { statementTimeoutMs, ...((options.origin ?? options.stamp) && { origin: options.origin ?? appAt }) } })
     const runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 2, onError: (error) => errors.push(error) })
     return { admin, runtime }
   }

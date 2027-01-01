@@ -47,13 +47,14 @@ export const tellAuthors = ({ send, views, origin, locale = 'en' }: Telling): Te
       fields: list.format(fields.map((field) => labels?.[field]?.label ?? humanize(field))),
       reasons: (reasons ?? []).map(asSentence).join(' '),
     }
+    const url = origin === undefined ? undefined : `${origin}${appPath({ kind: 'record', resource: name, key })}`
     await send(trx, { userIds: [actor], inbox: true }, {
-      // One that is too long would undo what it tells of. All of it is on the record.
+      // One that is too long would undo what it tells of. All of it is on the record. A link too long is left out.
       title: plainWords(text(locale)('unsent', words), historyLimits.title),
       body: plainWords(text(locale)('unsentBody', words), historyLimits.body),
       // One per record, so a later one replaces it on a phone.
       tag: createHash('sha256').update(JSON.stringify(['sync', name, key])).digest('hex').slice(0, 32),
-      ...(origin !== undefined && { url: `${origin}${appPath({ kind: 'record', resource: name, key })}` }),
+      ...(url !== undefined && url.length <= historyLimits.url && { url }),
     })
   }
 }

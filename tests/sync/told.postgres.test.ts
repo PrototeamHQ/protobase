@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { appAt, sqlOf } from './synced-app'
 import { withApp } from './with-app'
 
 const told = { notifications: true }
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('whoever made a change that waits for a person', () => {
-  const { openWithContact } = withApp()
+  const { open, openWithContact } = withApp()
 
   it('is told once of all the fields of a record that someone changed there too', async () => {
     const { app, crm, theirs, id } = await openWithContact({}, told)
@@ -54,5 +55,28 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('whoever made a change t
     await app.poll()
     expect(crm.records.contacts.get(theirs.id)).toMatchObject({ score: 2, phone: '2' })
     expect(await app.notifications()).toEqual([])
+  })
+
+  it('is told with a link to the record, and without one where that is too long for a notification', async () => {
+    const { app, id } = await openWithContact({ refuses: () => ({ field: 'score', why: 'No' }) }, { ...told, keyAs: 'text', origin: appAt })
+    const links = async () => (await app.all(sqlOf('select url from notifications.history order by created_at'))).map((one) => one.url)
+    const path = (key: unknown) => `contacts/${encodeURIComponent(String(key))}`
+    await app.ask('PATCH', path(id), { score: 2 })
+    await app.settled()
+    expect(await links()).toEqual([`${appAt}/${path(id)}`])
+    const long = '\u4e2d'.repeat(230)
+    await app.all(sqlOf(`update contacts set score = 1; update contacts set id = '${long}'`))
+    await app.ask('PATCH', path(long), { score: 3 })
+    await app.settled()
+    expect(await app.issues()).toMatchObject([{ kind: 'invalid', field: 'score' }])
+    expect(await links()).toEqual([`${appAt}/${path(id)}`, null])
+  })
+
+  it('is told what is true of a record the source did not make too, when they may not make it', async () => {
+    const app = await open({ forbids: () => ({ why: 'You may not add contacts' }) }, told)
+    await app.poll()
+    await app.add({ score: 3 })
+    await app.settled()
+    expect(await app.notifications()).toEqual([{ user_id: 'user-ada', title: 'CRM does not let you change Score', body: 'You may not add contacts. Your change is not saved there.' }])
   })
 })

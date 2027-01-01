@@ -69,7 +69,8 @@ const sendOne = async (reading: Reading, synced: Synced, { key }: Due, claimed: 
   const user = claimed.actor === null ? undefined : personOf.get(claimed.actor)
   const by = user && { user }
   const send = async () => {
-    const body = merged(sourceBody(synced, sent), stampOf(synced, origin, key, claimed.transaction))
+    const last = Object.keys(claimed.changes).filter((name) => Object.hasOwn(sent, name)).at(-1)!
+    const body = merged(sourceBody(synced, sent), stampOf(synced, origin, key, claimed.transactions[last]!))
     if ('remote_key' in claimed) return void (await client.send(runOwn(() => update({ key: claimed.remote_key, body, ...by })), signal, user))
     return createdId(synced, (await client.send(runOwn(() => create!.request({ id: claimed.createAs, body, ...by })), signal, user)).body)
   }
