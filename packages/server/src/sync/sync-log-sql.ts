@@ -17,6 +17,8 @@ create table "sync"."log" (
   "reason" text
 );
 
+create index "log_at" on "sync"."log" ("at");
+
 create index "problems_at" on "sync"."problems" ("at", ('row:' || "resource" || ':' || "remote_key"));
 
 create index "problems_id" on "sync"."problems" (('row:' || "resource" || ':' || "remote_key"))`
