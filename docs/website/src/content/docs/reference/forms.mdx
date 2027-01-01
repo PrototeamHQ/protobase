@@ -28,6 +28,8 @@ A form template is a form anyone fills in, signed in or not, whose answers creat
 
 A resource can have several templates. `formTemplate<typeof contactRequests>(...)` checks the field names against the resource.
 
+Labels, help and the resource's name come from the view a visitor gets: the one [for the role](/reference/ui-config/#actions-and-views-per-role) `anonymous`, or the one without roles. Nothing of a view for other roles shows.
+
 ## Forms made in the app
 
 With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.

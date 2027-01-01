@@ -34,8 +34,8 @@ const laidOut = (layout: LayoutNode) => ({ ...contact({ layout: layout as never 
 const views = [view<typeof requests>('contact_requests').forRoles(['admin']).toModel(), view<typeof requests>('contact_requests').fields((r) => ({ name: r.name.label('Your name') })).toModel()]
 const check = { models: Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), actions: () => new Set<string>(), functions: new Set<string>(), publicFunctions: new Set<string>() }
 
-const runtime = (templates: Parameters<typeof createFormsRuntime>[0]['templates'], options: { limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
-  createFormsRuntime({ registry, templates, views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
+const runtime = (templates: Parameters<typeof createFormsRuntime>[0]['templates'], options: { views?: typeof views; limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
+  createFormsRuntime({ registry, templates, views: options.views ?? views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
 
 describe('createFormsRuntime', () => {
   it('serves nothing and needs no secret without templates', () => {
@@ -47,6 +47,14 @@ describe('createFormsRuntime', () => {
     expect(form.fields).toEqual(['name', 'email'])
     expect(form.view.fields).toEqual({ name: { label: 'Your name' } })
     expect(form.tree).toEqual(formPage([FieldInput({ source: 'name' }), FieldInput({ source: 'email' })]))
+  })
+
+  it('shows nothing of a view for other roles, and the one for visitors first', () => {
+    const named = (label: string) => view<typeof requests>('contact_requests').names({ singular: label, plural: label }).fields((r) => ({ name: r.name.label(label).help(label) }))
+    const shown = (...given: typeof views) => runtime([contact({ fields: ['name', 'email'] })], { views: given })()!.forms.get('contact')!.view
+    const staff = named('Lead, scored by sales').forRoles(['admin']).toModel()
+    expect(shown(staff)).toEqual({ resource: 'contact_requests', fields: {}, filters: [], layout: [], actions: [] })
+    expect(shown(staff, named('Yours').toModel(), named('Visitors').forRoles(['anonymous']).toModel())).toMatchObject({ names: { singular: 'Visitors' }, fields: { name: { label: 'Visitors', help: 'Visitors' } } })
   })
 
   it('asks for every field a visitor may set and can fill in, but those it omits', () => {

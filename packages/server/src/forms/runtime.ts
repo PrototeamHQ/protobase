@@ -1,4 +1,4 @@
-import { anonymousRole, type FormSource, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
+import { anonymousRole, pickView, type FormSource, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { createFormChallenges, type Difficulty } from './challenge'
 import { checkForms } from './check-forms'
@@ -29,11 +29,9 @@ const anonymousCreates = (limits: readonly RoleLimit[]) => (resource: string) =>
   return held.length === 0 ? undefined : held.flatMap((limit) => limit.fields ?? [])
 }
 
-// The view everyone gets, before one for some roles only
-const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel => {
-  const own = views.filter((view) => view.resource === resource)
-  return own.find((view) => view.roles === undefined) ?? own[0] ?? { resource, fields: {}, filters: [], layout: [], actions: [] }
-}
+// The view a visitor gets. One for other roles may say what only they should read, so it never stands in
+const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel =>
+  pickView(views, [anonymousRole], resource) ?? { resource, fields: {}, filters: [], layout: [], actions: [] }
 
 /**
  * The app's form templates, checked, with the sources of its other forms and the challenges that guard them; `undefined` without any. Fails at startup on
