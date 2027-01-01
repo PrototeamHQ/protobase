@@ -38,7 +38,7 @@ describe('a RecordInput with can', () => {
 
   it('is refused where nothing it is sent to says which field holds it', () => {
     expect(problems(<Form submit="Book" call="book" body={{ day: 1 }}>{room}</Form>)).toEqual([expect.stringContaining('is sent nowhere that refuses')])
-    expect(problems(<Form submit="Book" call="book"><ItemsInput name="rooms" label="Rooms" add="Add">{room}</ItemsInput></Form>)).toEqual([expect.stringContaining('is in an ItemsInput')])
+    expect(problems(<Form submit="Book" call="book"><ItemsInput name="rooms" label="Rooms" items="{{rooms}}">{room}</ItemsInput></Form>)).toEqual([expect.stringContaining('is in an ItemsInput')])
   })
 
   it('names an action a role can be allowed on the resource', () => {
@@ -46,7 +46,7 @@ describe('a RecordInput with can', () => {
   })
 
   it("is checked in a flow's dialogs against the calls of its steps and buttons", () => {
-    const dialogs = [{ name: 'pick', tree: <Dialog title="Pick" confirm="Book">{room}<Input name="day" label="Day" /></Dialog> }]
+    const dialogs = [{ name: 'pick', tree: <Dialog title="Pick">{room}<Input name="day" label="Day" /></Dialog> }]
     const flow = (call: string, button = call): FlowStep[] => [
       { dialog: 'pick', buttons: [{ label: 'Check', calls: [{ call: button, body: { room: '{{@form.room}}' } }] }] },
       { call, body: { room: '{{@form.room}}' } },

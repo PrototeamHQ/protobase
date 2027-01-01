@@ -61,7 +61,7 @@ Field and resource names are snake_case by convention, like the columns: they ar
 | `f.uuid()` | `uuid` | string | |
 | `f.enum(['a', 'b'])` | Postgres enum, or text with a `CHECK (... IN ...)` | one of the values | |
 | `f.json()` | `json`, `jsonb` | any JSON | nested at most 256 levels deep (each array or object is a level); a deeper value is refused |
-| `f.relation('resource')` | the key column(s) of another resource | its key | `.columns([...])` |
+| `f.relation('resource')` | the key column(s) of another resource | its key | `.columns([...])`, [`.picks({ can })`](/reference/access/#picks-by-role) |
 | `f.currency()` | `text` | ISO 4217 code (`EUR`) | |
 | `f.country()` | `text` | ISO 3166-1 alpha-2 code (`NL`) | |
 | `f.mailSender()` | `text` | a From address the saver may send from (`billing@shop.example`) | the form offers the saver's addresses as a dropdown; see [A From address on a record](/reference/email/#a-from-address-on-a-record) |

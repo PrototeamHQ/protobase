@@ -106,10 +106,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     return body.items.map((app) => app.id)
   }
   const create = (who: string, app: unknown) => send(who, '/v1/copies', { body: { title: 'made', app_id: app } })
-  const update = async (who: string, id: number, body: object) => {
-    const current = await served.request(`/api/v1/copies/${id}`, { headers: { authorization: `Bearer ${tokens[who]}` } })
-    return send(who, `/v1/copies/${id}`, { method: 'PATCH', body, headers: { 'if-match': current.headers.get('etag')! } })
-  }
+  const etagOf = async (who: string, id: number) => (await served.request(`/api/v1/copies/${id}`, { headers: { authorization: `Bearer ${tokens[who]}` } })).headers.get('etag')!
+  const update = async (who: string, id: number, body: object) => send(who, `/v1/copies/${id}`, { method: 'PATCH', body, headers: { 'if-match': await etagOf(who, id) } })
   const invalidRecord = 'urn:protobase:problem:invalid-record'
   const refusal = (app: number, field = 'app_id') => ({ field, message: expect.stringContaining(`You can't pick ${app}:`) })
 
@@ -161,6 +159,7 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('picking by role', () =>
     const count = async () => (await pool.query('select count(*)::int as n from copies')).rows[0].n
     const before = await count()
     expect((await batch([{ op: 'create', resource: 'copies', data: { title: 'fine', app_id: ofAcme } }, { op: 'create', resource: 'copies', data: { title: 'not', app_id: ofGlobex } }])).status).toBe(400)
+    expect((await batch([{ op: 'update', resource: 'copies', key: 2, etag: await etagOf('max', 2), data: { app_id: ofGlobex } }])).status).toBe(400)
     expect(await count()).toBe(before)
     expect((await batch([{ op: 'create', resource: 'apps', data: { id: 50, name: 'new' } }, { op: 'create', resource: 'copies', data: { title: 'of new', app_id: 50 } }])).status).toBe(200)
     await pool.query('delete from apps where id = 50')
