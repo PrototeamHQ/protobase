@@ -419,13 +419,16 @@ export const createClient = (options: ClientOptions = {}) => {
    * Uploads a file for a file field (`POST /{resource}:upload`). Send `value` of the result as the field's value in a
    * create, update or batch write within 24 hours; the server detects the type and refuses one the field does not take.
    */
-  const upload = async (resource: ResourceRef, field: string, file: Blob, { onProgress, signal }: UploadOptions = {}): Promise<UploadResult> => {
+  const upload = async (resource: ResourceRef, field: string, file: Blob, options: UploadOptions = {}): Promise<UploadResult> =>
+    sendFile({ path: `/${nameOf(resource)}:upload` }, { field }, file, options)
+
+  const sendFile = async (to: { path: string; system?: true }, query: Record<string, string>, file: Blob, { onProgress, signal }: UploadOptions) => {
     const name = 'name' in file && typeof file.name === 'string' ? file.name : undefined
     const progress = onProgress && typeof XMLHttpRequest !== 'undefined' ? fetchWithProgress(onProgress) : undefined
     const response = await send({
       method: 'POST',
-      path: `/${nameOf(resource)}:upload`,
-      query: `?${new URLSearchParams({ field, ...(name !== undefined && { name }) })}`,
+      ...to,
+      query: `?${new URLSearchParams({ ...query, ...(name !== undefined && { name }) })}`,
       raw: file,
       headers: { 'content-type': file.type || 'application/octet-stream' },
       ...(progress && { via: progress }),
@@ -453,6 +456,13 @@ export const createClient = (options: ClientOptions = {}) => {
   const submitForm = async (name: string, values: Record<string, unknown>, proof?: FormProof, version?: string): Promise<void> => {
     await send({ method: 'POST', path: formPath(name), body: { values, proof, version }, system: true })
   }
+
+  /**
+   * Uploads a file for the question `field` of the form `name`, one for people who sign in, as `upload` does for a file
+   * field: send `value` of the result as the answer, with the same `version`.
+   */
+  const uploadToForm = async (name: string, field: string, file: Blob, { version, ...options }: UploadOptions & { version?: string } = {}): Promise<UploadResult> =>
+    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(version !== undefined && { version }) }, file, options)
 
   /**
    * The channel of a record (`/api/channels`): who else is on it and what they track (presence), and the events they
@@ -534,7 +544,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, recordSync, settle, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, recordSync, settle, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, formChallenge, submitForm, uploadToForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>

@@ -32,7 +32,7 @@ const stubDb = (inserted: Record<string, unknown>) =>
       createDriver: () => new (class extends DummyDriver {
         override async acquireConnection() {
           return {
-            executeQuery: async () => ({ rows: [inserted] }),
+            executeQuery: async <R>() => ({ rows: [inserted as R] }),
             streamQuery: async function* () {},
           }
         }

@@ -50,6 +50,7 @@ export const routedClient = (own: Client, sourceOf: (resource: string) => Client
     form: (name) => own.form(name),
     formChallenge: (name) => own.formChallenge(name),
     submitForm: (name, values, proof, version) => own.submitForm(name, values, proof, version),
+    uploadToForm: (name, field, file, options) => own.uploadToForm(name, field, file, options),
     channel: (resource, key) => own.channel(resource, key),
     relay: own.relay,
     bridges: own.bridges,

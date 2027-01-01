@@ -1,4 +1,4 @@
-import type { FieldModel, FileProcessor } from '@protobase/schema'
+import type { FieldModel, FileProcessor, ResourceModel } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { HttpProblem, badRequest } from '../problem'
 import type { Entry } from '../registry'
@@ -10,7 +10,7 @@ import { decideType } from './detect'
 import { accepts, servedType } from './media-types'
 import { ticketSeconds } from './runtime'
 import type { FileStore } from './store'
-import { issueTicket } from './ticket'
+import { issueTicket, type TicketScope } from './ticket'
 import { FileTooLarge, incomingFile, limitedStream, readHead, tooLarge } from './upload-body'
 import { plannedVariants, processImage, processesImage, storedPath } from './upload-images'
 import { cleanName, tenantSegment, variantPath } from './uri'
@@ -29,10 +29,12 @@ const uploadField = (access: RequestAccess, name: string | undefined): FieldMode
   return field
 }
 
+type StoredUpload = { name: string; type: string; size: number; head: Uint8Array; store: FileStore; path: string }
+
 type ProcessorSource = { meta: { file?: { derive?: Record<string, FileProcessor> } } }
 
 // Each derived field's value: the processor's, or null when it does not handle this type. The field's own schema checks it.
-const deriveValues = async (entry: Entry, field: FieldModel, input: { name: string; type: string; size: number; head: Uint8Array; store: FileStore; path: string }) => {
+const deriveValues = async (entry: Entry, field: FieldModel, input: StoredUpload) => {
   const source = entry.source.state.fields?.[field.name] as unknown as ProcessorSource | undefined
   const derived: Record<string, unknown> = {}
   for (const [target, processor] of Object.entries(source?.meta.file?.derive ?? {})) {
@@ -58,18 +60,26 @@ const deriveValues = async (entry: Entry, field: FieldModel, input: { name: stri
   return derived
 }
 
+/** What an upload is for: the file field it goes to, and who may use its ticket where. */
+export type UploadTarget = {
+  /** The resource the field is of, whose other fields take its derived values. */
+  model: ResourceModel
+  field: FieldModel
+  scope: TicketScope
+  /** The tenant whose folder it is stored in. */
+  tenant?: string | number
+  /** The values of the field's own processors. */
+  derive?: (stored: StoredUpload) => Promise<Record<string, unknown>>
+}
+
 /**
- * `POST /{resource}:upload?field=<field>`: streams one file to the field's provider and answers with a ticket for a
- * write. The type is decided from the first bytes before anything is stored, a refused type gets 415 and a file over
+ * Streams the one file of `request` to the field's provider and answers with a ticket for a write. The type is decided from the first bytes before anything is stored, a refused type gets 415 and a file over
  * `maxSize` 413. An image field then makes its variants and placeholder, and replaces the upload when it declares an
  * original; the field's processors compute its derived values, which the ticket carries signed with the variants. An
  * upload no write ever uses is deleted after the ticket expires, variants included.
  */
-export const uploadFile = async (deps: Deps, entry: Entry, session: Session, request: Request) => {
-  const files = deps.files
-  const access = await requestAccess(deps, entry, session)
-  const field = uploadField(access, new URL(request.url).searchParams.get('field') ?? undefined)
-  if (!files) throw new Error(`Resource "${entry.name}" has file fields but no file runtime`)
+export const storeUpload = async (files: Deps['files'], { model, field, scope, tenant: tenantValue, derive }: UploadTarget, request: Request) => {
+  if (!files) throw new Error(`"${model.name}" has file fields but no file runtime`)
   const { accept, maxSize, provider: providerName } = field.file!
   const provider = files.providers[providerName]!
 
@@ -88,7 +98,7 @@ export const uploadFile = async (deps: Deps, entry: Entry, session: Session, req
   }
 
   const expires = Math.floor(Date.now() / 1000) + ticketSeconds
-  const tenant = await tenantSegment(tenantScope(entry, session)?.tenantValue)
+  const tenant = await tenantSegment(tenantValue)
   const base = `${tenant}/${crypto.randomUUID()}`
   const uploaded = `${base}.${decision.extension}`
   const path = storedPath(field.file!, base, decision)
@@ -113,7 +123,7 @@ export const uploadFile = async (deps: Deps, entry: Entry, session: Session, req
   let stored: { type: string; size: number; head: Uint8Array } = { type: decision.type, size, head }
   let placeholder: string | undefined
   if (processesImage(field.file!, decision.type)) {
-    if (!files.sharp) throw new Error(`${entry.name}.${field.name} makes image variants or placeholders, but no sharp is configured`)
+    if (!files.sharp) throw new Error(`${model.name}.${field.name} makes image variants or placeholders, but no sharp is configured`)
     const image = await processImage({ sharp: files.sharp, store: provider.store, file: field.file!, uploaded, path })
     if (image.replaced) stored = { type: servedType(path), size: image.replaced.size, head: image.replaced.data.subarray(0, headBytes) }
     placeholder = image.placeholder
@@ -121,13 +131,21 @@ export const uploadFile = async (deps: Deps, entry: Entry, session: Session, req
 
   const { placeholder: target, typeField, sizeField } = field.file!
   const derived = {
-    ...(await deriveValues(entry, field, { name, ...stored, store: provider.store, path })),
+    ...(await derive?.({ name, ...stored, store: provider.store, path })),
     ...(target !== undefined && { [target]: placeholder ?? null }),
     ...(typeField !== undefined && { [typeField]: stored.type }),
     // A bigint field holds its value as text, as the API reads and writes it.
-    ...(sizeField !== undefined && { [sizeField]: access.full.fields[sizeField]?.type === 'bigint' ? String(stored.size) : stored.size }),
+    ...(sizeField !== undefined && { [sizeField]: model.fields[sizeField]?.type === 'bigint' ? String(stored.size) : stored.size }),
   }
   const ref = { provider: providerName, path, name, size: stored.size, ...(variantList.length > 0 && { variants }) }
-  const value = await issueTicket(files.signer, ref, derived, ticketScope(access, field.name), expires)
+  const value = await issueTicket(files.signer, ref, derived, scope, expires)
   return { value, file: { name, type: stored.type, size: stored.size }, derived, ...(decision.corrected && { corrected: decision.corrected }) }
+}
+
+/** `POST /{resource}:upload?field=<field>`: stores one file for a file field the caller writes; see `storeUpload`. */
+export const uploadFile = async (deps: Deps, entry: Entry, session: Session, request: Request) => {
+  const access = await requestAccess(deps, entry, session)
+  const field = uploadField(access, new URL(request.url).searchParams.get('field') ?? undefined)
+  const tenant = tenantScope(entry, session)?.tenantValue
+  return storeUpload(deps.files, { model: access.full, field, scope: ticketScope(access, field.name), ...(tenant !== undefined && { tenant }), derive: (stored) => deriveValues(entry, field, stored) }, request)
 }
