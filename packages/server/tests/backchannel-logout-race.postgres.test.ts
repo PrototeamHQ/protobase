@@ -68,9 +68,22 @@ const serve = async () => {
     holding = false
     await holder.query('commit')
   }
-  // Waits, for at most five seconds, until `count` requests wait for this provider session in this database.
-  const waiting = async (count: number) => {
+  // Waits, for at most five seconds, until `count` requests wait for this provider session in this database; fails at
+  // once if one of the in-flight requests settled without reaching the lock.
+  const waiting = async (count: number, ...requests: Promise<Response>[]) => {
+    let settled: { response?: Response; error?: unknown } | undefined
+    for (const request of requests) {
+      request.then(
+        (response) => (settled ??= { response }),
+        (error) => (settled ??= { error }),
+      )
+    }
     for (let tries = 0; tries < 250; tries++) {
+      if (settled) {
+        if ('error' in settled) throw settled.error
+        const response = settled.response!
+        throw new Error(`request finished before waiting for the provider session (${response.status}): ${await response.clone().text()}`)
+      }
       const { rows } = await sql<{ n: string }>`
         select count(*) as n from pg_locks
         where locktype = 'advisory' and not granted and objsubid = 1
@@ -93,9 +106,9 @@ describe.skipIf(!ready)('a token sign-in and a back-channel logout of the same p
     const before = await allSessions()
     await hold()
     const signingIn = signIn()
-    await waiting(1)
+    await waiting(1, signingIn)
     const loggingOut = logout()
-    await waiting(2)
+    await waiting(2, signingIn, loggingOut)
     // The sign-in passed its first check and waits to record the sid; the logout waits behind it on the lock order
     // Postgres grants: the held lock goes first to the sign-in, which records the sid, then the logout ends it.
     await release()
@@ -110,9 +123,9 @@ describe.skipIf(!ready)('a token sign-in and a back-channel logout of the same p
     const before = await allSessions()
     await hold()
     const loggingOut = logout()
-    await waiting(1)
+    await waiting(1, loggingOut)
     const signingIn = signIn()
-    await waiting(2)
+    await waiting(2, loggingOut, signingIn)
     // The logout goes first and finds no session recording the sid; the sign-in then sees it ended.
     await release()
     expect((await loggingOut).status).toBe(200)
@@ -128,9 +141,9 @@ describe.skipIf(!ready)('a token sign-in and a back-channel logout of the same p
     await turnOnSecondStep()
     await hold()
     const loggingOut = logout()
-    await waiting(1)
+    await waiting(1, loggingOut)
     const signingIn = signIn()
-    await waiting(2)
+    await waiting(2, loggingOut, signingIn)
     // The logout goes first; the sign-in, waiting to note its second step, then sees the provider session ended.
     await release()
     expect((await loggingOut).status).toBe(200)
