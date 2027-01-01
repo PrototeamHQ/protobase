@@ -1,11 +1,10 @@
 import { f, resource } from '@protobase/schema'
-import type { AboutResource } from '../about-records'
 
 /**
  * forms.links: a record a filled-in form is about, written by the database from the submission, which the record's page
- * lists its forms by. It is read by who reads that record. Unique: (submission_id, resource, record_key)
+ * lists its forms by. Who may read these learns which records forms are about, also those they may not read. Unique: (submission_id, resource, record_key)
  */
-export const formLinksIn = (about: readonly AboutResource[]) => resource('form_links')
+export const formLinks = resource('form_links')
   .table('forms.links')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
@@ -18,5 +17,4 @@ export const formLinksIn = (about: readonly AboutResource[]) => resource('form_l
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
   .parent((r) => r.submission_id, 'read')
-  .parentNamedBy((r) => ({ resource: r.resource, key: r.record_key }), Object.fromEntries(about.map(({ resource: name, key }) => [name, key])))
   .access({ create: () => false, update: () => false, delete: () => false })

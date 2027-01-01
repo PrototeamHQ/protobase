@@ -77,9 +77,9 @@ const needsGrant = (scope: Scope | undefined, filter?: CheckedFilter): boolean =
   }
   return hasQuery(filter) || hasQuery(scope?.rowFilter) || hasQuery(scope?.within)
     || !!scope?.anyOf?.some((one) => needsGrant(one))
-    || !!scope?.parents?.flatMap(readsOf).some(({ parent, related, among: named }) => {
+    || !!scope?.parents?.flatMap(readsOf).some(({ parent, related }) => {
       const page = related?.page
-      return !!named?.reads.some((each) => needsGrant(each.parent.scope)) || needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
+      return needsGrant(parent?.scope, related?.filter) || (page?.limit !== undefined && page.keys.some(({ field }) => lookupNeedsGrant(field)))
     })
 }
 
@@ -136,13 +136,11 @@ export const sameRowPlan = (model: ResourceModel, scope: Scope | undefined, filt
     return field.nullable ? { kind: 'or', args: [{ kind: 'isNull', field, span }, unlinked], span } : unlinked
   }
 
-  const parent = (read: ParentRead): Part | undefined => {
-    // Each row names its own parent, of any resource, which no fixed set of keys says
-    if (read.among) return
+  const parent = (read: ParentRead): Part => {
     const across = read.related?.across
     if (across) {
       const there = across.reads.map(({ value, read: own }) => ({ value: String(value), part: parent(own) }))
-      return (resolved) => ({ kind: 'or', args: there.map(({ value, part }) => and([among(across.tenant, [value], numeric(across.tenant)), part!(resolved)])), span })
+      return (resolved) => ({ kind: 'or', args: there.map(({ value, part }) => and([among(across.tenant, [value], numeric(across.tenant)), part(resolved)])), span })
     }
     if (!read.parent) return () => (read.field.nullable && !read.related ? { kind: 'isNull', field: read.field, span } : none)
     const fixedText = read.related ? undefined : fixedBy(filter, read.field.name)

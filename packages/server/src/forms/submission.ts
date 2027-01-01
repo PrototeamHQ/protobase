@@ -31,11 +31,23 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
 }
 
+/** Whether someone may save a form unfinished: they have to read it back to go on with it, its photos and signatures too. */
+export const mayFinishLater = async (deps: Deps, { creates, files }: Sourced, session: Session) => {
+  if (!creates.status) return false
+  const reads = async (resource: string) => {
+    const entry = deps.registry.find(resource)
+    return entry !== undefined && (await requestAccess(deps, entry, session)).resolved.operations.read
+  }
+  return (await reads(creates.resource)) && (!files || (await reads(files.resource)))
+}
+
 // The records it is about. A source that leaves them out would let anyone past the check below
 const subjectsOf = ({ about, creates }: Sourced) => {
   if (creates.about !== undefined && !about) throw new Error(`The form source that makes "${creates.resource}" has to say what a filled-in form is about`)
   return about ?? []
 }
+
+export const notFinishedLater = () => forbidden('access-denied', 'You may not finish this form later, as you may not read all of it back')
 
 // Its record as it is, for someone who may change it and read every record it is about, as one who fills in a new form
 // must. Opening it, saving or signing it and adding a file to it all start here
@@ -73,6 +85,7 @@ export const uploadToSubmission = async (deps: Deps, saved: SavedForm, request: 
 export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, values, draft }: { ifMatch: string | null; values: object; draft: boolean }) => {
   const { sourced, entry, session, key } = saved
   await readToChange(deps, saved)
+  if (draft && !(await mayFinishLater(deps, sourced, session))) throw notFinishedLater()
   const before = await answeredFiles(deps, sourced, session)
   await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
   // The files their question no longer names; the cleanup deletes none a record still holds

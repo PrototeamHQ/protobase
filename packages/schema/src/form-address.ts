@@ -10,7 +10,7 @@ export type FormAddress = {
   name?: string
   /** The step shown, of a form whose layout is in steps; the first one when omitted. */
   step?: string
-  /** The record the form is filled in about, such as the job an inspection was done on. */
+  /** The record the form is filled in about. */
   about?: RecordAddress
   /** The key of a filled-in form it opens again, such as one saved unfinished. */
   submission?: string

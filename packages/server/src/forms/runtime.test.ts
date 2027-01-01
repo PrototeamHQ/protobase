@@ -42,6 +42,17 @@ describe('createFormsRuntime', () => {
     expect(runtime([], { env: {} })()).toBeUndefined()
   })
 
+  it('starts with a source of forms about records only by their one key field', () => {
+    const notes = resource('notes').table('notes').fields({ id: f.integer(), parent: f.relation('notes').optional() }).primaryKey((r) => r.id)
+    const seats = resource('seats').table('seats').fields({ row: f.integer(), seat: f.integer() }).primaryKey((r) => [r.row, r.seat])
+    const about = (among: Record<string, string>) => () => createFormsRuntime({ registry: buildRegistry([notes, seats]), templates: [], sources: [{ kind: 'form_source', about: among, find: async () => undefined }], views: [], check, limits: roles.limits, env })
+    expect(about({ notes: 'id' })).not.toThrow()
+    // A relation holds the key of another record than the one the form is opened on
+    expect(about({ notes: 'parent' })).toThrow('the key of "notes" is "id", not "parent"')
+    expect(about({ seats: 'row' })).toThrow('the key of "seats" is "row" and "seat", not "row"')
+    expect(about({ bikes: 'id' })).toThrow('there is no resource "bikes"')
+  })
+
   it('serves a template with the view everyone gets and its fields as a tree', () => {
     const form = runtime([contact({ fields: ['name', 'email'] })])()!.forms.get('contact')!
     expect(form.fields).toEqual(['name', 'email'])

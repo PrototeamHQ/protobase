@@ -115,11 +115,11 @@
               "properties": {
                 "resource": {
                   "type": "string",
-                  "description": "The resource, by its name, such as jobs."
+                  "description": "The resource, by its name in the config."
                 },
                 "label": {
                   "type": "string",
-                  "description": "What people call one of its records, such as Job."
+                  "description": "What people call one of its records."
                 },
                 "key": {
                   "default": "id",
