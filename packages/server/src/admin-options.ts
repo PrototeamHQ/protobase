@@ -87,8 +87,7 @@ export type AdminOptions = {
   /** The assistant in the admin app's dock: a backend elsewhere or the built-in one (see `AssistantOptions`); `false` turns it off. */
   assistant?: AssistantOptions | false
   /**
-   * The MCP endpoint, on with `auth.mcp`. `sql: true` also offers admins and the `ai` role
-   * `run_read_only_query`, which reads the whole database as the app's database role, outside the access rules.
+   * The MCP endpoint, on with `auth.mcp`.
    * `writes: true` offers `create_record` and `update_record`, through the REST API's access rules, `validate` and write
    * hooks; the person approves each write in their client, and a client that cannot ask is refused.
    * `writes: { resources: ['tasks'] }` offers them on the listed resources only, and refuses a write to any other.
@@ -107,7 +106,7 @@ export type AdminOptions = {
    * `false`: the host serves its own MCP endpoint at `auth.mcp.path`, in front of this app. This app then answers 404
    * there and needs no `forScope`, while the OAuth provider's discovery stays.
    */
-  mcp?: { sql?: boolean; writes?: McpWrites; tools?: McpTool[]; [mcpToolProviders]?: McpToolsFor[]; instructions?: string } | false
+  mcp?: { writes?: McpWrites; tools?: McpTool[]; [mcpToolProviders]?: McpToolsFor[]; instructions?: string } | false
   /**
    * The websites whose browser code may call the API (`/api/*` but `/api/auth/*`) besides the app's own origins (see
    * `auth.origins`): a list of origins, or `*` for any. Defaults to the one the platform passes in

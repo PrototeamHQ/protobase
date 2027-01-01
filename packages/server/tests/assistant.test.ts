@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { f, resource, type AssistantEvent, type AssistantState } from '@protobase/schema'
 import { applyAssistantEvent, emptyAssistantState, readEventStream } from '@protobase/schema/internal'
 import { createAdmin } from '../src/create-admin'
-import { queryInput } from '../src/assistant/query-runner/query-input'
 import { modulesSql } from '../src/schema-modules/modules-sql'
 import { noInput } from '../src/schema-modules/schema-module'
 import { defineTool } from '../src/assistant/tools'
@@ -29,16 +28,18 @@ beforeAll(async () => {
   await pg.exec('create table tasks (id integer generated always as identity primary key, title text not null, status text not null)')
   await pg.exec('create table proposals (id integer generated always as identity primary key, title text not null, status text not null, decided_by text)')
   db = new Kysely({ dialect: pg.dialect })
-  await pg.exec(modulesSql({ query: queryInput([tasks.toModel(), proposals.toModel()], undefined), assistant: noInput }))
+  await pg.exec(modulesSql({ assistant: noInput }))
 })
 // Every test starts a conversation of its own.
 beforeEach(async () => {
   await sql`truncate assistant.conversation_records`.execute(db)
 })
 afterAll(async () => {
-  await sql`do $$ begin execute format('drop owned by %I', left(current_database(), 57) || '_query'); execute format('drop role %I', left(current_database(), 57) || '_query'); end $$`.execute(db)
   await db.destroy()
 })
+
+// The assistant's own tools, which read and write through the REST API's rules; none runs SQL.
+const recordTools = ['list_resources', 'describe_resource', 'list_records', 'count_records', 'get_record', 'create_record', 'update_record', 'delete_record', 'batch_write']
 
 // An OpenAI-compatible endpoint other than OpenRouter's, which gets plain messages. Its open chats never check the
 // store for other processes' records during a test, so the recording holds only the queries the requests make.
@@ -119,7 +120,7 @@ const partsOf = (state: AssistantState) => state.messages.at(-1)?.parts ?? []
 const cardOf = (state: AssistantState) => partsOf(state).find((part) => part.type === 'card')
 
 describe('the built-in assistant', () => {
-  it('streams an answer, with the app described in the system prompt and the query tools offered', async () => {
+  it('streams an answer, with the app described in the system prompt and the record tools offered', async () => {
     const model = fakeModel([says('There are ', 'two statuses: open and done.')])
     const app = admin({ apiKey: 'sk-or-test', model: 'test/model', fetch: model.fetch })
     const stream = await watch(app, 'admin')
@@ -134,9 +135,9 @@ describe('the built-in assistant', () => {
     const [body] = model.bodies
     expect(body.model).toBe('test/model')
     expect(body.stream).toBe(true)
-    expect(body.tools.map((tool: any) => tool.function.name)).toEqual(['run_read_only_query', 'propose_write_query'])
+    expect(body.tools.map((tool: any) => tool.function.name)).toEqual(recordTools)
     expect(body.messages[0].role).toBe('system')
-    expect(body.messages[0].content[0].text).toContain('- tasks (table tasks)\n  - id: integer, read-only\n  - title: text\n  - status: one of open, done')
+    expect(body.messages[0].content[0].text).toContain('- tasks\n  - id: integer, read-only\n  - title: text\n  - status: one of open, done')
     expect(body.messages.slice(1)).toEqual([{ role: 'user', content: [{ type: 'text', text: 'Which statuses can a task have?', cache_control: { type: 'ephemeral' } }] }])
   })
 
@@ -187,45 +188,32 @@ describe('the built-in assistant', () => {
     ])
   })
 
-  it('runs a read-only query the model asks for, shows its rows and hands them back to the model', async () => {
+  it('reads the records the model asks for, and hands them back to the model', async () => {
     await sql`insert into tasks (title, status) values ('Write docs', 'open')`.execute(db)
-    const model = fakeModel([calls('run_read_only_query', { sql: 'select title, status from tasks' }), says('One task is open.')])
+    const model = fakeModel([calls('list_records', { resource: 'tasks', fields: ['title', 'status'] }), says('One task is open.')])
     const app = admin({ ...plain, fetch: model.fetch })
     const stream = await watch(app, 'admin')
     await app.request('/api/assistant/messages', json({ text: 'Which tasks are open?' }, as(1, 'admin')))
     await stream.until(done)
     await stream.stop()
 
-    expect(partsOf(stream.state())).toEqual([
-      expect.objectContaining({ type: 'table', columns: ['title', 'status'], rows: [['Write docs', 'open']], caption: 'select title, status from tasks' }),
-      expect.objectContaining({ type: 'text', text: 'One task is open.' }),
-    ])
-    expect(model.bodies[1].messages.slice(-2)).toEqual([
-      { role: 'assistant', content: null, tool_calls: [{ id: 'call-run_read_only_query', type: 'function', function: { name: 'run_read_only_query', arguments: '{"sql":"select title, status from tasks"}' } }] },
-      { role: 'tool', tool_call_id: 'call-run_read_only_query', content: '{"columns":["title","status"],"rows":[["Write docs","open"]],"truncated":false}' },
-    ])
+    expect(partsOf(stream.state())).toEqual([expect.objectContaining({ type: 'text', text: 'One task is open.' })])
+    const [call, result] = model.bodies[1].messages.slice(-2)
+    expect(call).toEqual({ role: 'assistant', content: null, tool_calls: [{ id: 'call-list_records', type: 'function', function: { name: 'list_records', arguments: '{"resource":"tasks","fields":["title","status"]}' } }] })
+    expect(result).toMatchObject({ role: 'tool', tool_call_id: 'call-list_records' })
+    expect(JSON.parse(result.content).items).toEqual([expect.objectContaining({ title: 'Write docs', status: 'open' })])
     await sql`truncate tasks`.execute(db)
   })
 
-  it('tells the model when Postgres refuses a query, and refuses writes in it', async () => {
-    const model = fakeModel([calls('run_read_only_query', { sql: 'select id from tasks for update' }), says('I cannot change data that way.')])
-    const app = admin({ ...plain, fetch: model.fetch })
-    const stream = await watch(app, 'admin')
-    await app.request('/api/assistant/messages', json({ text: 'Delete every task' }, as(1, 'admin')))
-    await stream.until(done)
-    await stream.stop()
-    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-run_read_only_query', content: expect.stringMatching(/^Postgres refused the statement: cannot execute SELECT FOR UPDATE in a read-only transaction$/) })
-  })
-
   it('runs a write only after the user approves it on the card', async () => {
-    const model = fakeModel([calls('propose_write_query', { sql: `insert into tasks (title, status) values ('Ship', 'open') returning title`, summary: 'Adds the task Ship.' }), says('Added.')])
+    const model = fakeModel([calls('create_record', { resource: 'tasks', data: { title: 'Ship', status: 'open' } }), says('Added.')])
     const app = admin({ ...plain, fetch: model.fetch })
     const stream = await watch(app, 'admin')
     await app.request('/api/assistant/messages', json({ text: 'Add a task Ship' }, as(1, 'admin')))
     await stream.until((state) => cardOf(state)?.actions !== undefined)
 
     const card = cardOf(stream.state())!
-    expect(card).toMatchObject({ title: 'Run this change?', body: 'Adds the task Ship.', code: `insert into tasks (title, status) values ('Ship', 'open') returning title`, actions: [{ id: 'approve', label: 'Approve', style: 'primary' }, { id: 'reject', label: 'Reject' }] })
+    expect(card).toMatchObject({ fields: [{ label: 'Title', value: 'Ship' }, { label: 'Status', value: 'open' }], actions: [{ id: 'approve', label: 'Create', style: 'primary' }, { id: 'reject', label: 'Cancel' }] })
     await stream.until((state) => !state.replying)
     expect((await sql`select * from tasks`.execute(db)).rows).toEqual([])
 
@@ -236,16 +224,16 @@ describe('the built-in assistant', () => {
     expect(cardOf(stream.state())).toMatchObject({ note: 'Approved.' })
     expect(cardOf(stream.state())).not.toHaveProperty('actions')
     expect((await sql<{ title: string }>`select title from tasks`.execute(db)).rows).toEqual([{ title: 'Ship' }])
-    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-propose_write_query', content: '{"columns":["title"],"rows":[["Ship"]],"truncated":false}' })
+    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-create_record', content: expect.stringContaining('"title":"Ship"') })
     await sql`truncate tasks`.execute(db)
   })
 
   it('runs nothing when the user rejects the write', async () => {
-    const model = fakeModel([calls('propose_write_query', { sql: 'delete from tasks returning id', summary: 'Deletes every task.' }), says('Nothing was deleted.')])
+    const [{ id }] = (await sql<{ id: number }>`insert into tasks (title, status) values ('Keep', 'open') returning id`.execute(db)).rows as [{ id: number }]
+    const model = fakeModel([calls('delete_record', { resource: 'tasks', key: id }), says('Nothing was deleted.')])
     const app = admin({ ...plain, fetch: model.fetch })
-    await sql`insert into tasks (title, status) values ('Keep', 'open')`.execute(db)
     const stream = await watch(app, 'ai')
-    await app.request('/api/assistant/messages', json({ text: 'Delete every task' }, as(1, 'ai')))
+    await app.request('/api/assistant/messages', json({ text: 'Delete the task' }, as(1, 'ai')))
     await stream.until((state) => cardOf(state)?.actions !== undefined)
     await stream.until((state) => !state.replying)
     await app.request('/api/assistant/actions', json({ partId: cardOf(stream.state())!.id, actionId: 'reject' }, as(1, 'ai')))
@@ -253,7 +241,7 @@ describe('the built-in assistant', () => {
     await stream.stop()
     expect(cardOf(stream.state())).toMatchObject({ note: 'Rejected. Nothing ran.' })
     expect((await sql`select * from tasks`.execute(db)).rows).toHaveLength(1)
-    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-propose_write_query', content: 'The user did not approve the statement (rejected); nothing ran.' })
+    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-delete_record', content: 'The user did not approve this delete (rejected); nothing was deleted.' })
     await sql`truncate tasks`.execute(db)
   })
 
@@ -305,7 +293,7 @@ describe('app tools in the built-in assistant', () => {
     createAdmin({ resources: [tasks, proposals], db, authenticate: testAuthenticator, options: { writeHooks: [stampDecider], assistant: { ...plain, fetch, tools: [proposeTask] } } })
 
   it('offers them after the built-in tools, and refuses a name taken twice', () => {
-    expect(() => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: { ...plain, tools: [{ ...proposeTask, name: 'run_read_only_query' }] } } })).toThrow('Two assistant tools are named "run_read_only_query"')
+    expect(() => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: { ...plain, tools: [{ ...proposeTask, name: 'list_records' }] } } })).toThrow('Two assistant tools are named "list_records"')
     expect(() => createAdmin({ resources: [tasks], db, authenticate: testAuthenticator, options: { assistant: { ...plain, tools: [{ ...proposeTask, name: 'propose task' }] } } })).toThrow('Assistant tool name "propose task" must be 1 to 64 letters, digits, _ or -')
   })
 
@@ -316,7 +304,7 @@ describe('app tools in the built-in assistant', () => {
     await assistant.request('/api/assistant/messages', json({ text: 'Propose shipping the release' }, as(1, 'admin')))
     await stream.until(done)
 
-    expect(model.bodies[0].tools.map((tool: any) => tool.function.name)).toEqual(['run_read_only_query', 'propose_write_query', 'propose_task'])
+    expect(model.bodies[0].tools.map((tool: any) => tool.function.name)).toEqual([...recordTools, 'propose_task'])
     const [part] = partsOf(stream.state())
     expect(part).toEqual({ type: 'widget', id: expect.any(String), name: 'TaskProposal', props: { taskId: 1 }, fallback: { title: 'Task proposal: Ship the release' } })
     expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-propose_task', content: '{"taskId":1,"status":"proposed"}' })

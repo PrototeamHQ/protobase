@@ -76,7 +76,6 @@ $$`,
  */
 export const tokenRevocations: Step = {
   step: 7,
-  version: 20,
   name: 'token_revocations',
   title: 'The token revocations, and the triggers that write them as sessions end and users change',
   tables: ['token_revocation', 'token_revision'],

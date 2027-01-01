@@ -42,8 +42,8 @@ describe('attemptDelivery to a URL', () => {
   it('refuses, as a final failed try, a host that now resolves to a private address though its URL passed when saved', async () => {
     const own = await receiver(200)
     const result = await attemptDelivery(hook(`http://hook.test:${own.port}/in`), event, context(async () => ['127.0.0.1']))
-    expect(result).toEqual({ ok: false, error: 'hook.test is a private address (127.0.0.1); requests reach public addresses only', final: true })
-    expect(JSON.stringify(result)).not.toMatch(/secret-token|private payload|whsec_|v1,/)
+    expect(result).toEqual({ ok: false, error: 'hook.test is a private address; requests reach public addresses only', final: true })
+    expect(JSON.stringify(result)).not.toMatch(/secret-token|private payload|whsec_|v1,|127\.0\.0\.1/)
     expect(own.reached()).toBe(0)
   })
 

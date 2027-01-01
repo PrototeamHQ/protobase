@@ -1,3 +1,5 @@
+import { betterAuth } from 'better-auth'
+import { memoryAdapter } from 'better-auth/adapters/memory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { betterAuthOptions, buildAuth, createAuth, type CreateAuthOptions } from './create-auth'
 import { roleDefinitions } from './organizations/role-definitions'
@@ -40,6 +42,44 @@ describe('betterAuthOptions', () => {
     const { customRules } = betterAuthOptions(base, resolved).rateLimit
     expect([customRules['/get-session'], customRules['/role/current'], customRules['/token']]).toEqual([false, false, false])
     expect(customRules['/sign-in/email']).toEqual({ window: 60, max: 5 })
+  })
+
+  it('gives OTP, two-factor and password-reset routes their own tight rate limits', async () => {
+    const { customRules } = betterAuthOptions(base, resolved).rateLimit
+    expect(customRules['/sign-in/email-otp']).toEqual({ window: 60, max: 3 })
+    expect(customRules['/email-otp/*']).toEqual({ window: 60, max: 3 })
+    expect(customRules['/two-factor/*']).toEqual({ window: 60, max: 5 })
+    expect(customRules['/request-password-reset']).toEqual({ window: 60, max: 3 })
+    expect(customRules['/forget-password']).toEqual({ window: 60, max: 3 })
+    expect(customRules['/forget-password/*']).toEqual({ window: 60, max: 3 })
+    expect(customRules['/reset-password']).toEqual({ window: 60, max: 5 })
+    expect(customRules['/reset-password/*']).toEqual({ window: 60, max: 5 })
+
+    // Verify Better Auth's rate-limit matcher enforces each limit over real HTTP requests.
+    const store: Record<string, Record<string, unknown>[]> = { user: [], account: [], session: [], verification: [], two_factor: [], passkey: [], sign_in_policy: [], jwks: [] }
+    const options = betterAuthOptions(base, { ...resolved, limiter: countingLimiter().limiter })
+    const auth = betterAuth({ ...options, database: memoryAdapter(store), advanced: { ...options.advanced, disableOriginCheck: true } })
+    const hit = (path: string, method: 'GET' | 'POST', client: string) =>
+      auth.handler(new Request(`${base.baseURL}/api/auth${path}`, {
+        method,
+        headers: { 'x-forwarded-for': client, ...(method === 'POST' && { 'content-type': 'application/json' }) },
+        ...(method === 'POST' && { body: '{}' }),
+      }))
+
+    for (const [index, [path, method, max]] of ([
+      ['/sign-in/email-otp', 'POST', 3],
+      ['/email-otp/send-verification-otp', 'POST', 3],
+      ['/two-factor/verify-totp', 'POST', 5],
+      ['/two-factor/verify-otp', 'POST', 5],
+      ['/two-factor/verify-backup-code', 'POST', 5],
+      ['/request-password-reset', 'POST', 3],
+      ['/reset-password', 'POST', 5],
+      ['/reset-password/some-token', 'GET', 5],
+    ] as const).entries()) {
+      const client = `198.51.100.${10 + index}`
+      for (let i = 0; i < max; i++) expect((await hit(path, method, client)).status, `${path} try ${i + 1}`).not.toBe(429)
+      expect((await hit(path, method, client)).status, `${path} past limit`).toBe(429)
+    }
   })
 
   it('passes the social providers through and leaves everything else as it was', () => {

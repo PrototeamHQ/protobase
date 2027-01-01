@@ -3,8 +3,7 @@ import type { DefaultOrganization } from '../../../organizations/options'
 import { ddl } from '../../ddl'
 import type { MigrationNames } from '../step'
 
-// The statements that make the default organization, which step 3 writes, and `missingDefault` once a config names it
-// for a store step 3 made none in.
+// The statements that make the default organization in step 3.
 
 /** The check that refuses a default organization whose slug another organization of the store has. */
 export const defaultSlugCheck = ({ table, idRef }: MigrationNames, { id, slug }: DefaultOrganization) => {

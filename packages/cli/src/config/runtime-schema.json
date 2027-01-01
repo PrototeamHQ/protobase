@@ -211,9 +211,6 @@
         {
           "type": "object",
           "properties": {
-            "sql": {
-              "type": "boolean"
-            },
             "writes": {
               "anyOf": [
                 {
@@ -2211,6 +2208,9 @@
                   "type": "string"
                 },
                 "shared_at": {
+                  "type": "string"
+                },
+                "shared_organization_id": {
                   "type": "string"
                 },
                 "signature": {

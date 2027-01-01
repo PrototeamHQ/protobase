@@ -117,7 +117,6 @@ export const signInPolicyPlugin = (options: SignInPolicyPluginOptions) => {
             const policy = asksForLink(path, ctx.body, devices) ? deviceSignInPolicy(saved, { mail }) : effectiveSignInPolicy(saved, { mail })
             const refusal = policyRefusal(policy, { path, body: ctx.body, params: ctx.params, platformProviders: platformSignIn.map(({ provider }) => provider) })
             if (refusal) throw refuse('FORBIDDEN', refusal)
-            if (path === '/sign-in/email-otp') return vouchForCreatedAccount(ctx.context, (ctx.body as { email?: unknown }).email)
             const accountChecked = (path === '/token' && (policy.twoFactor === 'required' || policy.passkey === 'required')) || (path === '/passkey/delete-passkey' && policy.passkey === 'required')
             if (!accountChecked) return
             const session = await getSessionFromCtx(ctx)
@@ -136,17 +135,4 @@ export const signInPolicyPlugin = (options: SignInPolicyPluginOptions) => {
       ],
     },
   } satisfies BetterAuthPlugin
-}
-
-/**
- * Accounts are created by an admin or on the host, who vouch for the address, so they count as verified. Better Auth
- * would otherwise treat a first emailed-code sign-in to an unverified account as taking it over, and delete its
- * password. New accounts are created verified (see `createAuth`); this marks one created before that, which has a
- * password, when an emailed code is used for it. A sign-up through a provider has no password and is left alone.
- */
-const vouchForCreatedAccount = async (context: Context, email: unknown) => {
-  if (typeof email !== 'string') return
-  const found = await context.internalAdapter.findUserByEmail(email.toLowerCase(), { includeAccounts: true })
-  if (!found || found.user.emailVerified || !found.accounts.some((account) => account.providerId === 'credential')) return
-  await context.internalAdapter.updateUser(found.user.id, { emailVerified: true })
 }

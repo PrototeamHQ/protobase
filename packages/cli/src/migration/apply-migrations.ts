@@ -1,6 +1,5 @@
 import type { ISql, ReservedSql, Sql } from 'postgres'
 import { forceSetting, recordTable } from '@protobase/server/internal/migrations'
-import { adoptPublicRecord } from './adopt-public-record'
 import { frameworkEntries, frameworkSplit } from './framework/framework-entries'
 import { frameworkSteps, noSnapshot, refuseSnapshotBehind, type FrameworkTarget } from './framework/framework-steps'
 import { executeMigration } from './record/execute-file'
@@ -105,10 +104,8 @@ const apply = async (session: ReservedSql, migrations: DirMigration[], out: (tex
   // From the snapshot alone, before what a stopped run left unfinished is finished.
   if (framework) refuseSnapshotBehind(framework.target, framework.protobaseVersion)
   const { pending, unfinished } = await transaction(session, async () => {
-    const [record] = await session<{ fresh: boolean }[]>`select to_regclass('migrations.applied') is null as fresh`
     await session`create schema if not exists migrations`
     await session`create table if not exists migrations.applied (name text primary key, applied_at timestamptz not null default now())`
-    if (record!.fresh) await adoptPublicRecord(session)
     return { pending: await pendingIn(session, migrations), unfinished: await unfinishedIds(session) }
   })
   await finishUnfinished(session, unfinished, migrations, out)

@@ -61,6 +61,7 @@ const prepare = async (options: {
     create table labels (code ${options.padded ? 'char(7)' : 'text'} primary key);
     insert into labels values ('*'),('another');
     create table apps (id int primary key, org text not null, deleted_at timestamptz);
+    create index on apps(org);
     create table branches (id int primary key, app_id int references apps, name text, runs int, version int not null default 1);
     create index on branches(app_id);
     insert into apps values (1,'default'),(2,'default'),(3,'other');

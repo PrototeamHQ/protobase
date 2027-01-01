@@ -22,8 +22,7 @@ export type WebPartInput = {
  * index.html names no API origin: the app's native side adds it as the page loads, from the app's settings, to the
  * built-in files and to every release alike. The bundle is built beside it and removed, so its server config module
  * and packages never sit where Capacitor copies from. Gives the files' release order, the bundle's build time, as
- * `protobase build` writes it into the release.json of the same files, `undefined` when the bundle names none: the
- * live updater takes only a release above it.
+ * `protobase build` writes it into the release.json of the same files: the live updater takes only a release above it.
  */
 export const buildWebPart = async ({ projectDir, ws, extensions, build = buildDeployBundle, onWarning }: WebPartInput) => {
   const bundle = path.join(ws, 'bundle')

@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** The OAuth provider MCP clients sign in through: its clients, resources, tokens and consents. */
 export const mcp: Step = {
   step: 1,
-  version: 7,
   name: 'mcp',
   title: 'The clients, resources, tokens and consents of the OAuth provider for MCP',
   tables: ['oauth_client', 'oauth_resource', 'oauth_client_resource', 'oauth_refresh_token', 'oauth_access_token', 'oauth_consent', 'oauth_client_assertion'],

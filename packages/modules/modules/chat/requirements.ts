@@ -24,16 +24,4 @@ export const chatRequirements: readonly AppSettingRequirement[] = [
     value: false,
     when: { path: 'supabaseApi' },
   },
-  {
-    path: 'mcpEndpoint.sql',
-    reason: 'The SQL tool reads outside Chat’s record access rules.',
-    value: false,
-    when: { path: 'mcpEndpoint.sql', value: true },
-  },
-  {
-    path: 'assistant',
-    reason: 'The built-in assistant’s SQL tools can read private channels and messages outside the record access rules and tenant scope.',
-    value: false,
-    unless: { path: 'assistant.url' },
-  },
 ]

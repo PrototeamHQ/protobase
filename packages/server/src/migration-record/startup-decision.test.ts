@@ -148,7 +148,7 @@ describe('startupRefusal', () => {
     it('refuses a database whose record lacks them, naming the module and its step', () => {
       const { derived: _, ...withoutDerived } = app().modules
       expect(startupRefusal(app(), state({ modules: withoutDerived }), '0.15.0')).toContain('the database lacks the derived schema, which this version needs at step 2 (derived_replica_identity)')
-      expect(startupRefusal(app({ userTables: true }), state(app()), '0.15.0')).toContain('the database lacks the table_definitions and user_tables schemas of user tables, which this version needs at step 1 (user_tables)')
+      expect(startupRefusal(app({ userTables: true }), state(app()), '0.15.0')).toContain('the database lacks the table_definitions and user_tables schemas of user tables, which this version needs at step 2 (organization_indexes)')
     })
 
     it('refuses a derived value the record does not declare, and starts on a record that holds them', () => {
@@ -163,8 +163,8 @@ describe('startupRefusal', () => {
 
     it('refuses a database whose record lacks one, naming it and its step', () => {
       const webhooks = app({ webhooks: { deliveryLog: true } })
-      expect(startupRefusal(webhooks, state(app({ webhooks: {} })), '0.15.0')).toContain('the database lacks the webhook delivery log, which this version needs at step 1 (delivery_log)')
-      expect(startupRefusal(app({ workflows: { customSteps: true } }), state(app({ webhooks: {} })), '0.15.0')).toContain("the database lacks the workflows' custom steps, which this version needs at step 1 (custom_steps)")
+      expect(startupRefusal(webhooks, state(app({ webhooks: {} })), '0.15.0')).toContain('the database lacks the webhook delivery log, which this version needs at step 2 (tenant_index)')
+      expect(startupRefusal(app({ workflows: { customSteps: true } }), state(app({ webhooks: {} })), '0.15.0')).toContain("the database lacks the workflows' custom steps, which this version needs at step 2 (tenant_index)")
       expect(startupRefusal(app({ notifications: {} }), state({ modules: { jobs: app({ webhooks: {} }).modules.jobs! } }), '0.15.0')).toContain('the database lacks the devices table of notifications, which this version needs at step 1 (devices)')
     })
 
@@ -224,24 +224,6 @@ describe('startupRefusal', () => {
     it('starts on a record that holds them', () => {
       const all = app({ status: {}, calls: {}, realtime: { relay: { channels: {} }, processes: 'many', sqlSends: true } })
       expect(startupRefusal(all, state(all, { matched: true }), '0.15.0')).toBeUndefined()
-    })
-  })
-
-  describe("with read-only queries, of the built-in assistant or the MCP endpoint's sql", () => {
-    const tickets = resource('tickets').table('tickets').fields({ id: f.integer() }).primaryKey((r) => r.id)
-    const notes = resource('notes').table('notes').fields({ id: f.integer() }).primaryKey((r) => r.id)
-    const app = (models = [tickets.toModel()]) => ({ modules: latestModules(neededModules({ models, views: [], jobs: [], signIn: false, readOnlyQueries: true })) })
-
-    it('refuses a database whose record lacks the query module, naming it and its step', () => {
-      expect(startupRefusal(app(), state({}), '0.15.0')).toContain("the database lacks the query role of read-only queries, which this version needs at step 1 (role)")
-    })
-
-    it("refuses a resource's grants the record lacks, naming the resource", () => {
-      expect(startupRefusal(app([tickets.toModel(), notes.toModel()]), state(app()), '0.15.0')).toContain("the query role of read-only queries lacks its grants of notes")
-    })
-
-    it('starts on a record that holds them', () => {
-      expect(startupRefusal(app(), state(app(), { matched: true }), '0.15.0')).toBeUndefined()
     })
   })
 })

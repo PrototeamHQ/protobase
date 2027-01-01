@@ -43,7 +43,8 @@ export const lookupQueries = (model: ResourceModel, query: CoverageQuery): Looku
 
 /**
  * Whether an index of the linked table serves finding each record's linked record, by the linked record's key or its
- * relation that points at the record: every read that shows the lookup field does that once per record.
+ * relation that points at the record: every read that shows the lookup field does that once per record. The tenant needs
+ * no index here, as the key already finds the one record.
  */
 export const uncoveredLookupMatch = (read: LookupRead, table: TableIndexes): UncoveredColumn[] =>
-  uncoveredColumns(read.model, table, { selects: read.match }).map((column) => ({ ...column, use: 'lookup' }))
+  uncoveredColumns(read.model, table, { selects: read.match }).filter((column) => column.use !== 'tenant').map((column) => ({ ...column, use: 'lookup' }))

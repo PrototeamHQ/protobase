@@ -132,7 +132,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("custom steps' runners o
   it('adds the runners and jobs tables with custom steps, which the custom steps module records at its last step', async () => {
     const { rows } = await sql<{ runners: boolean; jobs: boolean }>`select to_regclass('workflows.runners') is not null as runners, to_regclass('workflows.custom_step_jobs') is not null as jobs`.execute(db)
     expect(rows[0]).toEqual({ runners: true, jobs: true })
-    expect(await schemaModules.workflow_custom_steps.read(db, { names: { schema: 'workflows' }, resources: {} })).toEqual({ lastStep: 1, replaceables: { functions: 1 }, names: { schema: 'workflows' } })
+    expect(await schemaModules.workflow_custom_steps.read(db, { names: { schema: 'workflows' }, resources: {} })).toEqual({ lastStep: 2, replaceables: { functions: 1 }, names: { schema: 'workflows' } })
   })
 
   it('registers a runner once with its one-time token, refusing it used, expired or of no runner by name, and keeps only hashes', async () => {

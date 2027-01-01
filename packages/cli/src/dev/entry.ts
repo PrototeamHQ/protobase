@@ -2,7 +2,7 @@ import { upgradeWebSocket } from '@hono/node-server'
 import { Hono } from 'hono'
 import { apiKeySettings, checkAi, hasUsers, supabaseApiSettings } from '@protobase/server'
 import { authSchemaDrift, modelHash } from '@protobase/server/internal'
-import { authStoreTables, checkQueryRoleSafety, checkResourcesOutsideAuthStore, checkMigrationRecord } from '@protobase/server/internal/migrations'
+import { checkResourcesOutsideAuthStore, checkMigrationRecord } from '@protobase/server/internal/migrations'
 import { configExports } from '@protobase/server/internal/project'
 import { projectIcons } from '../build/app-icons'
 import { projectResources } from '../config/project-parts'
@@ -11,7 +11,6 @@ import { appFilesIn } from '../project/app-files'
 import { servedAdmin } from '../project/served-admin'
 import { buildProject } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
-import { readOnlyQueriesOn } from '../config/read-only-queries'
 import { devJobs } from './dev-jobs'
 import { checkProjectRelay } from '../serve/relay-check'
 import { protobaseVersion } from '../version/version'
@@ -51,9 +50,6 @@ await project.auth?.pinnedOrganization()
 // On every load, since editing the config can add a resource over a table of the auth store, give a resource events or
 // history, rollups, derived values or comments, whose objects the record of migrations holds.
 if (project.auth) await checkResourcesOutsideAuthStore(db, resources.map((resource) => resource.toModel()), project.auth)
-// Read-only queries, of the built-in assistant or the MCP endpoint's sql, run as a role of their own, which must not
-// read the auth store: what the live database gave it, such as a grant made by hand, which the record of migrations cannot say.
-if (readOnlyQueriesOn(project.options ?? {}, process.env)) await checkQueryRoleSafety(db, project.auth ? authStoreTables(project.auth) : { tables: [], schemas: [] })
 // AI fields and actions call the model of PROTOBASE_ASSISTANT_API_KEY, which other commands need not have.
 checkAi({ models: resources.map((resource) => resource.toModel()), views: views.map((source) => source.toModel()), assistant: project.options?.assistant, env: process.env })
 checkProjectRelay({ ...project, models: resources.map((resource) => resource.toModel()), views: views.map((view) => view.toModel()) }, process.env)

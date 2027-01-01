@@ -8,7 +8,6 @@ import type { Step } from '../step'
  */
 export const revocationTransactions: Step = {
   step: 10,
-  version: 24,
   name: 'revocation_transactions',
   title: 'The transaction of each token revocation, which the reads take the newly committed entries by',
   tables: [],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { f, l, resource, view } from '@protobase/schema'
-import { findLinesResource, lineColumnNames } from './use-record-lines'
+import { findLinesResource, lineColumnNames, lineDetailNames } from './use-record-lines'
 
 const invoices = resource('invoices').table('invoices').fields({ id: f.integer(), number: f.text() }).primaryKey((r) => r.id)
 const invoiceLines = resource('invoice_lines')
@@ -36,8 +36,24 @@ describe('findLinesResource', () => {
   })
 })
 
-describe('lineColumnNames', () => {
-  it('leaves out the key, the relation to the record and the field that orders the lines', () => {
-    expect(lineColumnNames(resources.steps!, undefined, 'invoice_id', 'rank')).toEqual(['title'])
+describe('the fields of a line', () => {
+  const model = resource('parts')
+    .table('parts')
+    .fields({ id: f.integer(), organization_id: f.text(), invoice_id: f.relation('invoices').filterable(), rank: f.integer().sortable(), title: f.text(), note: f.text(), secret: f.text().sensitive() })
+    .primaryKey((r) => r.id)
+    .tenant((r) => r.organization_id)
+    .position((r) => r.rank, { within: (r) => r.invoice_id })
+    .toModel()
+  // As `/meta` gives a field the reader may write but not read
+  const parts = { ...model, fields: { ...model.fields, secret: { ...model.fields.secret!, writeOnly: true as const } } }
+
+  it('are its columns, without what the lines fill in themselves, what is never read back and its details', () => {
+    expect(lineColumnNames(parts, undefined, 'invoice_id')).toEqual(['title', 'note'])
+    expect(lineColumnNames(parts, undefined, 'invoice_id', ['note'])).toEqual(['title'])
+  })
+
+  it('are behind its Details by the same rule', () => {
+    const declared = view<typeof invoices>('invoices').layout(() => [l.related('Parts', { resource: 'parts', field: 'invoice_id', lines: { details: [...Object.keys(parts.fields), 'gone'] } })]).toModel()
+    expect(lineDetailNames(findLinesResource({ ...resources, parts }, declared)!)).toEqual(['title', 'note'])
   })
 })

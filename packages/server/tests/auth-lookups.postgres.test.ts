@@ -65,13 +65,13 @@ describe.skipIf(!ready)('the auth store lookups', () => {
     expect(seqScansOf(plans, 'organization')).toEqual([])
   })
 
-  it('find which other hosts hold a passkey among 100,000, passkeys made before they kept their RP ID counting for the first', async () => {
+  it('find which other hosts hold a passkey among 100,000', async () => {
     const { context, fill, plansOf } = await serve()
     const origins = ['https://erp-x1.protobase.net', 'https://admin.shop.com', 'https://admin.shop.com:8443', 'https://shop.example']
     await fill(`${root}; ${largeTable('passkey', ['rp_id'])}; insert into passkey (id, public_key, user_id, credential_id, counter, device_type, backed_up, rp_id)
       select 'p' || i, 'key', 'root', 'credential-' || i, 0, 'singleDevice', false, 'admin.shop.com' from generate_series(1, 100000) i`)
     expect(await signInPasskeyDomains(context.adapter, 'admin.shop.com', origins)).toEqual(['admin.shop.com'])
-    await fill(`insert into passkey (id, public_key, user_id, credential_id, counter, device_type, backed_up, rp_id) values ('before', 'key', 'root', 'before', 0, 'singleDevice', false, null)`)
+    await fill(`insert into passkey (id, public_key, user_id, credential_id, counter, device_type, backed_up, rp_id) values ('first', 'key', 'root', 'first', 0, 'singleDevice', false, 'erp-x1.protobase.net')`)
     expect(await signInPasskeyDomains(context.adapter, 'admin.shop.com', origins)).toEqual(['admin.shop.com', 'erp-x1.protobase.net'])
     // The hosts with few passkeys or none are looked up by the index; the host of nearly all is found on any first row.
     const plans = await plansOf('passkey')
