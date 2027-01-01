@@ -81,7 +81,7 @@ import { createEffects } from './effects/effects-runtime'
 import { adminIds } from './sync/admin-ids'
 import { syncStatusRoutes } from './sync/status-routes'
 import { usersByEmail } from './sync/users-by-email'
-import { hasSync } from './sync/sync-module'
+import { hasSync } from './jobs/has-jobs'
 import { createSync } from './sync/sync-runtime'
 import type { DerivedCompute } from './derived/run-derived'
 import { changesSchema, type EventsOptions } from './changes/events-options'
@@ -391,7 +391,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const changes = changesSchema(events)
   const days = historyDays(historyOptions)
   const servedAt = auth?.origins[0] ?? options.origin?.replace(/\/+$/, '')
-  const builtIn = builtInResources({ models: appModels, jobs: jobs.length > 0, notifications: notifications !== undefined, unsubscribe: unsubscribe !== undefined, mailFeedback, ...(events && { events }), ...(auth && { names: betterAuthActorNames(auth) }), ...(servedAt !== undefined && { origin: servedAt }) })
+  const builtIn = builtInResources({ models: appModels, jobs, notifications, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, openIdProvider: auth?.openIdProvider, senderVerification: Boolean(auth?.senderVerificationJobs.length), unsubscribe: unsubscribe !== undefined, mailFeedback, ...(events && { events }), ...(auth && { names: betterAuthActorNames(auth) }), ...(servedAt !== undefined && { origin: servedAt }) })
   const served = adminUserTables(userTables, [...appModels, ...builtIn.resources.map((resource) => resource.toModel())].map((model) => model.name), options.roles !== undefined, userTables?.organizations ?? Boolean(auth?.organizations))
   for (const warning of served.warnings) console.warn(warning)
   const resources = [...appResources, ...builtIn.resources, ...served.resources]
