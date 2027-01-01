@@ -77,6 +77,8 @@ export type FileOptions = {
   external?: true
   /** The camera a phone or tablet opens instead of its file picker, rear or front, as HTML's `capture` names them (`.capture()`). */
   capture?: 'environment' | 'user'
+  /** Drawn by hand on a pad on the screen instead of chosen (`.signature()`). */
+  signature?: true
 }
 
 export const defaultMaxSize = 50_000_000

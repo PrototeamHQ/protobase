@@ -19,6 +19,7 @@ const products = resource('products')
     image: f.file().accept(['image/*']).maxSize('10 MB').optional(),
     datasheet: f.file().accept(['application/pdf']).optional(),
     frame_photo: f.file().capture().optional(),
+    handed_over: f.file().signature().optional(),
   })
   .primaryKey((r) => r.id)
 
@@ -167,5 +168,43 @@ export const CreateWithAFile: StoryObj = {
     expect(await canvas.findByText(`image/png · ${pngBytes.length} bytes`)).toBeTruthy()
     await userEvent.click(canvas.getByRole('button', { name: /^Create/ }))
     await waitFor(() => expect(stored.products!.find((row) => row.name === 'Folding bike')?.image).toMatchObject({ name: 'photo.png', type: 'image/png', size: pngBytes.length }))
+  },
+}
+
+export const SignOnTheScreen: StoryObj = {
+  name: 'A field signed on the screen',
+  tags: ['play'],
+  render: () => <Products path="/products/2?edit" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(document.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Sign here' }, { timeout: 10_000 }))
+    const dialog = await body.findByRole('dialog', { name: 'Handed over' })
+    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeDisabled()
+    const pad = within(dialog).getByRole('img', { name: 'Sheet to sign on' }) as HTMLCanvasElement
+    const box = pad.getBoundingClientRect()
+    pad.setPointerCapture = () => undefined
+    const at = (type: string, x: number, y: number, more: PointerEventInit = {}) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, ...more, clientX: box.left + x, clientY: box.top + y }))
+    const inked = (x: number, y: number) => pad.getContext('2d')!.getImageData(Math.round(x * (pad.width / pad.clientWidth)), Math.round(y * (pad.height / pad.clientHeight)), 1, 1).data[0]! < 200
+    // The mouse's other button signs nothing
+    at('pointerdown', 100, 100, { button: 2 })
+    at('pointermove', 200, 100)
+    expect(inked(150, 100)).toBe(false)
+    at('pointerdown', 20, 60)
+    // A palm that rests on the sheet and lifts again leaves the line alone
+    at('pointerdown', 20, 150, { pointerId: 2 })
+    for (let x = 20; x <= 200; x += 10) at('pointermove', x, 60)
+    at('pointermove', 200, 150, { pointerId: 2 })
+    at('pointerup', 200, 150, { pointerId: 2 })
+    at('pointermove', 240, 60)
+    at('pointerup', 240, 60)
+    at('pointermove', 240, 200)
+    expect([inked(100, 60), inked(230, 60), inked(110, 105), inked(100, 150), inked(240, 150)]).toEqual([true, true, false, false, false])
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Done' })).toBeEnabled())
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    const signed = (await canvas.findByRole('button', { name: 'Sign again' })).parentElement!
+    expect(within(signed).getByRole('button', { name: 'Remove' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(stored.products!.find((row) => row.id === 2)!.handed_over).toMatchObject({ name: 'signature.png', type: 'image/png' }))
   },
 }
