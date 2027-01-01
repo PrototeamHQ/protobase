@@ -28,6 +28,8 @@ A form template is a form anyone fills in, signed in or not, whose answers creat
 
 A resource can have several templates. `formTemplate<typeof contactRequests>(...)` checks the field names against the resource.
 
+Labels, help and the resource's name come from the view a visitor gets: the one [for the role](/reference/ui-config/#actions-and-views-per-role) `anonymous`, or the one without roles. Nothing of a view for other roles shows.
+
 ## Layout
 
 `layout` is a tree of the same blocks as a [create form as a tree](/reference/ui-config/#create-forms-as-trees), each field a [`FieldInput`](/reference/blocks/#fieldinput): `Section`s whose fields sit beside each other, one under another on a phone, `Steps` with an address each and **Send** on the last, text and pictures, and parts that show only for some answers.
