@@ -17,7 +17,8 @@ export const checkOwnerId = (entry: Entry, user: User, resolved: ResolvedAccess)
   const { ownerType, model } = entry
   if (ownerType === undefined || model.owner === undefined || fitsKeyType(String(user.id), ownerType)) return
   const owner = model.owner
-  if (!Object.values(resolved.rowFilter).some((filter) => filter && mentions(filter, owner))) return
+  const filters = [...Object.values(resolved.rowFilter), resolved.withoutOrganization]
+  if (!filters.some((filter) => typeof filter === 'object' && mentions(filter, owner))) return
   throw new HttpProblem(
     500,
     'owner-id-mismatch',

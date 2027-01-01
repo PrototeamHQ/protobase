@@ -20,7 +20,7 @@ import { liveConnection } from './oauth/session-consent'
 import { checkMcpGrant } from './mcp/grant-standing'
 import { mcpScope } from './mcp/mcp-plugins'
 import { noGlobalRole } from './organizations/role-definitions'
-import { sessionMemberships } from './organizations/session-memberships'
+import { sessionGlobalRoles, sessionMemberships } from './organizations/session-memberships'
 import type { AuthContext, OrganizationRole } from './organizations/store'
 import { personalAccessTokenOf, personalAccessTokenSessions } from './personal-access-tokens/token-sessions'
 import { checkTokenStanding, checkUserStanding, tokenClaims } from './token-standing'
@@ -209,6 +209,9 @@ export const betterAuthAuthenticator = (options: BetterAuthAuthenticatorOptions)
         if (auth && !outsideClient(session)) {
           let memberships: Promise<Membership[]> | undefined
           session.memberships = async () => (memberships ??= context().then((store) => sessionMemberships(store, String(user.id), user.roles)))
+          // A personal access token belongs to one organization, so it never reads every one, whatever its role is granted
+          let globals: Promise<string[]> | undefined
+          if (!session.accessToken) session.globalRoles = async () => (globals ??= context().then((store) => sessionGlobalRoles(store, String(user.id), user.roles)))
         }
       }
       return session

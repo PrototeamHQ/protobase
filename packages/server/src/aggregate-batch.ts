@@ -8,7 +8,8 @@ import { badRequest } from './problem'
 import { labelRequests } from './related-labels'
 import type { Entry } from './registry'
 import { readFilter } from './related-filter'
-import { requestAccess, requireOperation } from './request-access'
+import { readingAccess } from './read-scope'
+import { requireOperation } from './request-access'
 import type { Session } from './types'
 
 /** How many reads of each kind one batch holds at most. */
@@ -54,7 +55,7 @@ const inOrder = async <T, R>(items: T[], each: (item: T) => Promise<R>) => {
  */
 export const batchAggregates = async (deps: Deps, entry: Entry, session: Session, input: unknown, within?: FilterExpr) => {
   const params = parseParams(batchBody, input)
-  const access = await requestAccess(deps, entry, session)
+  const access = await readingAccess(deps, entry, session)
   requireOperation(access, 'list')
   const { model } = access
   const read = (source?: string) => readFilter(access, model, access.full, source, undefined, within)

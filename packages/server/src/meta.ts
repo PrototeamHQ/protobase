@@ -15,7 +15,8 @@ import { withCurrentTenant } from './nav-tenant'
 import { protobaseVersion } from './protobase-version'
 import type { ReplicaState } from './replica/replica-state'
 import { messages } from './locale/messages'
-import { requestAccess, writeOnlyFields } from './request-access'
+import { shownAccess } from './read-scope'
+import { writeOnlyFields } from './request-access'
 import { seesRuntime } from './runtime/runtime-settings'
 import { sourcesFor, type SourceRef } from './sources/source-settings'
 import type { Session } from './types'
@@ -159,7 +160,7 @@ export const createMeta = (deps: Deps, appName: string, appIcon?: string, relay?
   const base = modelsHash(deps)
 
   const forCaller = async (session: Session, preferred: readonly string[] = []) => {
-    const accesses = await Promise.all(deps.registry.entries.map((entry) => requestAccess(deps, entry, session)))
+    const accesses = await Promise.all(deps.registry.entries.map((entry) => shownAccess(deps, entry, session)))
     const visible = accesses.filter((access) => Object.values(access.resolved.operations).some(Boolean))
     // Sensitive fields are in the models and views, so the record page can offer to reveal them, but nowhere data is listed
     const listed = Object.fromEntries(visible.map((access) => [access.entry.name, access.model]))

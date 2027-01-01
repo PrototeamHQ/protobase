@@ -1,5 +1,5 @@
 import { sql, type Expression, type SqlBool } from 'kysely'
-import { columnRef, compileFilter } from '@protobase/query'
+import { columnRef, compileFilter, shownWhereOf } from '@protobase/query'
 import type { CheckedFilter, FieldModel, ResourceModel } from '@protobase/schema'
 import type { Entry } from './registry'
 import type { TenantValue } from './types'
@@ -13,8 +13,9 @@ export const tableId = (model: ResourceModel) => {
 
 export const columnId = (field: FieldModel) => sql<unknown>`${sql.id(field.column)}`
 
-// A lookup field has no column: its value is read from the linked table, matched with the row aliased `t`
-export const aliasedColumn = (field: FieldModel) => sql`${field.lookup ? columnRef(field) : columnId(field)} as ${sql.id(field.name)}`
+// A lookup field has no column: its value is read from the linked table, matched with the row aliased `t`, as is what
+// shows a field on some rows only
+export const aliasedColumn = (field: FieldModel) => sql`${field.lookup || shownWhereOf(field) ? columnRef(field) : columnId(field)} as ${sql.id(field.name)}`
 
 /**
  * `column as "field"` for the given fields (default: every column), plus the ETag source column as exact text when the
@@ -34,13 +35,17 @@ const columnNamed = (model: ResourceModel, name: string) => {
 
 export type DeletedRows = 'hide' | 'show' | 'only'
 
-/** Rows of the caller's tenant, live ones unless `deleted` says otherwise: the conditions every statement on a resource starts with. */
-export const scopeConditions = (model: ResourceModel, tenant?: TenantValue, deleted: DeletedRows = 'hide') => {
+/**
+ * Rows of the caller's tenant (of no tenant for `null`), live ones unless `deleted` says otherwise: the conditions every
+ * statement on a resource starts with.
+ */
+export const scopeConditions = (model: ResourceModel, tenant?: TenantValue | null, deleted: DeletedRows = 'hide') => {
   const conditions: Expression<SqlBool>[] = []
   if (model.softDelete && deleted !== 'show') {
     conditions.push(sql<SqlBool>`${columnNamed(model, model.softDelete)} is ${sql.raw(deleted === 'only' ? 'not null' : 'null')}`)
   }
-  if (model.tenant && tenant !== undefined) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} = ${tenant}`)
+  if (model.tenant && tenant === null) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} is null`)
+  else if (model.tenant && tenant !== undefined) conditions.push(sql<SqlBool>`${columnNamed(model, model.tenant)} = ${tenant}`)
   return conditions
 }
 

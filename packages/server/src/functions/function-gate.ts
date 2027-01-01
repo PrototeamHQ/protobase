@@ -1,5 +1,5 @@
 import type { ResolveOptions } from '@protobase/schema'
-import { parseCapability } from '@protobase/schema/internal'
+import { allOrganizations, parseCapability } from '@protobase/schema/internal'
 import type { FunctionAccess } from './on-target'
 import { actionCapabilityResource } from '../check-action-capabilities'
 import { forbidden } from '../problem'
@@ -38,6 +38,10 @@ export const functionGate = (name: string, options: FunctionOptions, access: Fun
   if (roles) return (session) => roles.some((role) => session.user.roles.includes(role))
   if (capability !== undefined) {
     if (!access.roles) throw new Error(`The function "${name}" needs the capability "${capability}", but the app defines no roles`)
+    // A member's role would pass here too, though the server counts this grant through a global role alone
+    if (parseCapability(capability).scope === allOrganizations) {
+      throw new Error(`The function "${name}" asks for "${capability}", which only the resources API reads by: declare an action capability, or name the function's roles`)
+    }
     const model = actionCapabilityResource(capability, `function "${name}"`, access.findResource)
     const holds = holdsOf(name, access)
     if (options.target) {

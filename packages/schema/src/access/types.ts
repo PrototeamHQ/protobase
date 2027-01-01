@@ -60,6 +60,12 @@ export type AccessFn<R = any> = (
   input?: Partial<R>,
 ) => AccessResult | Promise<AccessResult>
 
+/**
+ * Who else reads the records of no organization, those whose `.tenant()` field is empty: a verdict, or a filter on those
+ * records. It decides without the record, as a list asks it once.
+ */
+export type WithoutOrganizationRule = (ctx: AccessContext) => AccessResult | Promise<AccessResult>
+
 /** A field rule is role-based: it never sees a record, so readable columns are fixed per request. */
 export type FieldRule = (ctx: AccessContext) => AccessResult | Promise<AccessResult>
 

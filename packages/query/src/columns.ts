@@ -3,6 +3,7 @@ import type { FieldModel, ResourceModel } from '@protobase/schema'
 import { QueryError } from './errors'
 import { pickedAlias, rowsAlias } from './internal-aliases'
 import { lookupReadOf, type CompiledPick, type LookupRead } from './lookup-read'
+import { shownWhereOf } from './shown-where'
 
 export const tableAlias = 't'
 
@@ -19,7 +20,7 @@ const whereAll = (conditions: Expression<SqlBool>[]) => (conditions.length === 0
  * aliased `t` inside its own subquery, so its conditions read its columns, and only the link reads the outer row.
  */
 const lookupValue = (read: LookupRead) => {
-  const linked = sql`select ${sql.id(tableAlias, read.match.column)} as k, ${sql.id(tableAlias, read.value.column)} as v from ${tableSource(read.model)}${whereAll(read.conditions)}`
+  const linked = sql`select ${sql.id(tableAlias, read.match.column)} as k, ${columnRef(read.value)} as v from ${tableSource(read.model)}${whereAll(read.conditions)}`
   return sql<unknown>`(select l.v from (${linked}) as l where l.k = ${columnRef(read.link)})`
 }
 
@@ -44,11 +45,16 @@ const pickedValue = (read: LookupRead & { pick: CompiledPick }) => {
 
 /**
  * The column of a field of the table aliased `t`, or a lookup field's value. A picking lookup's is its grouped query
- * for this one row; a list reads it for its whole page at once (`withPicks`).
+ * for this one row; a list reads it for its whole page at once (`withPicks`). A field shown on some rows only
+ * (`withShownWhere`) is null on the rest.
  */
 export const columnRef = (field: FieldModel): RawBuilder<unknown> => {
   const read = lookupReadOf(field)
-  if (!read) return sql<unknown>`${sql.id(tableAlias, field.column)}`
+  if (!read) {
+    const column = sql<unknown>`${sql.id(tableAlias, field.column)}`
+    const shown = shownWhereOf(field)
+    return shown ? sql<unknown>`case when ${shown} then ${column} end` : column
+  }
   return read.pick ? pickedValue({ ...read, pick: read.pick }) : lookupValue(read)
 }
 

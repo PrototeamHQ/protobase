@@ -232,4 +232,9 @@ describe('sameRowFilter', () => {
     expect(await sameRowFilter(db, searched, { tenantValue: 7 }, checked(messages, where.search('x')))).toBe(false)
     expect(queries).toEqual([])
   })
+
+  it('has no plan for a read of every tenant, which gets no live token', () => {
+    expect(sameRowPlan(messages, { everyTenant: true }, undefined)).toBeUndefined()
+    expect(sameRowPlan(messages, { anyOf: [{ tenantValue: 7 }, { everyTenant: true }] }, undefined)).toBeUndefined()
+  })
 })

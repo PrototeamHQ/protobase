@@ -8,7 +8,8 @@ import { deletedRows, listParams, pageSizeOf, parseParams, seekParams, selectedF
 import { limitPerOf } from './limit-per'
 import { badRequest } from './problem'
 import { readFilter } from './related-filter'
-import { requestAccess, requireOperation } from './request-access'
+import { readingAccess } from './read-scope'
+import { requireOperation } from './request-access'
 import type { Entry } from './registry'
 import { etagOf } from './etag'
 import { presentFiles } from './files/present'
@@ -40,7 +41,7 @@ export const exactCountLimit = 10_000
  */
 export const listRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, maxFilterLength?: number, jump = false, within?: FilterExpr, live: LiveAsk | false = false) => {
   const params = jump ? parseParams(seekParams, input) : parseParams(listParams, input)
-  const access = await requestAccess(deps, entry, session)
+  const access = await readingAccess(deps, entry, session)
   requireOperation(access, 'list')
   const showDeleted = deletedRows(access.full, params.show_deleted) === 'show'
   const full = showDeleted ? { ...access.full, softDelete: undefined } : access.full
