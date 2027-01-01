@@ -1,5 +1,5 @@
 import type { Db } from '../../db/connection'
-import { vatRates } from '../builders/invoice'
+import { vatRates } from '../builders/vat'
 import { DAY, windowEnd, windowStart } from '../calendar'
 import { copyRows } from '../copy'
 import { countries, currencies } from '../data/reference'
@@ -17,9 +17,10 @@ export const seedReference = async (sql: Db, world: World) => {
     world.orgs.map((org) => row(org.id, org.name, org.slug, org.country, 'EUR', createdAt, createdAt)),
   )
   await copyRows(sql, 'core.tax_rates (organization_id, name, rate, is_default)', world.orgs.map((org) => row(org.id, 'Standard', vatRates[org.country], true)))
-  // The seeded invoices take their order's ordinal as their number, so a new one continues after the last of those.
+  // The seeded quotes, orders and invoices take the order's ordinal for their number, so a new one continues after the last.
   const years = Array.from({ length: new Date(windowEnd).getUTCFullYear() - new Date(windowStart).getUTCFullYear() + 1 }, (_, index) => new Date(windowStart).getUTCFullYear() + index)
-  await copyRows(sql, 'core.number_series (organization_id, name, year, prefix, last_number)', world.orgs.flatMap((org) => years.map((year) => row(org.id, 'invoices', year, 'INV-', org.orderCount))))
+  const series = [['quotes', 'QUO-'], ['orders', 'SO-'], ['invoices', 'INV-']] as const
+  await copyRows(sql, 'core.number_series (organization_id, name, year, prefix, last_number)', world.orgs.flatMap((org) => years.flatMap((year) => series.map(([name, prefix]) => row(org.id, name, year, prefix, org.orderCount)))))
   await seedAuthOrganizations(sql, world.orgs)
   await copyRows(
     sql,

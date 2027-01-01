@@ -11,7 +11,7 @@ const app = await createAdmin({ resources, views, documents, documentRenderers: 
 describe('ERP sidebar, user menu and bottom bar', () => {
   it('has recent groups that fit their resources', () => {
     const grouped = views.map((view) => view.toModel()).filter((view) => view.nav?.recent)
-    expect(grouped.map((view) => view.resource).sort()).toEqual(['invoices', 'orders'])
+    expect(grouped.map((view) => view.resource).sort()).toEqual(['invoices', 'orders', 'quotes'])
     expect(app).toHaveProperty('fetch', expect.any(Function))
   })
 

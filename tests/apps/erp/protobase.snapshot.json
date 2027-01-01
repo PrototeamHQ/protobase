@@ -354,7 +354,31 @@
         "version": "0.14.2",
         "settings": {}
       },
+      "@protobase/modules/order_invoices": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/order_products": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/orders": {
+        "version": "0.14.2",
+        "settings": {}
+      },
       "@protobase/modules/products": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/quote_orders": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/quote_products": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/quotes": {
         "version": "0.14.2",
         "settings": {}
       },

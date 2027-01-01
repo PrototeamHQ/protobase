@@ -29,9 +29,9 @@ describe.skipIf(!reachable)('scaffold against the ERP database', () => {
 
   afterAll(() => rm(configDir, { recursive: true, force: true }))
 
-  it('declares the composite key of sales.order_lines', async () => {
-    expect(await read('order_lines', 'data.ts')).toContain("export const orderLines = resource('order_lines')")
-    expect(await read('order_lines', 'data.ts')).toContain('.primaryKey((r) => [r.order_id, r.line_no])')
+  it('declares the composite key of inventory.stock_levels', async () => {
+    expect(await read('stock_levels', 'data.ts')).toContain("export const stockLevels = resource('stock_levels')")
+    expect(await read('stock_levels', 'data.ts')).toContain('.primaryKey((r) => [r.product_id, r.location_id])')
   })
 
   it('maps sales.invoices.status to the Postgres enum values', async () => {
@@ -72,7 +72,7 @@ describe.skipIf(!reachable)('scaffold against the ERP database', () => {
     const original = await readFile(file, 'utf8')
     const edited = original
       .replace('notes: f.text().optional(),', 'notes: null,')
-      .replace('number: f.text().filterable().sortable(),', 'number: f.text().regex(/^SO-/, "SO- prefix"),')
+      .replace("number: f.text().default('').filterable().sortable(),", 'number: f.text().regex(/^SO-/, "SO- prefix"),')
       .replace(/ {4}paid: .*\n/, '')
     await writeFile(file, edited)
 

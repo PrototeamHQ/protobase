@@ -9,8 +9,8 @@ const model = (schema: string, name: string, primaryKey: string[], fields: Field
 })
 
 const orderFields = [
-  field('id', 'uuid'),
-  field('organization_id', 'integer'),
+  field('id', 'bigint'),
+  field('organization_id', 'text'),
   field('number', 'text'),
   field('status', 'text'),
   field('total', 'decimal'),

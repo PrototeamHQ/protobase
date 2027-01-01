@@ -34,12 +34,12 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
     }
   })
 
-  it('has invoice totals equal to the sum of their lines', async () => {
-    const bad = await scalar(sql`
-      select count(*) as bad from sales.invoices i
-      left join (select invoice_id, sum(line_total) as subtotal from sales.invoice_lines group by invoice_id) l on l.invoice_id = i.id
-      where i.subtotal is distinct from l.subtotal or i.total <> i.subtotal + i.vat
-    `)
+  it.each(['quote', 'order', 'invoice'])('has %s totals equal to the sum of their lines', async (kind) => {
+    const bad = await scalar(sql.unsafe(`
+      select count(*) as bad from sales.${kind}s d
+      left join (select ${kind}_id, sum(line_total) as subtotal from sales.${kind}_lines group by ${kind}_id) l on l.${kind}_id = d.id
+      where d.subtotal is distinct from l.subtotal or d.vat <> round(d.subtotal * d.vat_rate / 100, 2) or d.total <> d.subtotal + d.vat
+    `))
     expect(bad).toBe(0)
   })
 
@@ -56,13 +56,13 @@ describe.skipIf(!reachable)('seeded erp database', async () => {
 
   it('keeps composite keys unique', async () => {
     const duplicates = await scalar(sql`
-      select count(*) as duplicates from (select 1 from sales.order_lines group by order_id, line_no having count(*) > 1) d
+      select count(*) as duplicates from (select 1 from inventory.stock_levels group by product_id, location_id having count(*) > 1) d
     `)
     expect(duplicates).toBe(0)
 
     const duplicate = sql.begin((tx) => tx`
-      insert into sales.order_lines (order_id, line_no, organization_id, product_id, description, quantity, unit_price)
-      select order_id, line_no, organization_id, product_id, description, quantity, unit_price from sales.order_lines limit 1
+      insert into inventory.stock_levels (product_id, location_id, organization_id, quantity)
+      select product_id, location_id, organization_id, quantity from inventory.stock_levels limit 1
     `)
     await expect(duplicate).rejects.toMatchObject({ code: '23505' })
   })
