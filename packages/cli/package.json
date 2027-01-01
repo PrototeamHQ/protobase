@@ -21,6 +21,7 @@
   },
   "exports": {
     "./auth": "./src/project-auth.ts",
+    "./internal/project": "./src/internal/project.ts",
     "./operations": "./src/operations.ts",
     "./create": "./src/create.ts",
     "./postgres": "./src/postgres/index.ts",

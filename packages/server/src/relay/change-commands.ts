@@ -1,3 +1,4 @@
+import type { ResourceModel } from '@protobase/schema'
 import type { ResourceChange } from '../changes/resource-change'
 import type { Row } from '../types'
 import type { MembersCommand, PublishCommand, RelayCommand } from './relay-commands'
@@ -57,11 +58,42 @@ export type OrganizationMembership = Map<string, string[]>
 export const reachesOrganization = (listed: ListedModel, record: Row) =>
   (listed.tenant !== undefined || listed.audience) && !present(record[listed.field]) && !(listed.model.softDelete !== undefined && present(record[listed.model.softDelete]))
 
+// A title edit still publishes the notice, without fetching or expanding the entire audience twice.
+const stillShared = (listed: ListedModel, { operation, before, after }: ResourceChange) => {
+  const key = listed.model.primaryKey[0]!
+  return operation === 'update' && before && after && listed.tenant !== undefined &&
+    before[key] === after[key] && before[listed.tenant] === after[listed.tenant] &&
+    reachesOrganization(listed, before) && reachesOrganization(listed, after)
+}
+
+/** Whether a channel record moved to another organization, which its explicit members may not be in. */
+export const changesOrganization = (model: ResourceModel | undefined, { operation, before, after }: ResourceChange) =>
+  model?.tenant !== undefined && operation === 'update' && before !== undefined && after !== undefined && before[model.tenant] !== after[model.tenant]
+
+/**
+ * Who a batch's moved channels name and may reach: the organizations of each person they name (`joined`), and by
+ * channel the people its members resource puts in it (`members`), as `organizationTransfers` reads them.
+ */
+export type Transfers = { joined: OrganizationMembership; members: ReadonlyMap<string, readonly string[]> }
+
+const isIn = ({ joined }: Transfers, user: string, organization: unknown) => present(organization) && Boolean(joined.get(user)?.includes(String(organization)))
+
+// A channel with a members resource that moved to another organization: its people who are in that one join it, and
+// the others leave before its notice.
+const transferredMembers = (models: RelayModels, change: ResourceChange, transfers: Transfers) => {
+  const model = models.channels.get(change.resource)?.model
+  if (!changesOrganization(model, change)) return { moved: [], gone: [] }
+  const channel = channelName(change.resource, change.after![model!.primaryKey[0]!])
+  const people = transfers.members.get(channel) ?? []
+  const stays = (user: string) => isIn(transfers, user, change.after![model!.tenant!])
+  return { moved: members('add', channel, people.filter(stays)), gone: members('remove', channel, people.filter((user) => !stays(user))) }
+}
+
 /** The organizations whose members a batch's channel records reach, before or after their change, which `membersOf` reads. */
 export const organizationsNoticed = (models: RelayModels, changes: readonly ResourceChange[]) => {
   const found = changes.flatMap((change) => {
     const listed = models.channels.get(change.resource)?.listed
-    if (!listed?.tenant) return []
+    if (!listed?.tenant || stillShared(listed, change)) return []
     return [change.before, change.after].flatMap((record) => (record && reachesOrganization(listed, record) && present(record[listed.tenant!]) ? [String(record[listed.tenant!])] : []))
   })
   return [...new Set(found)]
@@ -92,22 +124,30 @@ const members = (kind: MembersCommand['kind'], channel: string, users: string[])
 // they may no longer hear of it; the rest after it. A record that starts reaching its whole organization, such as its
 // organization's first, adds every member of it to that organization's `people/<organization>` too, first, those it
 // listed already included, as its presence goes there once a channel reaches it: their open sockets then hear it
-// without a new ticket.
-export const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership, app?: string) => {
+// without a new ticket. A record that moves to another organization keeps of the people it lists only those in that
+// one (`transfers`), who join even if listed before: the others leave before its notice.
+export const listedCommands = (models: RelayModels, change: ResourceChange, organizations: OrganizationMembership, left: OrganizationMembership, app?: string, transfers?: Transfers) => {
   const listed = models.channels.get(change.resource)?.listed
-  if (!listed) return { moved: [], gone: [] }
+  if (!listed || stillShared(listed, change)) return { moved: [], gone: [] }
   const before = change.operation === 'create' || change.operation === 'undelete' ? undefined : listedIn(listed, change.before, organizations, left, app)
   const after = change.operation === 'delete' ? undefined : listedIn(listed, change.after, organizations, undefined, app)
   const moved = before && after && before.channel !== after.channel
-  const stayed = before && new Set([...before.users].filter((user) => !before.departed.has(user)))
+  const transferred = transfers !== undefined && changesOrganization(listed.model, change)
+  if (transferred && after && !reachesOrganization(listed, change.after!)) {
+    after.users = new Set([...after.users].filter((user) => isIn(transfers, user, change.after![listed.model.tenant!])))
+  }
+  // Who a transferred record listed may never have joined it, and may no longer hear of it.
+  const named = transferred && before && !reachesOrganization(listed, change.before!)
+  const stayed = named ? undefined : before && new Set([...before.users].filter((user) => !before.departed.has(user)))
+  const early = (user: string) => named || before!.departed.has(user)
   const added = after ? missing(after.users, moved ? undefined : stayed) : []
   const removed = before ? missing(before.users, moved ? undefined : after?.users) : []
   return {
     moved: [
       ...(after?.organization === undefined || after.organization === before?.organization ? [] : members('add', organizationPeopleChannel(after.organization), [...after.users])),
       ...members('add', after?.channel ?? '', added),
-      ...members('remove', before?.channel ?? '', removed.filter((user) => !before!.departed.has(user)))],
-    gone: members('remove', before?.channel ?? '', removed.filter((user) => before!.departed.has(user))),
+      ...members('remove', before?.channel ?? '', removed.filter((user) => !early(user)))],
+    gone: members('remove', before?.channel ?? '', removed.filter(early)),
   }
 }
 
@@ -153,7 +193,8 @@ const reaches = (models: RelayModels, command: PublishCommand, open: ReadonlySet
  * an open one hears it only while its record is public (`open`), so sockets that joined it before hear nothing once it is not. A record that reaches its whole organization, before or after its change,
  * moves its organization's members (`organizations`) as a list moves the people it lists; one that reached it before
  * its change also takes out those who left it (`left`), whose own move may have run before the record moved and so
- * missed it. A notice of a channel with no one to reach is left out.
+ * missed it. With organizations, a record that moved to another one takes out the people it names who are not in that
+ * one before its notice, and adds those who are (`transfers`). A notice of a channel with no one to reach is left out.
  */
 export const changeCommands = (
   models: RelayModels,
@@ -162,13 +203,15 @@ export const changeCommands = (
   organizations: OrganizationMembership = new Map(),
   left: OrganizationMembership = new Map(),
   skipListed = false,
+  transfers?: Transfers,
 ): RelayCommand[] =>
   changes.flatMap((change) => {
-    const listedMoves = skipListed ? { moved: [], gone: [] } : listedCommands(models, change, organizations, left)
-    const moved = [...membersCommands(models, change), ...listedMoves.moved]
+    const listedMoves = skipListed ? { moved: [], gone: [] } : listedCommands(models, change, organizations, left, undefined, transfers)
+    const transferred = transfers ? transferredMembers(models, change, transfers) : { moved: [], gone: [] }
+    const moved = [...membersCommands(models, change), ...listedMoves.moved, ...transferred.moved]
     const notices = noticedChannels(models, change)
       .map((channel) => notice(models, change, channel))
       .filter((command) => reaches(models, command, open))
     const adds = moved.filter((command) => command.kind === 'add')
-    return [...adds.flatMap((add) => [add, joinedCommand(change.sequence, add)]), ...listedMoves.gone, ...notices, ...moved.filter((command) => command.kind === 'remove')]
+    return [...adds.flatMap((add) => [add, joinedCommand(change.sequence, add)]), ...listedMoves.gone, ...transferred.gone, ...notices, ...moved.filter((command) => command.kind === 'remove')]
   })

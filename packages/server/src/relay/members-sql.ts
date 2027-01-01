@@ -2,6 +2,9 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { quoteIdent, tableSql } from '../changes/capture-sql'
 import { channelName } from './change-commands'
+import type { MembersCommand } from './relay-commands'
+import { channelKeys, organizationGrants } from './organization-grants'
+import type { OrganizationMembers } from './organization-members'
 import type { CoMembers } from './presence-commands'
 import { listedCoMembers, listedMemberships, listedResources } from './realtime-members-reads'
 import { realtimeMembersTable } from './realtime-members-sql'
@@ -19,7 +22,7 @@ const live = (members: MembersModel) => {
  * The channels with members that the person is in: one query for each channel resource with a members resource, whose
  * user column needs an index, and one of `realtime.members` for those whose records list their members.
  */
-export const memberships = async (db: Db, models: RelayModels, user: string) => {
+export const memberships = async (db: Db, models: RelayModels, user: string, store?: OrganizationMembers) => {
   const channels: string[] = []
   const listed = listedResources(models)
   if (listed.length > 0) {
@@ -32,7 +35,9 @@ export const memberships = async (db: Db, models: RelayModels, user: string) => 
       from ${sql.raw(tableSql(members.model))} where ${column(members, members.user)} = ${user} and ${live(members)}`.execute(db)
     channels.push(...rows.map((row) => channelName(resource, row.channel)))
   }
-  return channels
+  if (!store) return channels
+  const allowed = await organizationGrants(db, models, store, channels, [user])
+  return channels.filter((channel) => allowed(channel, user))
 }
 
 const aliased = (alias: string, members: MembersModel, field: string) => sql.raw(`${alias}.${quoteIdent(members.model.fields[field]!.column)}`)
@@ -51,6 +56,11 @@ export const channelMemberPage = (members: MembersModel, key: unknown, after: st
     where ${channel} = ${key} and ${user} is not null and ${liveAs('m', members)} ${next}
     group by ${user} order by ${user} limit ${limit}`
 }
+
+/** Everyone a members resource puts in these channels of `resource`, using its channel index. */
+export const channelMembers = (resource: string, members: MembersModel, keys: readonly string[]) =>
+  sql`select distinct ${resource}::text as resource, ${column(members, members.field)}::text as channel, ${column(members, members.user)}::text as "user"
+    from ${sql.raw(tableSql(members.model))} where ${column(members, members.field)} = any(${keys}) and ${column(members, members.user)} is not null and ${live(members)}`
 
 const listedMembershipsOf = (resources: readonly string[], users: readonly string[], keys?: readonly string[]) =>
   sql`select resource, channel_key as channel, user_id as "user" from ${sql.raw(realtimeMembersTable)} where user_id = any(${users}::text[]) and resource = any(${resources}::text[])
@@ -80,6 +90,22 @@ export const membershipsOf = async (db: Db, models: RelayModels, users: readonly
     found.get(name)!.add(user)
   }
   return found
+}
+
+/** Current ticket grants for a delayed check of withdrawals, including channels now shared with the organization. */
+export const currentChannelGrants = async (db: Db, models: RelayModels, store: OrganizationMembers | undefined, removals: readonly MembersCommand[]) => {
+  const users = [...new Set(removals.flatMap(({ users }) => users))]
+  const channels = removals.map(({ channel }) => channel)
+  const explicit = await membershipsOf(db, models, users, channelKeys(channels))
+  if (!store) return explicit
+  const allowed = await organizationGrants(db, models, store, channels, users, explicit)
+  const grants = new Map<string, Set<string>>()
+  for (const { channel, users } of removals) {
+    const kept = grants.get(channel) ?? new Set<string>()
+    for (const user of users) if (allowed(channel, user)) kept.add(user)
+    grants.set(channel, kept)
+  }
+  return grants
 }
 
 /**

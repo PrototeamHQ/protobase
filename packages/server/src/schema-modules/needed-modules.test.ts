@@ -89,7 +89,7 @@ describe('neededModules', () => {
     const store = settingsStoreNames({})
     const relay = neededModules(app([live], { views: [view], signIn: true, authStore: store }))
     expect(Object.keys(relay)).toEqual(['jobs', 'changes', 'relay', 'realtime_broadcasts', 'live_access', 'limits'])
-    expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"' })
+    expect(relay.relay!.names).toEqual({ sessions: '"auth"."session"', session_expires_at: '"expires_at"', revisions: '"auth"."token_revision"', revision: '"rev"' })
     expect(relay.relay!.resources.members!.tickets).toMatchObject({ table: { name: 'tickets' }, input: { resource: 'tickets', table: '"tickets"', key: 'id', members: 'members', deleted: '' } })
     // Without sign-in the relay serves the live resource's visitors, and needs nothing of the database.
     expect(ids(app([live], { views: [view] }))).toEqual(['jobs', 'changes', 'realtime_broadcasts', 'live_access'])

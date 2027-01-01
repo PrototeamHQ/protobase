@@ -184,6 +184,65 @@ describe('relayLive', () => {
     expect(heard.changes).toEqual([stale('thread')])
   })
 
+  it('reads each resource once from a fresh snapshot after a burst of channel joins', async () => {
+    const { follow, open, send, joins, answer, token } = setup()
+    const stop = follow(['messages', 'threads'])
+    await open()
+    send('live:messages', 'change', { id: 'r1', cursor: 'c1', changes: [] })
+    for (let i = 0; i < 100; i++) send('people', 'joined', { channel: `rooms/${i}` })
+    await answer()
+    await vi.advanceTimersByTimeAsync(50)
+    await answer()
+    expect(token.mock.calls).toEqual([['messages'], ['threads'], ['messages'], ['threads']])
+    expect(joins('live:messages').map(({ payload }) => payload)).toEqual([{ live: 'messages-token-1' }, { live: 'messages-token-3' }])
+    stop()
+  })
+
+  it('starts from a fresh snapshot after a channel join when a refresh overtakes its join, or its token read got no answer', async () => {
+    let online = true
+    const { follow, open, send, joins, answer } = setup((resource, read) => {
+      if (!online) throw new NetworkError({ cause: new Error('offline') })
+      return `${resource}-token-${read}`
+    })
+    follow(['messages'])
+    await open()
+    const grant = async (channel: string) => {
+      send('live:messages', 'change', { id: 'r1', cursor: 'before', changes: [] })
+      send('people', 'joined', { channel })
+      await answer()
+    }
+    const last = () => joins('live:messages').at(-1)!.payload
+
+    // The refresh starts while the join after the grant still reads its token.
+    await grant('rooms/1')
+    vi.advanceTimersByTime(50)
+    send('people', 'refresh', {})
+    await answer()
+    expect(last()).toEqual({ live: 'messages-token-3' })
+
+    // The refresh comes before the burst is over.
+    await grant('rooms/2')
+    send('people', 'refresh', {})
+    await answer()
+    expect(last()).toEqual({ live: 'messages-token-4' })
+    await vi.advanceTimersByTimeAsync(50)
+    await answer()
+
+    online = false
+    await grant('rooms/3')
+    await vi.advanceTimersByTimeAsync(50)
+    online = true
+    await vi.advanceTimersByTimeAsync(pollMs)
+    await answer()
+    expect(last()).toEqual({ live: 'messages-token-7' })
+
+    // Later joins resume after the cursor again.
+    send('live:messages', 'change', { id: 'r2', cursor: 'after', changes: [] })
+    send('people', 'refresh', {})
+    await answer()
+    expect(last()).toEqual({ live: 'messages-token-8', cursor: 'after' })
+  })
+
   it("reads again and joins with fresh tokens after the last cursor once the app refreshes the person's access", async () => {
     const { follow, open, send, joins, answer, heard } = setup()
     follow(['messages'])

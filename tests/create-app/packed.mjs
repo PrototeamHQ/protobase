@@ -159,9 +159,12 @@ try {
   `)
   // Neither does one with both: a page of layout JSX that draws a frame.
   await checkLayoutBuild(blank, run)
-  const erp = path.join(root, 'erp')
+  // Where the published images keep the packages an app does not list: a folder above it.
+  const image = path.join(root, 'image')
+  const erp = path.join(image, 'erp')
+  mkdirSync(image)
   await run(host, 'node', 'node_modules/create-protobase/bin/create-protobase.mjs', erp, '--preset', 'erp')
-  await checkTypesOnly({ app: erp, tarball: path.join(archives, types.tarball), tools: blank, run })
+  await checkTypesOnly({ app: erp, image, packages: { ...overrides, [types.name]: `file:${path.join(archives, types.tarball)}` }, tools: blank, run })
   const starter = path.join(root, 'starter')
   await generateApp({ name: 'starter', modules: [], targetDir: starter })
   useRegistry(starter)

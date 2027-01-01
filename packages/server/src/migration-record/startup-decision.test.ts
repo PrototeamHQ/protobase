@@ -208,7 +208,10 @@ describe('startupRefusal', () => {
       const withoutGuests = app({ calls: {} })
       withoutGuests.modules.calls!.lastStep = 1
       expect(startupRefusal(app({ calls: {} }), state(withoutGuests), '0.15.0')).toContain('the calls schema is at step 1 (calls), and this version needs step 2 (guests)')
-      expect(startupRefusal(app(relay), state(app({ jobs: [{}] })), '0.15.0')).toContain('the database lacks the realtime relay, which this version needs at step 1 (members)')
+      expect(startupRefusal(app(relay), state(app({ jobs: [{}] })), '0.15.0')).toContain('the database lacks the realtime relay, which this version needs at step 2 (live_revision)')
+      const withoutRevision = app(relay)
+      withoutRevision.modules.relay!.lastStep = 1
+      expect(startupRefusal(app(relay), state(withoutRevision), '0.15.0')).toContain('the realtime relay is at step 1 (members), and this version needs step 2 (live_revision)')
       expect(startupRefusal(app({ realtime: { processes: 'many', sqlSends: true } }), state(app({})), '0.15.0')).toContain('the database lacks the realtime_relay schema, which this version needs at step 1 (relay)')
       expect(startupRefusal(app({ realtime: { sqlSends: true } }), state(app({})), '0.15.0')).toContain('the database lacks the channels schema, which this version needs at step 1 (sends)')
     })

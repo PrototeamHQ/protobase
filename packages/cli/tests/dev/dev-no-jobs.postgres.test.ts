@@ -21,13 +21,15 @@ const freePort = () =>
   })
 
 // The auth project's config with a job a test enqueues and one scheduled every minute.
-const configFile = `export default ({ env }: { env: Record<string, string | undefined> }) => ({
+const configFile = `import erp from '../protobase.config'
+export default ({ env }: { env: Record<string, string | undefined> }) => ({
   url: 'http://localhost:1',
   secret: 'integration-test-secret-integration-test',
   auth: { schema: env.TEST_AUTH_SCHEMA },
   authenticate: { tenant: 1 },
   jobs: { note: {}, tick: { schedule: '* * * * *' } },
   documents: { renderers: ['@protobase/documents/server'] },
+  modules: erp.modules,
 })
 `
 const jobFile = 'export default async () => {}\n'
