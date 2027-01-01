@@ -1173,9 +1173,11 @@ export type RelatedModel = {
     resource: string
     /**
      * Its filterable relation that holds this record's key; or, for join records that point at records of any resource,
-     * its text field that holds the key, with a `filter` that names this resource.
+     * its text field that holds the key, with `resourceField` and a `filter` of it on this resource.
      */
     field: string
+    /** For a key held as text: its field that holds the name of the resource the key is of, which `filter` compares with this one. */
+    resourceField?: string
     /** Its field whose values pick the listed records; its primary key when omitted. */
     key?: string
     /** An AIP-160 filter on the join records. */
