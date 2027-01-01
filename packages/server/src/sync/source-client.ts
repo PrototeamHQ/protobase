@@ -37,6 +37,13 @@ const baseOf = ({ name, url }: SyncSource) => {
   return url.replace(/\/$/, '')
 }
 
+// A name counts in any case, so a source's `Content-Type` takes the place of ours instead of joining it.
+const headersOf = (hasBody: boolean, ...given: ReadonlyArray<Record<string, string> | undefined>) => {
+  const headers = new Headers({ accept: 'application/json', ...(hasBody && { 'content-type': 'application/json' }) })
+  for (const [name, value] of given.flatMap((some) => Object.entries(some ?? {}))) headers.set(name, value)
+  return headers
+}
+
 export const sourceClient = (source: SyncSource) => {
   const base = baseOf(source)
   const timeoutMs = parseDuration(source.timeout ?? '30 seconds', `Sync source "${source.name}" timeout`)
@@ -51,7 +58,7 @@ export const sourceClient = (source: SyncSource) => {
       const own = await source.headers?.({ ...(user && { user }) })
       const response = await fetch(withQuery(`${base}/${path.replace(/^\//, '')}`, query), {
         method,
-        headers: { accept: 'application/json', ...(body !== undefined && { 'content-type': 'application/json' }), ...own, ...headers },
+        headers: headersOf(body !== undefined, own, headers),
         ...(body !== undefined && { body: JSON.stringify(body) }),
         // Refused rather than followed, as that would send the credentials elsewhere.
         redirect: 'manual',

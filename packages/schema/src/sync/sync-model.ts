@@ -25,8 +25,10 @@ const keyProblem = (model: ResourceModel, name: string) => {
   return
 }
 
-const fieldProblem = (name: string, field: FieldModel | undefined, rule: SyncRule, { key, pushed }: SyncModel) => {
+const fieldProblem = ({ fields, primaryKey }: ResourceModel, name: string, rule: SyncRule, { key, pushed }: SyncModel) => {
+  const field = fields[name]
   if (!field) return `fills "${name}", which is not a field`
+  if (primaryKey.includes(name)) return `fills "${name}", which is the key`
   if (name === key) return `fills "${name}", which already keeps the source's id`
   if (!canConvert(field)) return `fills "${name}", which is a ${field.type} field: a sync cannot fill one`
   if (field.relation && field.relation.columns.length > 1) return `fills "${name}", which is a relation of several columns: a sync cannot fill one`
@@ -41,7 +43,7 @@ export const syncProblems = (model: ResourceModel, sync: SyncDefinition | undefi
   const problems = [
     keyProblem(model, sync.key.into),
     model.primaryKey.length === 1 ? undefined : 'needs a key of one field',
-    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(name, model.fields[name], rule, model.sync!)),
+    ...Object.entries(sync.map).map(([name, rule]) => fieldProblem(model, name, rule, model.sync!)),
   ]
   return problems.flatMap((problem) => (problem === undefined ? [] : [`sync with "${sync.source.name}" ${problem}`]))
 }

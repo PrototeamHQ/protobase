@@ -18,6 +18,10 @@ export type Behaviour = {
   offsetPages?: boolean
   /** Deletes are in no list: the record is only gone. */
   hiddenDeletes?: boolean
+  /** Lists a delete by its time alone, without the id. */
+  namelessDeletes?: boolean
+  /** Ends a search with an empty cursor, where others give none. */
+  emptyCursor?: boolean
   /** Refuses with 429 once this many requests were taken, for `limitedFor` ms, saying so or not. */
   limitAfter?: number
   limitedFor?: number
@@ -121,7 +125,7 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     const goesOn = !behaviour.ignoresPlace && !behaviour.offsetPages && asked.at_time !== undefined
     const from = behaviour.offsetPages ? Number(asked.skip ?? 0) : 0
     const size = Math.min(Number(asked.size), behaviour.cap ?? Infinity)
-    return sorted.filter((row) => !goesOn || isAfter(row)).filter((row) => asked.since === undefined || row[time] >= asked.since).slice(from, from + size)
+    return sorted.filter((row) => !goesOn || isAfter(row)).filter((row) => asked.since === undefined || row[time] >= asked.since).slice(from, from + size).map((row) => (behaviour.namelessDeletes && asked.only === 'deleted' ? { deleted: row.deleted } : row))
   }
 
   // The lists again as a search by POST, which pages by a cursor and gives none on its last page.
@@ -130,7 +134,7 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     const rows = page(kind, { ...asked, ...(behaviour.offsetPages ? { skip: after ?? '0' } : at_time && { at_time, at_id }) })
     const time = asked.only === 'deleted' ? 'deleted' : asked.order === 'newest' ? 'created' : 'modified'
     const next = behaviour.offsetPages ? String(Number(after ?? 0) + rows.length) : `${rows.at(-1)?.[time]}|${rows.at(-1)?.id}`
-    return { rows, ...(rows.length === Number(asked.size) && { next: { after: next } }) }
+    return { rows, ...(rows.length === Number(asked.size) ? { next: { after: next } } : behaviour.emptyCursor && { next: { after: '' } }) }
   }
 
   const make = (kind: Kind, { id, ...values }: Body, author: string) => {

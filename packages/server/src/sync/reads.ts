@@ -14,7 +14,7 @@ import { SourceError } from './source-error'
 import { answered } from './source-state'
 import type { TellStopped } from './tell-stopped'
 import { databaseNow, lockSynced, type ReadName, type Synced } from './synced'
-import { takeChanged, takeDeleted, takeNew, takeUnseen, type Taking } from './take-rows'
+import { takeChanged, takeDeletes, takeNew, takeUnseen, type Taking } from './take-rows'
 
 /**
  * What a read needs of the app and of its job. `changes` is the schema of the change capture, and `match` finds the app's
@@ -52,16 +52,10 @@ export const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
 export const takingOf = async (reading: Reading, { sync }: Synced, rows: readonly SyncRow[]): Promise<Taking> =>
   ({ registry: reading.registry, changes: reading.changes, people: await peopleOf(reading, sync.source, { ids: rows.map((row) => personIn(sync, row)) }) })
 
-const deletedIn = ({ sync }: Synced, rows: readonly SyncRow[]) =>
-  rows.map((row) => {
-    const person = personIn(sync, row)
-    return { key: String(valueAt(row, sync.key.from)), ...(person !== undefined && { person }) }
-  })
-
 const take = (trx: Db, synced: Synced, taking: Taking, read: ReadName, rows: readonly SyncRow[], requestedAt: Date) => {
   if (read === 'everything') return takeNew(trx, synced, taking, rows)
   if (read === 'changed') return takeChanged(trx, synced, taking, rows, requestedAt)
-  return takeDeleted(trx, synced, taking, deletedIn(synced, rows))
+  return takeDeletes(trx, synced, taking, rows)
 }
 
 /**
