@@ -16,6 +16,7 @@ import { betterAuthAuthenticator } from '../../packages/server/src/better-auth/a
 import { createAuth } from '../../packages/server/src/better-auth/create-auth'
 import { addMember, createOrganization } from '../../packages/server/src/better-auth/organizations/host'
 import { createUser } from '../../packages/server/src/better-auth/users'
+import { relayClientEvents } from '../../packages/server/src/relay/client-events'
 import { captureSchemaSql } from '../../packages/server/src/changes/capture-schema-sql'
 import { createAdmin } from '../../packages/server/src/create-admin'
 import { jobsSchemaSql } from '../../packages/server/src/jobs/jobs-module'
@@ -40,6 +41,9 @@ const resources = [
     .primaryKey((r) => r.id).tenant((r) => r.workspace).access({ read: (ctx) => where.has('readers', ctx.user!.id as string) }).live(),
   resource('notes').table('notes').fields({ id: f.integer(), room_id: f.relation('rooms').filterable(), body: f.text() })
     .primaryKey((r) => r.id).parent((r) => r.room_id, 'read').live(),
+  // Direct messages: always a list, with no reach to the whole organization.
+  resource('directs').table('directs').fields({ id: f.integer(), workspace: f.text(), people: f.json(), topic: f.text().optional() })
+    .primaryKey((r) => r.id).tenant((r) => r.workspace).live(),
   resource('teams').table('teams').fields({ id: f.integer(), workspace: f.text() }).primaryKey((r) => r.id).tenant((r) => r.workspace).live(),
   resource('roster').table('roster').fields({ id: f.integer(), team: f.relation('teams'), person: f.text(), ended: f.timestamp().optional() })
     .primaryKey((r) => r.id).softDelete((r) => r.ended).live(),
@@ -47,7 +51,7 @@ const resources = [
   resource('orders').table('orders').fields({ id: f.integer().readOnly(), customer_id: f.relation('customers'), total: f.integer() }).primaryKey((r) => r.id).live(),
 ]
 // The relay serves an app with a channel resource; the backend joins none.
-const channels = { customers: {}, rooms: { members: { field: 'readers', organization: 'when-null' as const } }, teams: { members: { resource: 'roster', channel: 'team', user: 'person' } } }
+const channels = { customers: {}, directs: { members: { field: 'people' } }, rooms: { members: { field: 'readers', organization: 'when-null' as const } }, teams: { members: { resource: 'roster', channel: 'team', user: 'person' } } }
 const roles = defineRoles<'customers' | 'orders' | 'rooms' | 'notes'>({ admin: ['customers.read', 'orders.read', 'rooms.read', 'notes.read'], reader: ['rooms.read', 'notes.read'] })
 const tables = `
 create table rooms (id integer primary key, workspace text not null, readers jsonb, topic text);
@@ -55,6 +59,8 @@ create index on rooms (workspace);
 create index on rooms using gin (readers);
 create table notes (id integer primary key, room_id integer references rooms, body text not null);
 create index on notes (room_id);
+create table directs (id integer primary key, workspace text not null, people jsonb not null, topic text);
+create index on directs (workspace);
 create table teams (id integer primary key, workspace text not null);
 create index on teams (workspace);
 create table roster (id integer primary key, team integer references teams, person text not null, ended timestamptz);
@@ -93,6 +99,7 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
   let runtime: JobsRuntime
   let app: ReturnType<typeof createAdmin>
   let appUrl: string
+  let auth: ReturnType<typeof createAuth>
   let ana: string
   let ben: string
   const slot = `feed_${randomBytes(4).toString('hex')}`
@@ -103,7 +110,7 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
 
   beforeAll(async () => {
     pg = await openPostgresDatabase('auth')
-    const auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret: 'feed-test-secret-0123456789abcdefghij', mailer: false, roles: { reader: 'Reader' }, organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, personalAccessTokens: { prefix: 'shop_' } })
+    auth = createAuth({ database: { dialect: pg.dialect, type: 'postgres' }, baseURL: origin, secret: 'feed-test-secret-0123456789abcdefghij', mailer: false, signInPerMinute: 10, roles: { reader: 'Reader' }, organizations: { default: { id: 'default', name: 'Default', slug: 'default' } }, personalAccessTokens: { prefix: 'shop_' } })
     await auth.$context
     ana = String((await createUser(auth, { email: 'ana@example.com', name: 'ana', password })).id)
     ben = String((await createUser(auth, { email: 'ben@example.com', name: 'ben', password })).id)
@@ -143,7 +150,7 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     const relayPort = await freePort()
     const relayUrl = `http://127.0.0.1:${relayPort}`
     const services = [{ id: 'changes', url: `ws://127.0.0.1:${changesPort}/relay`, key_file: path.join(dir, 'relay.key') }]
-    await writeFile(path.join(dir, 'apps.json'), JSON.stringify({ changes: services, apps: [{ id: 'shop', api_keys: [keys.apiKey], ticket_keys: [keys.ticketKey], origins: [origin], changes: 'changes', limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 } }] }))
+    await writeFile(path.join(dir, 'apps.json'), JSON.stringify({ changes: services, apps: [{ id: 'shop', api_keys: [keys.apiKey], ticket_keys: [keys.ticketKey], origins: [origin], client_events: relayClientEvents(channels, new Set(['directs'])), changes: 'changes', limits: { connections: 100, channels_per_ticket: 200, request_bytes: 65536 } }] }))
     relay = spawn(await realtimeBinary(), [], { env: { PROTOBASE_REALTIME_APPS_FILE: path.join(dir, 'apps.json'), PROTOBASE_REALTIME_ADDR: `127.0.0.1:${relayPort}` }, stdio: 'ignore' })
     await vi.waitFor(async () => expect((await fetch(`${relayUrl}/apps/shop/sessions/close`, { method: 'POST' }).catch(() => undefined))?.status).toBe(401), { timeout: 10_000, interval: 100 })
 
@@ -337,6 +344,61 @@ describe.skipIf(!(await logical()))('live queries and channel notices on the rel
     expect(owner.ends).toEqual([])
     expect(reader.values).toEqual(['note 1', 'note 4', 'note 5', 'note 6'])
     expect(reader.notices).toEqual(['1', '4', '5', '6'])
+  })
+
+  it('gives a direct message’s tickets, notices and typing only to the listed people still in its organization', async ({ onTestFinished }) => {
+    const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 50 })
+    await createUser(auth, { email: 'cat@example.com', name: 'cat', password })
+    await createUser(auth, { email: 'dan@example.com', name: 'dan', password })
+    await createOrganization(auth, { id: 'other', name: 'Other', slug: 'other', owner: 'cat@example.com' })
+    const { rows } = await sql<{ id: string }>`select id from "user" where name in ('cat', 'dan') order by name`.execute(pg.db)
+    const [cat, dan] = rows.map((row) => row.id)
+    for (const name of ['cat', 'dan']) await addMember(auth, { organization: 'shop', email: `${name}@example.com`, appRoles: ['reader'] })
+    await sql`insert into directs values (1, 'shop', ${JSON.stringify([cat, dan])})`.execute(pg.db)
+    const sign = async (name: string) => {
+      const signedIn = await post('/api/auth/sign-in/email', '', { email: `${name}@example.com`, password })
+      const cookie = signedIn.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+      return async () => ((await (await app.request(`${origin}/api/auth/token`, { headers: { cookie, origin } })).json()) as { token: string }).token
+    }
+    const listed = async (token: string) => {
+      const answer = await app.request(`${origin}/api/relay/ticket`, { method: 'POST', headers: { authorization: `Bearer ${token}`, origin, 'content-type': 'application/json' }, body: '{}' })
+      expect(answer.status, await answer.clone().text()).toBe(200)
+      return ((await answer.json()) as { channels: string[] }).channels
+    }
+    const page = async (name: string) => {
+      const fresh = await sign(name)
+      const token = await fresh()
+      expect(await listed(token)).toContain('directs/1')
+      const { relay } = createClient({ baseUrl: `${appUrl}/api/v1`, token: async () => token })
+      const heard: string[] = []
+      onTestFinished(relay.follow({
+        onNotice: (notice) => { if (notice.resource === 'directs' && notice.kind === 'update') heard.push('notice') },
+        onEvent: (event) => heard.push(event.event),
+      }))
+      await until(() => expect(relay.joined('directs/1')).toBe(true))
+      return { relay, heard, fresh }
+    }
+    const leaver = await page('cat')
+    const stayer = await page('dan')
+    const typing = (from: typeof leaver) => from.relay.send('directs/1', 'typing', { typing: true, thread: null })
+    const edit = (topic: string) => sql`update directs set topic = ${topic} where id = 1`.execute(pg.db)
+    await edit('first')
+    await until(() => expect([leaver.heard, stayer.heard]).toEqual([['notice'], ['notice']]))
+    await typing(stayer)
+    await typing(leaver)
+    await until(() => expect([leaver.heard, stayer.heard]).toEqual([['notice', 'typing'], ['notice', 'typing']]))
+
+    await sql`delete from member where user_id = ${cat} and organization_id = 'shop'`.execute(pg.db)
+    await until(() => expect(leaver.relay.joined('directs/1')).toBe(false))
+    expect((await sql`select people from directs where id = 1`.execute(pg.db)).rows).toEqual([{ people: [cat, dan] }])
+    await expect(typing(leaver)).rejects.toThrow()
+    await typing(stayer)
+    await edit('second')
+    await until(() => expect(stayer.heard).toEqual(['notice', 'typing', 'notice']))
+    expect(leaver.heard).toEqual(['notice', 'typing'])
+    // Tickets issued after the departure, to someone who still belongs elsewhere.
+    expect(await listed(await leaver.fresh())).not.toContain('directs/1')
+    expect(await listed(await stayer.fresh())).toContain('directs/1')
   })
 
   it('allows the same live read as an ordinary read for a global administrator outside the organization', async () => {
