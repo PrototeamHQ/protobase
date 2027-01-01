@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { isApiError, type BatchOp, type ProblemError } from '@protobase/client'
 import type { ResourceModel } from '@protobase/schema'
 import { useClient } from '../data/api-provider'
-import { keys } from '../data/query-keys'
+import { invalidateResource, keys } from '../data/query-keys'
 import type { LiveRecord } from '../data/use-record'
 import { isConflict, useUpdateRecord } from '../data/use-update-record'
 import { displayValue } from '../live/display-value'
@@ -114,12 +114,13 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
   const saveBatch = async (linesPlan: LinesPlan, patch: Record<string, unknown>) => {
     const recordOps: BatchOp[] = Object.keys(patch).length > 0 ? [{ op: 'update', resource: model.name, key: recordKey, data: patch, etag: stored.etag }] : []
     const ops = [...recordOps, ...linesPlan.ops]
+    const resources = [model.name, ...linesPlan.ops.map(({ resource }) => (typeof resource === 'string' ? resource : resource.toModel().name))]
     try {
       await client.batchWrite(ops)
     } catch (error) {
       if (isConflict(error)) {
         await adoptLatest()
-        await queryClient.invalidateQueries({ queryKey: ['list'] })
+        await invalidateResource(queryClient, resources)
         setLinesConflict(true)
       } else if (isApiError(error)) {
         // A refused operation on a line shows on that line, not on the record's fields
@@ -130,7 +131,7 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
       }
       throw isApiError(error) ? nameFailingOperation(error, ops) : error
     }
-    await Promise.all([queryClient.invalidateQueries({ queryKey: keys.record(model.name, recordKey) }), queryClient.invalidateQueries({ queryKey: ['list'] }), queryClient.invalidateQueries({ queryKey: ['page'] }), queryClient.invalidateQueries({ queryKey: ['map'] }), queryClient.invalidateQueries({ queryKey: ['aggregate'] })])
+    await invalidateResource(queryClient, resources, { includeRecord: true })
     lines?.reset()
   }
 

@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { PlanRead } from '@protobase/layout'
 import { parseFilter, type FilterExpr } from '@protobase/schema'
 import { splitRelated } from '@protobase/schema/internal'
@@ -49,19 +50,17 @@ export const keys = {
   /** A record's comments; starts with `record`, so refreshing the record refreshes them too. */
   comments: (resource: string, key: string) => ['record', resource, key, 'comments'] as const,
   /** The people a comment on a record may mention whose name contains `query`. */
-  facets: (resource: string, field: string, filter: string) => ['facets', resource, field, filter] as const,
+  facets: (resource: string, field: string, filter: string, labelResource?: string) =>
+    ['facets', resource, field, filter, ...(labelResource ? [batchesPart([{ resource: labelResource }])] : [])] as const,
   series: (resource: string, field: string, range: string, granularity: string, filter: string) =>
     ['series', resource, field, range, granularity, filter] as const,
   aggregate: (resource: string, params: string) => ['aggregate', resource, params] as const,
   histogram: (resource: string, field: string, buckets: number, filter: string) => ['histogram', resource, field, buckets, filter] as const,
   /** The records or buckets a map shows; `filter` holds its bounding box. */
   map: (resource: string, position: string, zoom: number, filter: string, orderBy: string) => ['map', resource, position, zoom, filter, orderBy] as const,
-  relatedLabel: (resource: string, id: string) => ['related-label', resource, id] as const,
   /** The fields a record pointed at is read with for its view to derive its title. */
   titleRow: (resource: string, id: string, fields: string) => ['title-row', resource, id, fields] as const,
-  labels: (resource: string, ids: string) => ['labels', resource, ids] as const,
-  /** The names of the records a `RecordPicker` holds. */
-  pickedLabels: (resource: string, ids: string) => ['picked-labels', resource, ids] as const,
+  labels: (resource: string, ids: readonly string[]) => ['labels', resource, ids] as const,
   count: (resource: string, filter: string) => ['count', resource, filter] as const,
   /**
    * A read of a page's read plan, as its address filled it, and every resource it reads: its own, then those of the
@@ -136,3 +135,9 @@ const filterReads = (key: readonly unknown[]) =>
  */
 export const readsResource = (key: readonly unknown[], resources: ReadonlySet<string>) =>
   resources.has(key[1] as string) || filterReads(key).some((resource) => resources.has(resource)) || (key[0] === 'plan' && (key[2] as readonly string[]).some((resource) => resources.has(resource))) || key.some((part) => batchReadsOf(part).some((resource) => resources.has(resource)))
+
+/** Refresh dependent reads together. Writes that already updated the record cache can leave records alone. */
+export const invalidateResource = (client: QueryClient, resources: readonly string[], { includeRecord = false } = {}) => {
+  const changed = new Set(resources)
+  return client.invalidateQueries({ predicate: ({ queryKey }) => (includeRecord || queryKey[0] !== 'record') && readsResource(queryKey, changed) })
+}
