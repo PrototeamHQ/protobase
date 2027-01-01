@@ -131,6 +131,17 @@ export class FieldView<N extends string = string, V = unknown> {
     return this.with({ html: true })
   }
 
+  /**
+   * Adds a button to the field in forms that opens the camera and fills it from a barcode or QR code: a text with the
+   * code, on a line of its own in a `.multiline()` text, and a relation with the record whose field `by` holds the code,
+   * such as `r.product_id.scan({ by: 'sku' })`. Typing works as before. See
+   * [Scanning a code](docs/website/src/content/docs/reference/ui-config.mdx#scanning-a-code).
+   */
+  scan(o: { by?: string } = {}) {
+    if (o.by !== undefined && o.by.trim() === '') throw new Error(`Field "${this.name}": scan() needs by to name a field`)
+    return this.with({ scan: { ...(o.by !== undefined && { by: o.by }) } })
+  }
+
   /** Text before a number wherever it is shown, such as a currency sign: `.prefix('€')`. */
   prefix(prefix: string) {
     return this.with({ prefix })

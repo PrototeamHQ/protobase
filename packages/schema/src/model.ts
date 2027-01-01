@@ -534,6 +534,14 @@ export type FieldViewModel = {
   /** The records a relation's picker offers in forms; every record the reader may see when omitted. */
   choices?: RelationChoicesModel
   /**
+   * Forms fill it from a barcode or QR code held before the camera: a text with the code, and a relation with the record
+   * whose field `by` holds it.
+   */
+  scan?: {
+    /** The field of the record a relation points at that holds the code, such as `sku`. */
+    by?: string
+  }
+  /**
    * The text a `url` field's link shows instead of the address: fixed, such as `Error report`, or with `{{field}}`
    * placeholders filled from the record, such as `{{title}}`; the address shows when it comes out empty.
    */

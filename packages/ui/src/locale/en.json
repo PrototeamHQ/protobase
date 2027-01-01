@@ -2788,5 +2788,19 @@
     "detailsOf": "{noun} details",
     "discardChanges": "Discard changes",
     "discardAsk": "Discard your changes? This goes back to what is saved."
+  },
+  "scan": {
+    "scan": "Scan a barcode or QR code",
+    "title": "Scan a code",
+    "hold": "Hold the code in the frame",
+    "read": "{count, plural, one {# read} other {# read}}: {code}",
+    "done": "Done",
+    "cancel": "Cancel",
+    "picture": "The camera's picture",
+    "blocked": "Your camera is blocked. Allow it for this app, or type the code instead.",
+    "noCamera": "No camera was found. Type the code instead.",
+    "noRecord": "No <lower>{singular}</lower> has the code {code}.",
+    "severalRecords": "Several <lower>{plural}</lower> have the code {code}. Pick one from the list.",
+    "notLookedUp": "Could not look up the code {code}. Scan it again, or pick from the list."
   }
 }

@@ -30,6 +30,8 @@ export default defineConfig({
 - The modules have no roles of their own. Your app's [roles](/reference/access/#capabilities) grant `companies.read`, `invoices.*` and so on.
 - A sent invoice becomes overdue after its due date, through the app's [jobs](/reference/jobs/).
 
+The product on a line, and on a [stock move](#stock), can be picked by [scanning a code](/reference/ui-config/#scanning-a-code) that holds its SKU.
+
 ### From quote to order to invoice
 
 With `quotes` and `orders` on, an accepted quote has **Create order**. With `orders` and `invoices` on, an order past draft has **Create invoice**, which asks for the issue and due date. Each opens the record it made, and the record page lists what came from it.

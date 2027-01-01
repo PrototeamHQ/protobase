@@ -63,6 +63,13 @@ describe('pruneView', () => {
     expect(pruneView(repairsView, hidden.repairs!, hidden).fields).toEqual({ number: { format: 'url' } })
   })
 
+  it('drops the scan of a relation whose code the caller cannot read, and keeps the others', () => {
+    const repairsView = view<typeof repairs>('repairs').fields((r) => ({ number: r.number.scan(), customerId: r.customerId.scan({ by: 'name' }) })).toModel()
+    expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ number: { scan: {} }, customerId: { scan: { by: 'name' } } })
+    const hidden = without({ customers: ['name'] })
+    expect(pruneView(repairsView, hidden.repairs!, hidden).fields).toEqual({ number: { scan: {} }, customerId: {} })
+  })
+
   it("shows in a relation's choices' detail line only the fields the caller may read of the records offered", () => {
     const repairsView = view<typeof repairs>('repairs').fields((r) => ({ customerId: r.customerId.choices({ filter: 'name = "x"', detail: ['name', 'id'] }) })).toModel()
     expect(pruneView(repairsView, all.repairs, all).fields).toEqual({ customerId: { choices: { filter: 'name = "x"', detail: ['name', 'id'] } } })

@@ -195,6 +195,13 @@ const readableChoices = (model: ResourceModel, models: Record<string, ResourceMo
   return { ...hints, choices: { ...rest, ...(readable.length > 0 && { detail: readable }), ...(filters && { filter }), ...(filter !== undefined && !filters && { unavailable: true as const }), ...(orders && { orderBy }) } }
 }
 
+// A relation's scan looks a record up by a field of it, so it goes when the caller may not read that field
+const readableScan = (model: ResourceModel, models: Record<string, ResourceModel>, name: string, { scan, ...hints }: FieldViewModel): FieldViewModel => {
+  if (!scan) return hints
+  const target = models[model.fields[name]?.relation?.resource ?? '']
+  return scan.by === undefined || (target !== undefined && Object.hasOwn(target.fields, scan.by)) ? { ...hints, scan } : hints
+}
+
 // A file's siblings come only through the relations the caller may read
 const readableSiblings = (model: ResourceModel, { siblings, ...hints }: FieldViewModel): FieldViewModel => {
   const kept = (siblings ?? []).filter((field) => Object.hasOwn(model.fields, field))
@@ -223,7 +230,7 @@ const fieldHints = (model: ResourceModel, models: Record<string, ResourceModel>,
     Object.fromEntries(
       Object.entries(hints)
         .filter(([name]) => formFields(model, writeOnly)(name))
-        .map(([name, hint]) => [name, keptChangeRules(model, models, leads, readableSiblings(model, readableChoices(model, models, name, writeOnly, readableLinkText(model, hint))))]),
+        .map(([name, hint]) => [name, keptChangeRules(model, models, leads, readableSiblings(model, readableScan(model, models, name, readableChoices(model, models, name, writeOnly, readableLinkText(model, hint)))))]),
     ),
   )
 

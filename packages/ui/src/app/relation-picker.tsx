@@ -2,14 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '@protobase/client'
 import type { RelationChoicesModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { useList } from '../data/use-list'
-import { labelFieldOf } from '../live/model-helpers'
 import { humanize } from '../live/naming'
 import { PickerCombobox, usePickerSearch } from './picker/picker-combobox'
 import { relationOptionsQuery, titleMatches } from './relation-options'
 import { bothFilters, choicesFilter, type FormValue } from './relation-choices'
 import { relationDetail } from './relation-detail'
 import { text as appText } from './messages'
-import { useRecordTitle } from './titles/record-titles'
+import { useRelationNames } from './use-relation-names'
 
 export type RelationPickerProps = {
   target: ResourceModel
@@ -42,17 +41,13 @@ const noForm: FormValue = () => undefined
  */
 export const RelationPicker = ({ target, view, value, label, chosen = [value], several = false, invalid, choices, can, form = noForm, onChange }: RelationPickerProps) => {
   const search = usePickerSearch()
-  const keyField = target.primaryKey[0]!
-  const labelField = labelFieldOf(target, view)
+  const { keyField, labelField, titleFields, nameOf } = useRelationNames(target, view)
   // The scan guard refuses a filter no index serves; the picker then narrows the records itself.
   const [refused, setRefused] = useState(false)
-  // A view that derives its titles names each option for the reader, from the fields its rule reads; without search
-  // fields, its options are matched by that name, which only the browser knows
-  const titleOf = useRecordTitle()
+  // Without search fields, the options of a view that derives its titles are matched by that name, which only the browser knows
   const query = relationOptionsQuery(target, labelField, search.text, refused || (view?.titleFrom !== undefined && !target.search?.length))
   const detail = choices?.detail ?? []
-  const fields = [...new Set([keyField, labelField, ...(view?.titleFrom?.fields ?? []), ...detail])]
-  const nameOf = (item: Record<string, unknown>) => (view?.titleFrom ? titleOf(target, view, item, String(item[keyField])) : String(item[labelField]))
+  const fields = [...new Set([...titleFields, ...detail])]
   const narrowed = choicesFilter(choices, form)
   const rows = useList(target.name, { filter: bothFilters(narrowed.filter, query.filter), orderBy: choices?.orderBy, fields, can, enabled: search.open && !narrowed.waiting })
   const expensive = query.filter !== undefined && rows.error instanceof ApiError && rows.error.slug === 'expensive-query'

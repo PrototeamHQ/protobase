@@ -25,6 +25,7 @@ import { holdsOn } from './flow-steps'
 import { filledValue, useValueScope } from './form-scope'
 import { useFunctionChoices, usePagedFunctionChoices } from './function-choices'
 import { Button } from '../../primitives/button'
+import { WithScan } from '../../scan/with-scan'
 import { RecordPicker } from '../record-picker'
 import { keyValue } from '../create/create-values'
 import { useAdminMeta } from '../meta-gate'
@@ -106,7 +107,7 @@ export const InputBlock = ({ node, className }: BlockProps) => {
     ...(mismatch !== undefined && { emailText: mismatch }),
     ...(changed === true && { unchanged: filledValue(inner, propsOf<InputProps>(node).defaultValue, wholePlaceholder) ?? '' }),
   }))
-  const { type = 'text', placeholder, suffix, trim, disabled, value, transform, look, autoComplete = 'new-password' } = props as InputProps
+  const { type = 'text', scan, placeholder, suffix, trim, disabled, value, transform, look, autoComplete = 'new-password' } = props as InputProps
   const hint = filledText(scope, placeholder)
   const after = filledText(scope, suffix)
   const typed = (value: string) => {
@@ -161,16 +162,20 @@ export const InputBlock = ({ node, className }: BlockProps) => {
           <SecretInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
         ) : type === 'secret-multiline' ? (
           <SecretLinesInput name={props.name} value={shown(input.value)} invalid={Boolean(field.error)} onChange={input.choose} />
-        ) : type === 'multiline' ? (
-          <Textarea ref={heard} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...checked} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => {
-            heard(event.target)
-            typed(event.target.value)
-          }} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
         ) : (
-          <Input ref={heard} {...(type === 'number' && spin === true ? { type: 'number' } : controls[type])} {...checked} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
-              heard(event.target)
-              typed(event.target.value)
-            }} />
+          <WithScan on={scan === true} lines={type === 'multiline'} value={input.value} disabled={holds} onScan={typed}>
+            {type === 'multiline' ? (
+              <Textarea ref={heard} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...checked} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} onChange={(event) => {
+                heard(event.target)
+                typed(event.target.value)
+              }} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={sendOnShortcut} />
+            ) : (
+              <Input ref={heard} {...(type === 'number' && spin === true ? { type: 'number' } : controls[type])} {...checked} value={shown(heldValue ?? input.value)} disabled={holds} invalid={Boolean(field.error)} {...(minLength !== undefined && { minLength })} {...(hint !== undefined && { placeholder: hint })} {...(after !== undefined && { trailing: <span className="shrink-0 text-muted-foreground">{after}</span> })} onChange={(event) => {
+                  heard(event.target)
+                  typed(event.target.value)
+                }} />
+            )}
+          </WithScan>
         )}
       </Field>
     </div>

@@ -99,6 +99,15 @@ describe('generatePlatform', () => {
     expect(infoPlist()).not.toContain('NSAllowsArbitraryLoads')
   })
 
+  it('lets the pages ask for the camera only when the app says what for', async () => {
+    ws = mkdtempSync(path.join(tmpdir(), 'protobase-generate-'))
+    for (const camera of ['Scans codes', undefined]) {
+      for (const platform of ['ios', 'android'] as const) await generatePlatform(ws, platform, { ...options, cleartext: false, ...(camera && { camera }) }, cap([]))
+      expect(infoPlist().includes('<string>Scans codes</string>')).toBe(camera !== undefined)
+      expect(manifest().includes('android.permission.CAMERA')).toBe(camera !== undefined)
+    }
+  })
+
   it('sets up push on iOS in the APNs environment it is given for, and leaves it out without one', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-generate-'))
     const entitlements = path.join(ws, 'ios', 'App', 'App', 'App.entitlements')

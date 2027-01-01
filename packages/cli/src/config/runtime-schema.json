@@ -3585,6 +3585,9 @@
         },
         "splash": {
           "$ref": "#/definitions/MobileSplash"
+        },
+        "camera": {
+          "type": "string"
         }
       },
       "required": [

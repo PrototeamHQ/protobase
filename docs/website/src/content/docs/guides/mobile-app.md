@@ -110,6 +110,19 @@ Every run signs the app for development with that team, letting Xcode create the
 
 In the iOS and Android app, [Import](/guides/import-records/) and file fields open the phone's file picker, offering Excel, CSV and JSON files from the device and its cloud drives, with nothing to set up. On Android, a CSV that a drive labels as another type, or as a file of no known type, can be picked too; Import reads a file by its name. On the iOS Simulator a workbook of 100,000 rows reads in about 8 seconds.
 
+### The camera
+
+Say what the app uses the camera for, and its pages may ask for it, such as to [scan a code](/reference/ui-config/#scanning-a-code) into a form:
+
+```ts
+mobile: {
+  appId: 'com.example.shop',
+  camera: 'Scans the codes on your parts',
+},
+```
+
+iOS shows that sentence when the app first asks for the camera; Android asks in its own words. Without it the camera stays closed to the app's pages, and a scan says it is blocked. Adding it takes a new store release.
+
 ## 4. Live reload
 
 ```sh

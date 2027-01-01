@@ -2788,5 +2788,19 @@
     "detailsOf": "Details van {noun}",
     "discardChanges": "Wijzigingen weggooien",
     "discardAsk": "Je wijzigingen weggooien? Dit gaat terug naar wat is opgeslagen."
+  },
+  "scan": {
+    "scan": "Scan een barcode of QR-code",
+    "title": "Scan een code",
+    "hold": "Houd de code in het kader",
+    "read": "{count, plural, one {# gelezen} other {# gelezen}}: {code}",
+    "done": "Klaar",
+    "cancel": "Annuleren",
+    "picture": "Het beeld van de camera",
+    "blocked": "Je camera is geblokkeerd. Sta die toe voor deze app, of typ de code.",
+    "noCamera": "Er is geen camera gevonden. Typ de code.",
+    "noRecord": "Geen <lower>{singular}</lower> heeft de code {code}.",
+    "severalRecords": "Meerdere <lower>{plural}</lower> hebben de code {code}. Kies er een uit de lijst.",
+    "notLookedUp": "De code {code} kon niet worden opgezocht. Scan hem opnieuw, of kies uit de lijst."
   }
 }
