@@ -11,6 +11,7 @@ import type { MediaBackend } from '../media-backend'
 export const peerBackend = (settings: PeerBackend): MediaBackend => ({
   open: (member, link, room) => {
     const own = new Map<string, CallRemoteTrack>()
+    let heard: CallRemoteTrack[] = []
     const keep = (sid: string, kind: CallRemoteTrack['kind'], source: CallRemoteTrack['source']) => own.set(sid, { sid, member: member.member, kind, source, muted: false })
     const share = () => room.tracks([...own.values()])
 
@@ -45,7 +46,10 @@ export const peerBackend = (settings: PeerBackend): MediaBackend => ({
         // Negotiation with a media server, which this plugin has none of.
         case 'offer':
         case 'candidate':
+          return
+        // Each member sends the others their video apart, so its sender fits it to how this member shows it.
         case 'view':
+          for (const track of heard) if (track.kind === 'video' && message.sids.includes(track.sid)) await room.signal(track.member, { wanted: { sid: track.sid, height: message.hidden ? 0 : message.height } })
           return
       }
     }
@@ -58,7 +62,8 @@ export const peerBackend = (settings: PeerBackend): MediaBackend => ({
         const others = members.filter((other) => other.member !== member.member)
         const hears = member.hears ?? (() => true)
         link.send({ type: 'peers', members: others.map((other) => other.member) })
-        link.send({ type: 'tracks', tracks: others.flatMap((other) => other.tracks).filter(hears) })
+        heard = others.flatMap((other) => other.tracks).filter(hears)
+        link.send({ type: 'tracks', tracks: heard })
       },
     }
   },

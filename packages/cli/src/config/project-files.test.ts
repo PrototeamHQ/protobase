@@ -35,6 +35,19 @@ describe('sourceFiles', () => {
     expect(await files.resources?.()).toEqual({ 'locales/': { kind: 'locales', languages: { en: { invoices: send } } } })
   })
 
+  it('loads the resources once, however often they are asked for', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'protobase-source-files-'))
+    await mkdir(path.join(dir, 'config'))
+    await writeFile(path.join(dir, 'config/index.ts'), '')
+    const loads: string[][] = []
+    const files = sourceFiles(dir, async (paths) => {
+      loads.push(paths)
+      return [{}]
+    })
+    expect(await files.resources?.()).toBe(await files.resources?.())
+    expect(loads).toEqual([[path.join(dir, 'config/index.ts')]])
+  })
+
   it('has no resources without config/index.ts or locales/', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-source-files-'))
     expect(sourceFiles(dir, async () => []).resources).toBeUndefined()

@@ -372,6 +372,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('OAuth client provenance
     const exchanging = app.exchange(client, code)
     await waiting(1)
     await holder.query('update session set expires_at = clock_timestamp() where id = $1', [pending])
+    // The exchange compares clocks in milliseconds, so it gets the lock once the deadline is clearly past.
+    await holder.query('select pg_sleep(0.1)')
     await holder.query('commit')
     await app.refused(await exchanging)
     expect((await app.pool.query('select id from session where id = $1 and expires_at > clock_timestamp()', [pending])).rows).toEqual([])

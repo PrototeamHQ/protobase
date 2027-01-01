@@ -1,7 +1,7 @@
 import { ApiError, type Client, type Meta as ClientMeta, type HistoryChange, type MentionableUser, type RecordComment, type MapLayerModel, type PublicForm, type ResourcePermissions, type SourceRef, type StoredFile, type UploadOptions, type UploadResult, type RunnerRegistration, type WorkflowRunTrace, type WorkflowTraceHeld, type WorkflowTypeList } from '@protobase/client'
 import { evaluateCondition, parseCondition, scopeValue, type DialogModel, type PageModel } from '@protobase/layout'
-import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type RelatedFilter, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
-import { cardPhotoLimit, encodeKey, flowBody, matchesSearch, movePlan, splitRelated, updateValues, workflowTraceRevision } from '@protobase/schema/internal'
+import { checkFilter, evaluateFilter, parseFilter, printFilter, type BottomBarModel, type CardPhotosModel, type ResourceModel, type SignInViewModel, type ViewModel } from '@protobase/schema'
+import { cardPhotoLimit, encodeKey, flowBody, matchesSearch, movePlan, splitRelated, updateValues, workflowTraceRevision, type RelatedTerm } from '@protobase/schema/internal'
 import { fakeForms } from './fake-forms'
 import type { FakeRelay } from './fake-relay'
 import { exampleWorkflowTypes } from '../../../../../test-support/workflow-types'
@@ -99,11 +99,13 @@ const sorter = (orderBy: string | undefined) => {
 
 type Tables = { rows: (resource: string) => Row[]; model: (resource: string) => ResourceModel | undefined }
 
-// `related()` as the server answers it: the row's field holds the key of a row of the resource that meets the subfilter.
-const relatedTest = (term: RelatedFilter, tables: Tables) => {
+// `related()` as the server answers it: the row's field holds the key of a row of the resource that meets the subfilter, or under NOT
+// holds none.
+const relatedTest = (term: RelatedTerm, tables: Tables) => {
   const keys = new Set(tables.rows(term.resource).filter(matches(term.filter && printFilter(term.filter), tables.model(term.resource), tables)).map((row) => String(row[term.key])))
   const field = term.field.path[0]!
-  return (row: Row) => row[field] !== null && row[field] !== undefined && keys.has(String(row[field]))
+  const held = (row: Row) => row[field] !== null && row[field] !== undefined && keys.has(String(row[field]))
+  return (row: Row) => held(row) !== Boolean(term.negated)
 }
 
 const matches = (filter: string | undefined, model: ResourceModel | undefined, tables: Tables): ((row: Row) => unknown) => {

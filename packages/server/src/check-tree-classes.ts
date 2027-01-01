@@ -1,6 +1,6 @@
 import { unknownClasses, type DialogModel, type LayoutNode, type PageModel, type ShellModel } from '@protobase/layout'
 import type { ViewModel } from '@protobase/schema'
-import { layoutItems } from '@protobase/schema/internal'
+import { layoutItems, navEntries } from '@protobase/schema/internal'
 import { shellTrees } from './shell/join-shells'
 import { mapFrameSlots } from './view-frame-slots'
 
@@ -31,7 +31,7 @@ const viewTrees = (view: ViewModel): PlacedTree[] => {
     ['recordPage', view.recordPage],
     ['createPage', view.createPage],
     ['focus tree', view.record && 'tree' in view.record ? view.record.tree : undefined],
-    ['nav.recent.row', view.nav?.recent?.row],
+    ...navEntries(view).map(({ list, entry }): [string, unknown] => [`${list === undefined ? '' : `list "${list}" `}nav.recent.row`, entry.nav?.recent?.row]),
     ...cardTrees(view.list, ''),
     ...(view.lists ?? []).flatMap((named) => cardTrees(named.list, `list "${named.name}" `)),
     ...slotFallbacks(view),

@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FunctionData, Refresh, Text, type LayoutNode } from '@protobase/layout'
 import { ClientProvider } from '../../../data/api-provider'
 import { MetaContext } from '../../../data/meta-context'
@@ -11,9 +11,9 @@ import { RenderNode } from '../render-node'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// In short turns, as what a read changes draws at the end of each
+// On a clock of the test's own, in short steps, as what a read changes draws at the end of each
 const wait = async (ms: number) => {
-  for (const end = Date.now() + ms; Date.now() < end; ) await act(async () => new Promise((resolve) => setTimeout(resolve, 2)))
+  for (let passed = 0; passed < ms; passed += 2) await act(() => vi.advanceTimersByTimeAsync(2))
 }
 
 // A page waiting for a payment, that remembers `remembered` from `age` ms ago; the server answers its reads in turn, the
@@ -47,10 +47,14 @@ const waitsFor = async (answers: boolean[], { remembered, age = 60_000, times = 
 }
 
 describe('a Refresh drawn on an answer the page remembered', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
   it('reads on until the server says so itself', async () => {
     expect(await waitsFor([false, false, true], { remembered: true })).toEqual({ reads: 3, ranOut: false })
   })
 
+  // The clock stands still while it answers, so the answer has the time the Refresh started at
   it('ends on the first answer that says the same', async () => {
     expect(await waitsFor([true], { remembered: true })).toEqual({ reads: 1, ranOut: false })
   })

@@ -30,7 +30,7 @@ const createLink = (meta: MetaData, view: ViewModel, nav: NavModel | undefined, 
 
 /**
  * One sidebar group per `nav.group` (default: the database schema, none for `public`, and "Pages" for pages); `nav.hidden` and a place in
- * the user menu leave an entry out, and `nav.creatorsOnly` for whoever the list does not offer New, `nav.order` sorts within a group, and `recent` (from `useNavRecent`) makes an entry
+ * the user menu leave an entry out, and `nav.creatorsOnly` for whoever the list does not offer New, `nav.order` sorts within a group, and `recent` (from `useNavRecent`, by `navItemId`) makes an entry
  * collapsible, and `create` links to the create form under it. Groups with pages come first, so a dashboard leads the sidebar. The resources of a source that cannot be
  * read are listed under its label, each with the problem. A visitor also gets the resources whose views ask them to sign
  * in, where those views place them, under "Account" without a group. Each named list of a view is an entry of its
@@ -82,6 +82,7 @@ export const navFromMeta = (meta: MetaData, basePath = '', recent: Record<string
           label: named.names.plural,
           icon: resourceIcon(meta, model.name),
           href: appPath({ kind: 'list', resource: model.name, list: named.name }, basePath),
+          ...(recent[navItemId(model.name, named.name)] && { recent: recent[navItemId(model.name, named.name)] }),
           ...createLink(meta, view, named.nav, named.names.singular, basePath),
         },
         named.nav?.order,

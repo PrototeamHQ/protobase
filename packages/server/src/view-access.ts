@@ -1,4 +1,4 @@
-import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, type LayoutNode } from '@protobase/layout'
+import { conditionReadable, recordPageForCaller, resolveFieldPath, rootedConditionProblems, sampledFilterErrors, readFilterErrors, type LayoutNode } from '@protobase/layout'
 import { isRecordCondition } from '@protobase/schema'
 import type { RecordPageModel, ActionInputModel, BlockElementModel, AppAddress, ActionModel, ActionRun, CardFavoriteModel, FlowStep, CardPhotosModel, ChartModel, CommentsSectionModel, ComposerSectionModel, FieldViewModel, FilterWidgetModel, FormModel, GalleryModel, GroupModel, HistorySectionModel, LayoutItemModel, ListDisplayModel, ListModel, MapSectionModel, NamedListModel, RecordChartModel, RecordTrendModel, NavModel, NavRecentModel, NavStartModel, RelatedColumnModel, RelatedModel, ResourceModel, SaveSearchModel, SearchesOfModel, SearchResultModel, TabItemModel, TitleFromModel, TabModel, ThreadSectionModel, ViewModel } from '@protobase/schema'
 import { addressErrors, createValueFields, parseTemplatePath, stepPaths, chartFields, followableRowButton, hrefPlaceholders, promptFields, navRecentErrors, navStartErrors, pruneByShape, shapes as s, tableDisplay, templatePlaceholders, textPlaceholders, type RefShape } from '@protobase/schema/internal'
@@ -86,7 +86,8 @@ const tidyList = (model: ResourceModel) => ({ default: opens, displays, columns,
 
 // A card keeps its photos only when the caller can load them; without them it shows its own image alone. It keeps its
 // favorite button when the caller can save with it, or is a visitor the button's resource asks to sign in.
-const listShape = (resource: string, model: ResourceModel, models: Record<string, ResourceModel>, prompted: ReadonlySet<string>) =>
+// An opening filter that reads a field or resource the caller cannot read goes, as the API would refuse the list with it.
+const listShape = (resource: string, model: ResourceModel, models: Record<string, ResourceModel>, prompted: ReadonlySet<string>, requires: Array<keyof ListModel & string> = []) =>
   s.object<ListModel>(
     {
       // Names a related column too, so `tidyList` narrows it
@@ -147,11 +148,11 @@ const listShape = (resource: string, model: ResourceModel, models: Record<string
           frame: s.object<Of<ListDisplayModel, 'frame'>>({ kind: s.data, name: s.data, label: s.data, icon: s.data, frame: s.data, fields: s.list(s.field) }),
         }),
       ),
-      filter: s.data,
+      filter: s.map<string>((filter) => (readFilterErrors(models, model, filter).length === 0 ? filter : undefined)),
       default: s.data,
       drag: s.data,
     },
-    { after: tidyList(model) },
+    { requires, after: tidyList(model) },
   )
 
 const widgetShape = s.oneOf<FilterWidgetModel>({
@@ -352,14 +353,14 @@ const actionShape = (model: ResourceModel, models: Record<string, ResourceModel>
   )
 
 // A sidebar group whose status field the caller cannot read lists its records without dots; one whose filter or order
-// reads a hidden field goes.
+// reads a hidden field or resource goes.
 // None for an empty list, which the view then leaves out
 const nonEmpty = <T>(list: T[]) => (list.length > 0 ? list : undefined)
 
-const recentFor = (recent: NavRecentModel, model: ResourceModel) => {
+const recentFor = (recent: NavRecentModel, model: ResourceModel, models: Record<string, ResourceModel>) => {
   const { status, tones, pulse, ...rest } = recent
   const shown = status === undefined || Object.hasOwn(model.fields, status) ? recent : rest
-  return navRecentErrors(shown, model).length === 0 ? shown : undefined
+  return navRecentErrors(shown, model).length === 0 && readFilterErrors(models, model, shown.filter ?? '').length === 0 ? shown : undefined
 }
 
 // A start record whose filter or order reads a field the caller cannot read goes, and the app opens the first entry.
@@ -376,7 +377,7 @@ const viewShape = (
   writeOnly: ReadonlySet<string>,
   creatable: Readonly<Record<string, readonly string[]>>,
 ) => {
-  const nav = s.object<NavModel>({ hidden: s.data, creatorsOnly: s.data, group: s.data, order: s.data, tenant: s.data, create: s.data, recent: s.map<NavRecentModel>((recent) => recentFor(recent, model)), start: s.map<NavStartModel>((start) => startFor(start, model)) })
+  const nav = s.object<NavModel>({ hidden: s.data, creatorsOnly: s.data, group: s.data, order: s.data, tenant: s.data, create: s.data, recent: s.map<NavRecentModel>((recent) => recentFor(recent, model, models)), start: s.map<NavStartModel>((start) => startFor(start, model)) })
   // A chart goes when the caller cannot read a field it groups, counts over or adds up
   const chart = s.map<ChartModel>((chart) => (chartFields(chart).every((name) => Object.hasOwn(model.fields, name)) ? chart : undefined))
   return s.object<ViewModel>({
@@ -426,12 +427,13 @@ const viewShape = (
     listPage: s.data,
     // Its blocks name no field either, but for a Refresh's condition, which gives way to what it holds for a caller who cannot read it; its main column draws the pruned layout
     recordPage: s.map<BlockElementModel>((tree) => recordPageForCaller(tree as LayoutNode, resource, models) as BlockElementModel),
-    lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted), filters: s.list(widgetShape), chart })),
+    // A named list is the records its opening filter keeps, so it goes with a filter the caller cannot read
+    lists: s.list(s.object<NamedListModel>({ name: s.data, names: s.data, nav, help: s.data, list: listShape(resource, model, models, prompted, ['filter']), filters: s.list(widgetShape), chart }, { requires: ['list'] })),
   })
 }
 
 /**
- * The view with every reference to a field the caller cannot read removed: list columns, sort, search and displays,
+ * The view with every reference to a field the caller cannot read removed: list columns, sort, search, opening filter and displays,
  * field hints, filter widgets, record sections, maps, galleries and frame elements' props, the chart, title, derived title and search result, the
  * actions that set or read one, and the sidebar's `recent` group. Nothing in it may name a hidden field. Related sections, charts of related records, related list columns
  * and links are checked against `models`, the caller's view of every resource, and so are `searchesOf`, cards' favorite

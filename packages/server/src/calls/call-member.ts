@@ -1,10 +1,12 @@
 import type { CallRingInput } from './call-ring'
-import { callTrackSources, type CallRemoteTrack, type CallTrackSource } from '@protobase/schema/internal'
+import { callTrackSources, type CallRemoteTrack, type CallSound, type CallTrackSource } from '@protobase/schema/internal'
 
 /** What a member may send and hear in a call. */
 export type CallRights = {
   /** Whether the member may send media, or only these sources; nothing when `false`. */
   publish: boolean | CallTrackSource[]
+  /** Prefer fewer gaps on a lossy line (balanced, the default) or the lowest delay. */
+  sound?: CallSound
   /** Which of the other members' tracks the member hears; every one by default. */
   hears?: (track: CallRemoteTrack) => boolean
 }

@@ -338,7 +338,27 @@
         "version": "0.14.2",
         "settings": {}
       },
+      "@protobase/modules/invoice_pdf": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/invoice_products": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/invoices": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/numbering": {
+        "version": "0.14.2",
+        "settings": {}
+      },
       "@protobase/modules/products": {
+        "version": "0.14.2",
+        "settings": {}
+      },
+      "@protobase/modules/taxes": {
         "version": "0.14.2",
         "settings": {}
       }

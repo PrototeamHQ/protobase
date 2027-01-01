@@ -1,5 +1,6 @@
 import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type ShellModel, type TreeRegistry } from '@protobase/layout'
 import type { BlockElementModel, LayoutItemModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
+import { navEntries, withNavs } from '@protobase/schema/internal'
 import { frameSlots, mapFrameSlots } from './view-frame-slots'
 
 // The app's named trees (`tree()`) are gathered from every tree of the config as the server starts and expanded in
@@ -45,7 +46,7 @@ const withCardTrees = (list: ListModel, expand: (tree: BlockElementModel) => Blo
 const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...[...config.pages, config.account].map((page) => page.tree),
   ...config.dialogs.map((dialog) => dialog.tree),
-  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...(view.nav?.recent?.row ? [view.nav.recent.row] : []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : []), ...cardTrees(view), ...frameSlots(view).map((slot) => slot.element)] as LayoutNode[]),
+  ...config.views.flatMap((view) => [...viewTrees(view.layout), ...navEntries(view).flatMap(({ entry }) => entry.nav?.recent?.row ?? []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : []), ...cardTrees(view), ...frameSlots(view).map((slot) => slot.element)] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
   ...config.shell.topBar,
   ...(config.shell.topBarEnd ?? []),
@@ -84,7 +85,6 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
   }
   // A create page holds no record yet, so its uses sit in its form alone
   const view = (entry: ViewModel): ViewModel => {
-    const row = entry.nav?.recent?.row
     const layout = withTrees(entry.layout, (tree) => expand(`View "${entry.resource}" blocks`, tree, entry.resource))
     // A list page holds no record of its own, so its named trees sit in the page
     const listPage = entry.listPage && { listPage: expand(`View "${entry.resource}" listPage`, entry.listPage) }
@@ -97,8 +97,7 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     // A frame's fallback draws in its place: a field's in the field's record, a list's outside any record
     const framed = mapFrameSlots({ ...entry, ...lists }, (element, root) => expand(`View "${entry.resource}" frame`, element, root))
     const expanded = { ...framed, layout, ...listPage, ...recordPage, ...createPage, ...(record && { record }) }
-    if (!row) return expanded
-    return { ...expanded, nav: { ...entry.nav, recent: { ...entry.nav!.recent!, row: expand(`View "${entry.resource}" nav.recent.row`, row, entry.resource) } } }
+    return withNavs(expanded, (nav) => (nav.recent?.row ? { ...nav, recent: { ...nav.recent, row: expand(`View "${entry.resource}" nav.recent.row`, nav.recent.row, entry.resource) } } : nav))
   }
   // The shell's trees place its own actions by name, as a page's place its own
   const shellActions = new Set(config.shell.actions.map((action) => action.name))

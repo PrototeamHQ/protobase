@@ -1,7 +1,8 @@
 import { threadSort } from '@protobase/layout'
-import type { FilterWidgetModel, GalleryModel, RecordChartModel, RecordTrendModel, RelatedModel, ResourceModel, SortSpec, ThreadSectionModel, ViewModel } from '@protobase/schema'
-import { isGroupChart, layoutItems, viewOfList } from '@protobase/schema/internal'
+import { parseFilter, type FilterWidgetModel, type GalleryModel, type RecordChartModel, type RecordTrendModel, type RelatedModel, type ResourceModel, type SortSpec, type ThreadSectionModel, type ViewModel } from '@protobase/schema'
+import { isGroupChart, layoutItems, navEntries, viewOfList } from '@protobase/schema/internal'
 import type { ReadShape } from './read-shape'
+import { judged, relatedTermShapes } from './related-term-shapes'
 import { all, any, anyOf, compare, configFilter, configSort, InvalidConfigFilter, isTrue, sortText } from './shape-filters'
 
 type Models = Record<string, ResourceModel>
@@ -181,31 +182,43 @@ const chartShapes = (model: ResourceModel, view: ViewModel, list: string): ReadS
   return [{ resource: model.name, request: `GET /${model.name}:aggregate?group_by=${chart.groupBy}`, from: `${list}'s chart`, query: { groupBy: chart.groupBy } }]
 }
 
-const recentShapes = (model: ResourceModel, view: ViewModel): ReadShape[] => {
-  const recent = view.nav?.recent
-  if (!recent) return []
-  const filter = configFilter(model, recent.filter)
-  const sort = configSort(model, recent.orderBy) ?? listSort(model, view)
-  return [{ resource: model.name, request: request(model.name, recent.filter, sort), from: 'the recent records in the sidebar', query: { ...(filter && { filter }), ...(sort && { sort }) } }]
+// A list read with a filter the config writes, and the reads its `related()` terms make beside it
+const filterShapes = (model: ResourceModel, source: string | undefined, sort: SortSpec | undefined, from: string, models: Models): ReadShape[] => {
+  const parsed = parseFilter(source ?? '')
+  if (!parsed.ok) return []
+  const { terms, filter } = judged(model, parsed.ast)
+  return [
+    { resource: model.name, request: request(model.name, source, sort), from, query: { ...(filter && { filter }), ...(sort && { sort }) } },
+    ...terms.flatMap((term) => relatedTermShapes(term, models, from)),
+  ]
 }
 
-// The list's first read: in its order, and with the filter it opens with, if any
-const openingShapes = (model: ResourceModel, view: ViewModel, list: string, sort: SortSpec | undefined): ReadShape[] => {
-  const source = view.list?.filter
-  if (!source) return [{ resource: model.name, request: request(model.name, undefined, sort), from: `${list}'s order`, query: { ...(sort && { sort }) } }]
+// The same, or nothing for a malformed filter, which doctor's view checks report
+const filteredShapes: typeof filterShapes = (...read) => {
   try {
-    const filter = configFilter(model, source)
-    return [{ resource: model.name, request: request(model.name, source, sort), from: `${list} as it opens`, query: { ...(filter && { filter }), ...(sort && { sort }) } }]
+    return filterShapes(...read)
   } catch (error) {
-    // Doctor's view checks already report malformed list filters.
     if (error instanceof InvalidConfigFilter) return []
     throw error
   }
 }
 
+const recentShapes = (model: ResourceModel, view: ViewModel, list: string | undefined, models: Models): ReadShape[] => {
+  const recent = view.nav?.recent
+  const from = `the recent records in the sidebar${list === undefined ? '' : ` of list "${list}"`}`
+  return recent ? filteredShapes(model, recent.filter, configSort(model, recent.orderBy) ?? listSort(model, view), from, models) : []
+}
+
+// The list's first read: in its order, and with the filter it opens with, if any
+const openingShapes = (model: ResourceModel, view: ViewModel, list: string, sort: SortSpec | undefined, models: Models): ReadShape[] => {
+  const source = view.list?.filter
+  if (!source) return [{ resource: model.name, request: request(model.name, undefined, sort), from: `${list}'s order`, query: { ...(sort && { sort }) } }]
+  return filteredShapes(model, source, sort, `${list} as it opens`, models)
+}
+
 // What a list page reads: its list in its order, its filter widgets and their counts, its displays and its chart
 const listShapes = (model: ResourceModel, view: ViewModel, list: string, models: Models): ReadShape[] => [
-  ...openingShapes(model, view, list, listSort(model, view)),
+  ...openingShapes(model, view, list, listSort(model, view), models),
   ...view.filters.flatMap((widget) => widgetShapes(model, widget, `${list}'s ${widget.kind === 'dateRange' ? 'date range' : widget.kind} filter`)),
   ...displayShapes(model, view, models),
   ...chartShapes(model, view, list),
@@ -224,7 +237,7 @@ export const viewShapes = (view: ViewModel, models: Models): ReadShape[] => {
     ...(view.lists ?? []).flatMap((named) => listShapes(model, viewOfList(view, named.name)!, `${list} "${named.name}"`, models)),
     ...layoutItems(view.layout).flatMap((item) => (item.kind === 'related' ? relatedShapes(item, model.name, models) : item.kind === 'gallery' ? galleryShapes(item, model.name, models) : item.kind === 'chart' || item.kind === 'trend' ? recordChartShapes(item, model.name, models) : item.kind === 'thread' ? threadShapes(item, model.name, models) : [])),
     ...conversationShapes(view, models),
-    ...recentShapes(model, view),
+    ...navEntries(view).flatMap(({ list: named, entry }) => recentShapes(model, entry, named, models)),
     ...searchesShapes(view, models),
     ...handOrderShapes(model, view, list, models),
   ]

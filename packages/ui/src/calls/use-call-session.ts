@@ -46,6 +46,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
   const [refusedSending, setRefusedSending] = useState(false)
   // What the call lets the member send, once they are in it.
   const [maySend, setMaySend] = useState<readonly CallTrackSource[]>()
+  // The device and video helpers share the client loaded on join, keeping it out of the app's initial bundle.
+  const client = useRef<typeof import('@protobase/client/calls') | undefined>(undefined)
   const call = useRef<Call | undefined>(undefined)
   const gone = useRef(false)
   const own = useRef<(MediaStreamTrack | undefined)[]>([])
@@ -121,7 +123,7 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
   // Whether the call took the tracks.
   const send = async (joined: Call, tracks: Partial<Record<CallTrackSource, MediaStreamTrack>>) => {
     const { PublishRefused } = await import('@protobase/client/calls')
-    const refused = await joined.publish(tracks).then(
+    const refused = await joined.publish(tracks, { simulcast: true }).then(
       () => false,
       (error: unknown) => {
         if (!(error instanceof PublishRefused)) throw error
@@ -136,8 +138,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     const guest = await admitted()
     if (!guest || gone.current) return
     setPhase({ kind: 'joining' })
-    const { joinCall } = await import('@protobase/client/calls')
-    const joined = await joinCall({
+    client.current = await import('@protobase/client/calls')
+    const joined = await client.current.joinCall({
       url,
       ...guest,
       onLobby: setLobby,
@@ -170,6 +172,34 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     if (sending.microphone) joined.mute('microphone', !microphoneOn)
     if (sending.camera) joined.mute('camera', !cameraOn)
   }, [url, admission, microphoneOn, cameraOn])
+
+  // Serialize capture with permissions changes and other device opens. Keep the old track until
+  // every sender has accepted its replacement, including when a headset changes both inputs.
+  const switchInput = async (source: DeviceSource, id: string) => {
+    const joined = call.current
+    const changed = opening.current.then(async (open) => {
+      const old = open?.[source]
+      if (!old || !joined || call.current !== joined || !joined.maySend.includes(source)) return open
+      const stream = await navigator.mediaDevices.getUserMedia({ [old.kind]: id ? { deviceId: { exact: id } } : true })
+      const track = stream.getTracks()[0]!
+      try {
+        if (call.current !== joined || !joined.maySend.includes(source)) return open
+        await joined.replace(source, track)
+        if (call.current !== joined) return open
+        old.stop()
+        own.current = own.current.filter((item) => item !== old)
+        own.current.push(track)
+        const next = { ...open, [source]: track }
+        setDevices(next)
+        return next
+      } finally {
+        if (!own.current.includes(track)) track.stop()
+      }
+    })
+    const before = opening.current
+    opening.current = changed.catch(() => before)
+    await changed
+  }
 
   // A device that does not run, as one stopped while the call did not take it, opens on the press that turns it on, so
   // nobody is heard or seen without asking for it.
@@ -228,6 +258,8 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
 
   return {
     phase,
+    call: call.current,
+    client: phase.kind === 'in' ? client.current : undefined,
     devices,
     microphoneOn,
     cameraOn,
@@ -243,6 +275,7 @@ export const useCallSession = (url: string, { admission }: CallSessionOptions = 
     lobby,
     guests: call.current?.guests,
     join,
+    switchInput,
     toggleMicrophone,
     toggleCamera,
     ...(canShare && maySend?.includes('screen') && { toggleScreen }),

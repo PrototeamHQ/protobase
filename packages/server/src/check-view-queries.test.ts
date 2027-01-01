@@ -18,7 +18,39 @@ const listings = resource('listings')
 
 const models = [listings.toModel()]
 
+const viewings = resource('viewings')
+  .table('viewings')
+  .fields({ id: f.integer(), listing_id: f.relation('listings').filterable(), user_id: f.text().filterable() })
+  .primaryKey((r) => r.id)
+
 describe('checkViewQueries', () => {
+  it("takes a named list's filter through related records, and refuses one that names what they do not have", () => {
+    const mine = (filter: string) => view<typeof listings>('listings').namedList('mine', (v) => v.names({ singular: 'Listing', plural: 'Mine' }).list((r) => ({ columns: [r.address], filter }))).toModel()
+    const all = [...models, viewings.toModel()]
+    expect(() => checkViewQueries(all, [mine('related(id, viewings.listing_id, (user_id = @user.id))')])).not.toThrow()
+    expect(() => checkViewQueries(all, [mine('related(id, viewings.listing_id, (viewer = @user.id))')])).toThrow('View "listings" list "mine": the list\'s filter: related(id, viewings.listing_id): ')
+    expect(() => checkViewQueries(all, [mine('related(id, visits.listing_id)')])).toThrow('unknown resource "visits"')
+  })
+
+  it("refuses a filter of the sidebar's recent records that names what they do not have", () => {
+    const recent = (filter: string) => view<typeof listings>('listings').nav({ recent: { filter } }).toModel()
+    const all = [...models, viewings.toModel()]
+    expect(() => checkViewQueries(all, [recent('NOT related(id, viewings.listing_id)')])).not.toThrow()
+    expect(() => checkViewQueries(all, [recent('related(id, viewings.listing_id, (viewer = 1))')])).toThrow('View "listings": nav.recent filter: related(id, viewings.listing_id): ')
+  })
+
+  it('takes lookup fields in the filters of a list and of the sidebar, and in their related() terms', () => {
+    const visits = resource('visits')
+      .table('visits')
+      .fields({ id: f.integer().filterable(), listing_id: f.relation('listings').filterable(), shown: f.text().filterable().lookup({ via: 'listing_id', field: 'address' }) })
+      .primaryKey((r) => r.id)
+    const filtered = (filter: string) => view<typeof visits>('visits').nav({ recent: { filter } }).list((r) => ({ columns: [r.id], filter })).toModel()
+    const through = view<typeof listings>('listings').nav({ recent: { filter: 'related(id, visits.listing_id, (shown = "Canal 1"))' } }).toModel()
+    const all = [...models, visits.toModel()]
+    expect(() => checkViewQueries(all, [filtered('shown = "Canal 1"'), through])).not.toThrow()
+    expect(() => checkViewQueries(all, [filtered('seen = "Canal 1"')])).toThrow('nav.recent filter: ')
+  })
+
   it('takes a view whose filters, sort and search use fields the resource allows them on', () => {
     const fits = view<typeof listings>('listings')
       .list((r) => ({ columns: [r.address], sort: [[r.address, 'asc']], search: [r.address] }))

@@ -10,7 +10,7 @@ import { moduleKey } from './manifest'
 
 type ResourceExports = Found & { exports: Record<string, unknown> }
 
-const keys = new Set(['kind', 'resource', 'fields', 'fieldViews', 'actions', 'layout'])
+const keys = new Set(['kind', 'resource', 'fields', 'fieldViews', 'columns', 'columnsBefore', 'actions', 'layout'])
 
 /** Resolve named extensions in source order and replace their targets with ordinary builders. */
 export const composeResourceExtensions = (config: MergedConfig, configured: ReturnType<typeof configuredResourceModules>, sources: ResourceExports[]) => {
@@ -50,12 +50,12 @@ export const composeResourceExtensions = (config: MergedConfig, configured: Retu
       !requirements.some(({ package: pkg, module }) => moduleKey({ package: pkg, id: module }) === owner)) {
       problem(`add "${owner}" to the module's requirements to extend its resource`)
     }
-    for (const key of Object.keys(value)) if (!keys.has(key)) problem(`unknown option "${key}"; extensions only add fields, field hints, actions and layout items`)
+    for (const key of Object.keys(value)) if (!keys.has(key)) problem(`unknown option "${key}"; extensions only add fields, field hints, columns, actions and layout items`)
     if (value.fields !== undefined) {
       if (!value.fields || typeof value.fields !== 'object' || Array.isArray(value.fields)) problem('fields must be an object of field builders')
       else for (const error of fields.add(target, value.fields, label)) problem(error)
     }
-    if (value.fieldViews !== undefined || value.actions !== undefined || value.layout !== undefined) views.add(value, target.model, label, problem)
+    if (value.fieldViews !== undefined || value.columns !== undefined || value.columnsBefore !== undefined || value.actions !== undefined || value.layout !== undefined) views.add(value, target.model, label, problem)
   }
 
   const replacements = fields.build(report)

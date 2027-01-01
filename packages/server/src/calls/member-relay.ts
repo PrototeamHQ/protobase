@@ -58,6 +58,7 @@ export const memberRelay = ({ door, backend, record, member, rights, maxMembers,
 
   const send = (message: CallServerMessage) => {
     if (message.type === 'left' && message.reason === 'rejoin') rejoining = true
+    if (rights.sound && (message.type === 'joined' || message.type === 'resumed')) message = { ...message, sound: rights.sound }
     void browser.send(JSON.stringify(message))
   }
   const end = (how: MemberEnd) => {
