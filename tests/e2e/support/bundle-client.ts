@@ -10,7 +10,10 @@ export const bundleBrowserClient = async (entry = 'browser-client.ts') => {
     configFile: false,
     logLevel: 'silent',
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-    build: { outDir, minify: false, lib: { entry: path.join(import.meta.dirname, entry), formats: ['es'], fileName: () => 'client.js' } },
+    // Vitest's NODE_ENV would have JSX call the development runtime, which the production React leaves out.
+    oxc: { jsx: { runtime: 'automatic', development: false } },
+    // One module: the server a page comes from serves no chunk of a dynamic import.
+    build: { outDir, minify: false, rolldownOptions: { output: { codeSplitting: false } }, lib: { entry: path.join(import.meta.dirname, entry), formats: ['es'], fileName: () => 'client.js' } },
   })
   const script = await readFile(path.join(outDir, 'client.js'), 'utf8')
   await rm(outDir, { recursive: true, force: true })

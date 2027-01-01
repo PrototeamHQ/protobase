@@ -69,6 +69,16 @@ export const Grid: StoryObj = {
 /** The same call on a phone: two columns, every tile on screen, the controls under them. */
 export const GridOnPhone: StoryObj = { ...phone, tags: ['play', 'phone'], render: stage(team), play: gridPlay }
 
+/** A call that takes microphones only: no camera button, nor one to share a screen. */
+export const MicrophoneOnly: StoryObj = {
+  tags: ['play'],
+  render: stage(() => team().map((person) => ({ ...person, camera: undefined, cameraOff: true })), { controls: { microphoneOn: true, cameraOn: false, onMicrophone: fn(), leave } }),
+  play: async ({ canvasElement }) => {
+    const controlsShown = within(within(canvasElement).getByRole('toolbar'))
+    expect(controlsShown.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Microphone'])
+  },
+}
+
 const sharing = () => team().map((person) => (person.member === 'bob' ? { ...person, screen: canvasTrack('Quarterly plan', 200, { width: 1280, height: 720 }) } : person))
 
 const sharePlay = (narrow: boolean) => async ({ canvasElement }: { canvasElement: HTMLElement }) => {

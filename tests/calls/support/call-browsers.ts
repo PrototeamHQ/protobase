@@ -38,3 +38,9 @@ export const callPage = async () => ({
   html: '<!doctype html><title>Call</title><script type="module" src="/client.js"></script>',
   script: await bundleBrowserClient('../../calls/support/call-page.ts'),
 })
+
+/** The page with the app's own call view, for the member its address names. */
+export const callViewPage = async () => ({
+  html: '<!doctype html><title>Call view</title><body><script type="module" src="/client.js"></script></body>',
+  script: await bundleBrowserClient('../../../packages/ui/src/calls/testing/call-view-page.tsx'),
+})
