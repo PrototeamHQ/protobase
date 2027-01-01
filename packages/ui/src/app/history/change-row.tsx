@@ -36,7 +36,7 @@ export const ChangeRow = ({ who, verb, via, at, fields, current, ref }: ChangeRo
             <dt className="text-muted-foreground">{field.label}</dt>
             <dd className="min-w-0 break-words">
               {field.before === undefined ? (
-                <span className="text-muted-foreground">changed</span>
+                <span className="text-muted-foreground">{text('changed')}</span>
               ) : (
                 <BeforeAfter before={field.before} after={field.after} />
               )}

@@ -248,7 +248,7 @@ The rules behind these steps are described under [Access](#access).
 
 ## Batch writes
 
-`POST /api/v1:batchWrite` takes `{ ops: [...] }` (`{ operations: [...] }` is accepted too), at most [`maxBatchOperations`](/reference/config/api/#maxbatchoperations) (1000 by default), run in order inside ONE transaction, so check constraints and triggers see one consistent state. Each operation goes through the same write pipeline as a single write (validation, access with row filters and record-level rules, tenant, ETags, hooks), access is checked per operation, and the operations may span resources.
+`POST /api/v1:batchWrite` takes `{ ops: [...] }`, at most [`maxBatchOperations`](/reference/config/api/#maxbatchoperations) (1000 by default), run in order inside ONE transaction, so check constraints and triggers see one consistent state. Each operation goes through the same write pipeline as a single write (validation, access with row filters and record-level rules, tenant, ETags, hooks), access is checked per operation, and the operations may span resources.
 
 | `op` | fields |
 | --- | --- |

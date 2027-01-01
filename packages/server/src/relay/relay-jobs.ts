@@ -1,9 +1,7 @@
 import { defineJob } from '../jobs/define-job'
-import type { EnqueuedJob } from '../jobs/job-types'
 import type { Db } from '@protobase/query'
 import { commandBatches, droppedError } from './command-batches'
-import { usersInGroups } from './command-users'
-import { organizationMembersJob, relaySendGroup, relaySendJob } from './organization-members-sql'
+import { relaySendGroup, relaySendJob } from './organization-members-sql'
 import type { MemberPair } from './organization-moves'
 import { RelayRefusal, type MembersCommand, type RelayClient, type RelayCommand } from './relay-commands'
 import { closeSessionsJob } from './sessions-sql'
@@ -47,7 +45,6 @@ type RelayJobsInput = {
 /** A `relay.send` job: a dispatch's commands, or the people a change of the member table moves, whose commands it reads when it runs. */
 type PeoplePayload = { people: string[]; recheck?: true }
 type Commands = { commands: RelayCommand[] }
-type FormerSends = { legacy: RelayCommand[] }
 type Withdrawals = { removals: MembersCommand[] }
 type SendPayload = Commands | { members: MemberPair[] } | Withdrawals
 const peopleRecheckJob = 'relay.people-recheck'
@@ -70,9 +67,6 @@ const orderedSend = { ordered: true, maxAttempts: 1_000_000, retryDelay: '1 seco
  * - `relay.close-sessions`, which the delete of sign-in sessions queues: it closes their sockets.
  * - `relay.session-expiry`, queued at a ticket for its sign-in session's expiry: it closes the session's sockets once
  *   it expired or is gone, and waits for the new expiry of one that was extended meanwhile.
- * - `relay.organization-members`, which an earlier version's trigger queued for a change of the auth store's member
- *   table: it queues the commands that move those people in or out of the organization-wide channels, after the sends
- *   queued before it.
  * - `relay.people-recheck`, which waits out tickets that may still hold a previous grant, then queues
  *   their recheck in the ordered group without holding up sends during the wait.
  */
@@ -101,12 +95,9 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     })))
   }
 
-  const recheck = async (db: Db, commands: RelayCommand[]) => {
-    const removals = commands.filter((command): command is MembersCommand => command.kind === 'remove')
+  const recheck = async (db: Db, removals: readonly MembersCommand[]) => {
     const current = removals.length && currentGrants ? await currentGrants(db, removals) : undefined
-    for (const command of commands) {
-      if (command.kind === 'publish') await sendCommand(command)
-      if (command.kind !== 'remove') continue
+    for (const command of removals) {
       const kept = current?.get(command.channel)
       const users = command.users.filter((user) => !kept?.has(user))
       if (users.length) await sendCommand({ ...command, users })
@@ -120,23 +111,13 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
       if ('removals' in payload) return recheck(db, payload.removals)
       const read = 'members' in payload ? await departures(db, payload.members) : []
       const commands = 'commands' in payload ? payload.commands : bounded(await moves(db, payload.members, job.id)).flat()
-      if (peopleSend) {
-        // Keep old notices in order with their removals, which now have to be checked on the current queue.
-        const users = [...new Set(commands.flatMap((command) => command.kind === 'add' ? command.users : []))]
-        const legacy = commands.filter((command) => command.kind !== 'add')
-        const options = { group: relaySendGroup }
-        const work: EnqueuedJob<FormerSends | PeoplePayload>[] = usersInGroups(users).map((people) => ({ payload: { people }, options }))
-        if (legacy.length) work.unshift({ payload: { legacy }, options })
-        await peopleSend.enqueueMany(db, work)
-      } else {
-        for (const command of grants ? await grants(db, commands) : commands) await sendCommand(command)
-      }
+      for (const command of grants ? await grants(db, commands) : commands) await sendCommand(command)
       if (currentGrants) await schedule(db, commands, job.id)
       await settle(db, read)
     },
   })
 
-  const peopleSend = people && defineJob<PeoplePayload | Commands | FormerSends | Withdrawals>({
+  const peopleSend = people && defineJob<PeoplePayload | Commands | Withdrawals>({
     ...orderedSend,
     name: relayPeopleSendJob,
     run: async (payload, { db, job }) => {
@@ -154,7 +135,6 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
         if (currentGrants) await schedule(db, payload.commands, job.id)
         return
       }
-      if ('legacy' in payload) return recheck(db, payload.legacy)
       const move = await people.moves(db, payload.people, job.id)
       if (!move) return
       for await (const commands of move.commands) {
@@ -206,16 +186,8 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
     await (peopleSend ?? send).enqueueMany(db, bounded(commands).map((batch) => ({ payload: { commands: batch }, options: { group: relaySendGroup } })))
   }
 
-  const organizationMembers = defineJob<{ members: MemberPair[] }>({
-    name: organizationMembersJob,
-    retryDelay: '5 seconds',
-    run: async ({ members }, { db, job }) => {
-      await queue(db, await moves(db, members, job.id))
-    },
-  })
-
   return {
-    jobs: [send, closeSessions, sessionExpiry, organizationMembers, ...(peopleSend ? [peopleSend] : []), peopleRecheck],
+    jobs: [peopleSend ?? send, closeSessions, sessionExpiry, peopleRecheck],
     /** Queues a dispatch's commands, in its transaction; nothing when it has none. */
     queue,
     /** Queues the close of the session's sockets at its expiry, once for each session. */
@@ -226,11 +198,10 @@ export const relayJobs = ({ client, sessionEnd, report, moves, departures, settl
 export type RelayJobs = ReturnType<typeof relayJobs>
 
 /**
- * The legacy idle handlers complete jobs when an app serves without a relay. With an app audience, only a relay
- * worker claims jobs, including any membership or session withdrawals still on the legacy queues.
+ * The idle handlers complete trigger-queued jobs when an app serves without a relay. With an app audience, only a
+ * relay worker claims jobs.
  */
 export const idleRelayJobs = (people = false) => people ? [] : [
   defineJob<{ sessions: string[] }>({ name: closeSessionsJob, run: async () => {} }),
   defineJob<SendPayload>({ name: relaySendJob, ordered: true, run: async () => {} }),
-  defineJob<{ members: MemberPair[] }>({ name: organizationMembersJob, run: async () => {} }),
 ]
