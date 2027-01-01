@@ -100,11 +100,14 @@ beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
     create table channels (id integer primary key, tenant_id integer not null, kind text not null, member_ids jsonb not null, deleted_at timestamptz);
+    create index on channels (tenant_id);
     create index on channels using gin (member_ids);
     create index on channels (kind);
     create table direct_messages (id integer primary key, tenant_id integer not null, member_ids jsonb not null);
+    create index on direct_messages (tenant_id);
     create index on direct_messages using gin (member_ids);
     create table messages (id integer primary key, tenant_id integer not null, channel_id integer references channels, direct_message_id integer references direct_messages, body text not null);
+    create index on messages (tenant_id);
     create index on messages (id);
     create index on messages (channel_id);
     create index on messages (direct_message_id);
@@ -120,6 +123,7 @@ beforeAll(async () => {
     create index on folders (owner_id);
     create index on folders (parent_id);
     create table replies (id integer primary key, tenant_id integer not null, channel_id integer references channels, thread_id integer references replies, body text not null);
+    create index on replies (tenant_id);
     create index on replies (id);
     create index on replies (channel_id);
     create index on replies (thread_id);
