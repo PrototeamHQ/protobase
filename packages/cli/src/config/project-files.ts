@@ -54,16 +54,19 @@ export const sourceFiles = (projectDir: string, importModules: ImportModules, co
   const one = (file: string) => async () => (await importModules([file]))[0]!
   const hasIndex = existsSync(index)
   const locales = localeFiles(projectDir)
+  const loadResources = async () => {
+    const dirs = hasIndex ? uiDirs(configDir) : []
+    const loaded = await importModules([...(hasIndex ? [index] : []), ...dirs.map((dir) => path.join(configDir, dir, 'ui.ts')), ...locales.map((locale) => locale.file)])
+    const indexExports = hasIndex ? loaded.shift()! : {}
+    const texts = loaded.slice(dirs.length).map((json, i): [string, string, Module] => [locales[i]!.language, locales[i]!.namespace, json!])
+    return conventionConfig(indexExports, dirs.map((dir, i): [string, Module] => [dir, loaded[i]!]), [], texts)
+  }
+  // Loaded once however many parts of the config ask for them, as each load can start a module runner of its own
+  let resources: Promise<Module> | undefined
   return {
     // locales/ alone, without config/index.ts, still gives the app its texts
     ...((hasIndex || locales.length > 0) && {
-      resources: async () => {
-        const dirs = hasIndex ? uiDirs(configDir) : []
-        const loaded = await importModules([...(hasIndex ? [index] : []), ...dirs.map((dir) => path.join(configDir, dir, 'ui.ts')), ...locales.map((locale) => locale.file)])
-        const indexExports = hasIndex ? loaded.shift()! : {}
-        const texts = loaded.slice(dirs.length).map((json, i): [string, string, Module] => [locales[i]!.language, locales[i]!.namespace, json!])
-        return conventionConfig(indexExports, dirs.map((dir, i): [string, Module] => [dir, loaded[i]!]), [], texts)
-      },
+      resources: () => (resources ??= loadResources()),
     }),
     functions: Object.fromEntries(functionFiles(projectDir).map(({ name, file }) => [name, one(file)])),
     module: (file) => (existsSync(path.join(projectDir, file)) ? one(path.join(projectDir, file)) : undefined),
