@@ -60,6 +60,14 @@ export const fieldsSql = () => `create table ${definitionsSchema}.fields (
  */
 export const fieldsPositionIndexSql = () => `create index if not exists fields_position_idx on ${definitionsSchema}.fields (table_id, position)`
 
+/** Serves the lists of an organization's tables and fields: the admin's scan guard needs an index leading with it, and counts no partial one. */
+export const organizationIndexes = [
+  ['tables', 'tables_organization_idx', 'organization_id, id'],
+  ['fields', 'fields_organization_idx', 'organization_id, table_id, position'],
+] as const
+
+export const organizationIndexesSql = () => organizationIndexes.map(([table, name, columns]) => `create index ${name} on ${definitionsSchema}.${table} (${columns})`)
+
 // The app's role, the one the migrations run as, may create in the data schema; nothing grants CREATE on the
 // definitions schema, and no other role creates in either. The role owns both, so the grant states the intent rather
 // than fencing it.

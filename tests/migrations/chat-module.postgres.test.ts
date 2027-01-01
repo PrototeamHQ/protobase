@@ -193,6 +193,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat module on Postgre
       { resource: 'read_positions', key: position.id, filter: `channel_id = ${channel.id}` },
     ]
 
+    for (const resource of ['channels', 'direct_messages', 'messages', 'reactions', 'read_positions', 'attachments']) {
+      const bare = await member.request(`v1/${resource}`)
+      expect(bare.status, `${resource}: ${await bare.clone().text()}`).toBe(200)
+    }
+
     for (const { resource, key, filter } of rows) {
       const record = `v1/${resource}/${key}`
       const list = `v1/${resource}?filter=${encodeURIComponent(filter)}`

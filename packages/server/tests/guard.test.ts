@@ -123,3 +123,39 @@ describe('scan guard on a broad filter that an index serves', () => {
     expect(body.total_size_estimate).toBeGreaterThan(10_000)
   })
 })
+
+describe('scan guard on a tenant resource', () => {
+  const notes = resource('notes')
+    .table('notes')
+    .fields({
+      id: f.integer().readOnly().filterable().sortable(),
+      organization_id: f.integer().readOnly(),
+      body: f.text(),
+    })
+    .primaryKey((r) => r.id)
+    .tenant((r) => r.organization_id)
+
+  let pg: SnapshotDb
+  beforeAll(async () => {
+    pg = await openSnapshotDb('empty')
+    await pg.exec('create table notes (id integer primary key, organization_id integer not null, body text not null); insert into notes values (1, 1, \'hello\');')
+  })
+  afterAll(async () => { await pg.close() })
+
+  const serve = () => createAdmin({ resources: [notes], db: new Kysely<any>({ dialect: pg.dialect }), authenticate: testAuthenticator })
+
+  it('refuses a list when no index leads with the tenant, and passes once one does', async () => {
+    const refused = await serve().request('/api/v1/notes', { headers: as(1) })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({
+      type: 'urn:protobase:problem:expensive-query',
+      detail: 'Keeping to the records of one tenant, by "organization_id", needs an index that serves the column "organization_id". Add one, for example: create index on "notes" ("organization_id")',
+      columns: [{ field: 'organization_id', column: 'organization_id', use: 'tenant', need: 'btree', suggestion: 'create index on "notes" ("organization_id")' }],
+      suggestion: 'create index on "notes" ("organization_id")',
+    })
+    await pg.exec('create index notes_org_idx on notes (organization_id)')
+    const allowed = await serve().request('/api/v1/notes', { headers: as(1) })
+    expect(allowed.status).toBe(200)
+    expect((await allowed.json()).items).toEqual([{ id: 1, organization_id: 1, body: 'hello', etag: expect.any(String) }])
+  })
+})

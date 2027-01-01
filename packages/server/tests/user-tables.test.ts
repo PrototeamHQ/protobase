@@ -51,7 +51,7 @@ describe('the migration of user tables', () => {
   it('adds the two schemas, their tables and pg_trgm as its first step, which a baseline reads back', async () => {
     expect(migration).toContain('create schema if not exists table_definitions')
     expect(migration).toContain('create schema if not exists user_tables')
-    await expect(userTablesModule.read(db, noInput)).resolves.toEqual({ lastStep: 1, replaceables: {} })
+    await expect(userTablesModule.read(db, noInput)).resolves.toEqual({ lastStep: 2, replaceables: {} })
   })
   it('refuses a definition whose name is no safe identifier, in the database too', async () => {
     await expect(pg.exec(`insert into table_definitions.tables (name, singular_label, plural_label, version) values ('Bad"name', 'Bad', 'Bad', 1)`)).rejects.toThrow(/violates check constraint/)

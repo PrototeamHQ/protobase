@@ -55,6 +55,12 @@ create index if not exists "custom_step_versions_step" on ${s}."custom_step_vers
 create index if not exists "custom_step_versions_version" on ${s}."custom_step_versions" ("version")`
 }
 
+/** Step 2 of `workflowCustomStepsModule`: serves reads of one tenant's custom step versions. */
+export const customStepVersionsTenantIndex = 'custom_step_versions_tenant'
+
+export const customStepVersionsTenantIndexSql = (schema: string) =>
+  `create index if not exists "${customStepVersionsTenantIndex}" on ${quoteIdent(schema)}."custom_step_versions" ("tenant_id", "version")`
+
 /** The trigger that numbers a custom step's next version as a write changes its manifest (`customStepsTablesSql`). */
 export const customStepsFunctionsSql = (schema: string) => {
   const s = quoteIdent(schema)

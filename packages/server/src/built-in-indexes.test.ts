@@ -5,7 +5,7 @@ import { commentsResource } from './comments/record-comments'
 import { activityResource } from './history/activity'
 import { historyTableSql } from './history/history-sql'
 import { configExports } from './resource-source'
-import { deliveryLogIndexesSql, subscriptionsIndexesSql } from './webhooks/table/schema-sql'
+import { deliveryLogIndexesSql, deliveryLogTenantIndexSql, subscriptionsIndexesSql } from './webhooks/table/schema-sql'
 import { webhooksModule } from './webhooks/table/webhooks-module'
 
 // The first column of each b-tree index, and the columns of each pg_trgm one, as the SQL creates them.
@@ -28,12 +28,13 @@ describe('the SQL of the resources Protobase adds', () => {
     expect(text).toContain('create extension if not exists pg_trgm')
   })
 
-  it('indexes every column the delivery log, Activity and Comments are filtered or sorted by', () => {
+  it('indexes every column the delivery log, Activity and Comments are filtered, sorted or tenanted by', () => {
     const log = webhooks.find((model) => model.name === 'webhook_delivery_log')!
     const history = activityResource('changes', { tenant: true }).toModel()
     const comments = commentsResource({ tenant: true }).toModel()
-    for (const [model, text] of [[log, deliveryLogIndexesSql('webhooks')], [history, historyTableSql('changes')], [comments, commentsTableSql()]] as const) {
+    for (const [model, text] of [[log, `${deliveryLogIndexesSql('webhooks')};\n${deliveryLogTenantIndexSql('webhooks')}`], [history, historyTableSql('changes')], [comments, commentsTableSql()]] as const) {
       expect(readAlone(model).filter((column) => !leading(text).includes(column)), model.name).toEqual([])
+      expect([model.tenant!].filter((column) => !leading(text).includes(column)), model.name).toEqual([])
     }
   })
 })

@@ -148,7 +148,7 @@ describe('startupRefusal', () => {
     it('refuses a database whose record lacks them, naming the module and its step', () => {
       const { derived: _, ...withoutDerived } = app().modules
       expect(startupRefusal(app(), state({ modules: withoutDerived }), '0.15.0')).toContain('the database lacks the derived schema, which this version needs at step 2 (derived_replica_identity)')
-      expect(startupRefusal(app({ userTables: true }), state(app()), '0.15.0')).toContain('the database lacks the table_definitions and user_tables schemas of user tables, which this version needs at step 1 (user_tables)')
+      expect(startupRefusal(app({ userTables: true }), state(app()), '0.15.0')).toContain('the database lacks the table_definitions and user_tables schemas of user tables, which this version needs at step 2 (organization_indexes)')
     })
 
     it('refuses a derived value the record does not declare, and starts on a record that holds them', () => {
@@ -163,8 +163,8 @@ describe('startupRefusal', () => {
 
     it('refuses a database whose record lacks one, naming it and its step', () => {
       const webhooks = app({ webhooks: { deliveryLog: true } })
-      expect(startupRefusal(webhooks, state(app({ webhooks: {} })), '0.15.0')).toContain('the database lacks the webhook delivery log, which this version needs at step 1 (delivery_log)')
-      expect(startupRefusal(app({ workflows: { customSteps: true } }), state(app({ webhooks: {} })), '0.15.0')).toContain("the database lacks the workflows' custom steps, which this version needs at step 1 (custom_steps)")
+      expect(startupRefusal(webhooks, state(app({ webhooks: {} })), '0.15.0')).toContain('the database lacks the webhook delivery log, which this version needs at step 2 (tenant_index)')
+      expect(startupRefusal(app({ workflows: { customSteps: true } }), state(app({ webhooks: {} })), '0.15.0')).toContain("the database lacks the workflows' custom steps, which this version needs at step 2 (tenant_index)")
       expect(startupRefusal(app({ notifications: {} }), state({ modules: { jobs: app({ webhooks: {} }).modules.jobs! } }), '0.15.0')).toContain('the database lacks the devices table of notifications, which this version needs at step 1 (devices)')
     })
 

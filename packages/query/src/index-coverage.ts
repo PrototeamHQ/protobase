@@ -12,12 +12,12 @@ import type { TableIndex, TableIndexes } from './table-indexes'
  */
 export type IndexNeed = 'btree' | 'trigram' | 'digits' | 'gin' | 'file'
 /**
- * Where a column is read: the caller's filter, the access rule's row filter, the relation to a parent the caller must
+ * Where a column is read: the caller's filter, the tenant each read keeps to, the access rule's row filter, the relation to a parent the caller must
  * read (`.parent(fk, 'read')`), a `related()` term, the sort, a facet's grouping, the field a read keeps the first rows
  * per value of (`limit_per`), the file cleanup's check that no row holds a file it is about to delete, or the field a
  * lookup field finds each record's linked record by.
  */
-export type ColumnUse = 'filter' | 'access' | 'parent' | 'related' | 'sort' | 'facet' | 'per' | 'cleanup' | 'lookup'
+export type ColumnUse = 'filter' | 'tenant' | 'access' | 'parent' | 'related' | 'sort' | 'facet' | 'per' | 'cleanup' | 'lookup'
 /** A column read without an index that serves it, and a statement that adds one. */
 export type UncoveredColumn = { field: string; column: string; use: ColumnUse; need: IndexNeed; suggestion: string }
 /**
@@ -110,7 +110,7 @@ export const uncoveredFileColumns = (model: ResourceModel, table: TableIndexes):
         .map((field) => ({ field: field.name, column: field.column, use: 'cleanup', need: 'file', suggestion: suggestion(model, field.column, 'file') }))
 
 // `also` is a kind of index that serves as well: a pg_trgm index answers `=` on text as a btree index does
-const need = (ctx: Context, field: FieldModel, kind: IndexNeed, pinned: Set<string>, also?: IndexNeed): UncoveredColumn[] =>
+const need = (ctx: Context, field: Pick<FieldModel, 'name' | 'column'>, kind: IndexNeed, pinned: Set<string>, also?: IndexNeed): UncoveredColumn[] =>
   ctx.indexes.some((index) => indexServes(index, field.column, kind, pinned) || (also !== undefined && indexServes(index, field.column, also, pinned)))
     ? []
     : [{ field: field.name, column: field.column, use: ctx.use, need: kind, suggestion: suggestion(ctx.model, field.column, kind) }]
@@ -181,7 +181,8 @@ const unique = (columns: UncoveredColumn[]) =>
  * filter's and the access row filter's columns each need an index of the kind their operator uses, the sort's first
  * field, a grouped field and each relation to a parent the caller must read a btree index; the parent's own reads are
  * judged against its table by a call of their own. Tenant, soft delete and `=` terms pin columns, so a later key of a
- * btree index serves under them. A `related()` term is judged as a parent is and pins its relation as `in()` does, unless negated, and
+ * btree index serves under them. The tenant needs a btree index itself, unless the read is of every tenant: whatever
+ * else a read names, one that names nothing walks the tenant's rows. A `related()` term is judged as a parent is and pins its relation as `in()` does, unless negated, and
  * the read of its resource also needs a btree index on the key it selects. A read that keeps the first rows per value
  * of a field needs a btree index on that field with the sort's first field under it, which serves the sort too.
  * A lookup field read in any of these ways needs a btree index on its link instead; what it reads of the linked
@@ -196,8 +197,10 @@ export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, quer
   }
   const full = fullModelOf(model, scope)
   const columnOf = (name?: string) => (name && Object.hasOwn(full.fields, name) ? [full.fields[name]!.column] : name ? [name] : [])
+  const tenant = scope?.everyTenant ? undefined : (full.tenant ?? model.tenant)
+  const tenantColumns = columnOf(tenant)
   const pinned = new Set([
-    ...(scope?.everyTenant ? [] : columnOf(full.tenant ?? model.tenant)),
+    ...tenantColumns,
     ...columnOf(full.softDelete ?? model.softDelete),
     ...pinnedColumns(scope?.rowFilter),
     ...pinnedColumns(query.filter),
@@ -218,5 +221,6 @@ export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, quer
     ...(query.selects ? need(ctx('related', full), query.selects, 'btree', pinned) : []),
     ...(sortField && !perField ? need(ctx('sort'), sortField, 'btree', pinned) : []),
     ...(groupField ? need(ctx('facet'), groupField, 'btree', pinned) : []),
+    ...tenantColumns.flatMap((column) => need(ctx('tenant', full), { name: tenant!, column }, 'btree', pinned)),
   ])
 }
