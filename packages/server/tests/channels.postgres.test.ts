@@ -230,13 +230,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('Record channels on rea
     await pg.exec(`revoke usage on schema channels from ${role}; drop role ${role}`)
   })
 
-  it('reads a relay schema as its step 1, and refuses one written before the record channels', async () => {
+  it('reads a relay schema as its step 1, and refuses an incomplete one', async () => {
     const old = await openPostgresDatabase('empty')
     expect(await realtimeRelayModule.read(old.db, noInput)).toBeUndefined()
     await old.exec(realtimeRelaySchemaSql())
     expect(await realtimeRelayModule.read(old.db, noInput)).toEqual({ lastStep: 1, replaceables: {} })
-    await old.exec('alter table realtime_relay.frames drop column space; alter table realtime_relay.presences drop column space;')
-    await expect(realtimeRelayModule.read(old.db, noInput)).rejects.toThrow('The realtime_relay schema lacks tables or columns no step of this version of Protobase records')
+    await old.exec('drop table realtime_relay.rates;')
+    await expect(realtimeRelayModule.read(old.db, noInput)).rejects.toThrow('The realtime_relay schema lacks tables no step of this version of Protobase records')
     await old.close()
   })
 })

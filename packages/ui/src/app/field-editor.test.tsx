@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { Client } from '@protobase/client'
 import type { FieldModel, FieldViewModel, ResourceModel, ViewModel } from '@protobase/schema'
+import { ApiProvider } from '../data/api-provider'
 import { linkTextOf } from '../live/link-text'
 import { FieldEditor, showsValue } from './field-editor'
+import { Router } from './router'
 
 const shown = (field: FieldModel, stored: unknown, hints?: FieldViewModel, locked = false) =>
   renderToStaticMarkup(<FieldEditor field={field} hints={hints} value="" stored={stored} locked={locked} onChange={() => {}} />)
@@ -131,5 +134,33 @@ describe('a text typed plain', () => {
     expect(html).toContain('autoComplete="off"')
     expect(html).not.toContain('type="password"')
     expect(html).toContain('data-sensitive')
+  })
+})
+
+describe('a relation with a picker and a link to its record', () => {
+  it('sizes the open-record arrow as an icon button without horizontal padding', () => {
+    const category: FieldModel = { ...base, name: 'category_id', type: 'relation', readOnly: false }
+    const target = { name: 'categories', table: 'categories', fields: { id: { ...base, name: 'id', type: 'integer' }, name: { ...base, name: 'name', type: 'text' } }, primaryKey: ['id'] } as unknown as ResourceModel
+    const client = { list: async () => ({ items: [] }) } as unknown as Client
+    const html = renderToStaticMarkup(
+      <ApiProvider client={client}>
+        <Router initialUrl="/">
+          <FieldEditor
+            field={category}
+            value="2"
+            stored={2}
+            relationLabel="Bolts"
+            relationTo={{ kind: 'record', resource: 'categories', key: '2' }}
+            relationPicker={{ target, view: undefined }}
+            onChange={() => {}}
+          />
+        </Router>
+      </ApiProvider>,
+    )
+    const anchor = html.match(/<a\b[^>]*>/)?.[0] ?? ''
+    expect(anchor).toContain('aria-label="Open Bolts"')
+    expect(anchor).toContain('size-7')
+    expect(anchor).not.toMatch(/\bpx-\d+/)
+    expect(html).toContain('lucide-arrow-up-right')
   })
 })
