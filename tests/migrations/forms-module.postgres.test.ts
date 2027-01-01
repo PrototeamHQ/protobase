@@ -9,11 +9,11 @@ const seed = `
   insert into forms.templates (organization_id, slug, name, thanks) select 'main', 'form-' || g, 'Form ' || g, 'Thanks' from generate_series(1, 20) g;
   insert into forms.versions (organization_id, template_id, number, questions) select 'main', id, 1,
     '[{"key":"co_ppm","label":"CO","type":"number"},{"key":"result","label":"Result","type":"choice"},{"key":"safe","label":"Safe","type":"yes_no"},{"key":"serial","label":"Serial","type":"text"}]' from forms.templates;
-  insert into forms.submissions (organization_id, template_id, version_id, title, submitted_at, answers)
-    select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes',
+  insert into forms.submissions (organization_id, template_id, version_id, title, submitted_at, about, answers)
+    select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes', jsonb_build_array(jsonb_build_object('resource', 'tags', 'key', (g / 20)::text)),
       jsonb_build_object('co_ppm', ((g / 20) % 100)::text, 'result', case when (g / 20) % 50 = 0 then 'fail' else 'pass' end, 'safe', (g / 20) % 50 <> 0, 'serial', md5(g::text))
     from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
-  analyze forms.templates, forms.versions, forms.submissions, forms.answers;`
+  analyze forms.templates, forms.versions, forms.submissions, forms.answers, forms.links;`
 
 const answered = (question: string, value: string) => `related(id, form_answers.submission_id, (template_id = 4 AND question = "${question}" AND ${value}))`
 
@@ -31,6 +31,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
     ['one kind', 'template_id = 4', 1000],
     ['a number in a range', `template_id = 4 AND ${answered('co_ppm', 'number_value > 97')}`, 20],
     ['a choice', `template_id = 4 AND ${answered('result', 'choice_value = "fail"')}`, 20],
+    ['the record they are about', 'related(id, form_links.submission_id, (record_key = "42" AND resource = "tags"))', 20],
     ['part of a text', `template_id = 4 AND ${answered('serial', 'regex(text_value, "abcd")')}`, undefined],
     ['three answers at once', `template_id = 4 AND ${answered('co_ppm', 'number_value < 1')} AND ${answered('result', 'choice_value = "fail"')} AND ${answered('safe', 'boolean_value = false')}`, 10],
   ])('finds submissions by %s from an index', async (_, filter, found) => {
@@ -40,7 +41,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
     if (found !== undefined) expect(answer.body.total_size).toBe(found)
     const plans = await app.statements.plansOf('submissions')
     expect(plans.length).toBeGreaterThan(0)
-    for (const table of ['submissions', 'answers']) expect(seqScansOf(plans, table)).toEqual([])
+    for (const table of ['submissions', 'answers', 'links']) expect(seqScansOf(plans, table)).toEqual([])
   })
 
   it.each(['form_templates?order_by=name', 'form_submissions?order_by=submitted_at desc', `form_answers?filter=${encodeURIComponent('submission_id = 7')}&order_by=position`])('opens the list %s', async (list) => {

@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { readRecordText } from '@protobase/schema'
 import { anonymousSession } from '../anonymous'
 import type { Deps } from '../deps'
 import { badRequest, HttpProblem, notFound } from '../problem'
@@ -8,6 +9,7 @@ import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
 import { formResponse } from './form-response'
 import { acceptedTags } from '../locale/request-locale'
+import { listForms, recordAbout } from './list-forms'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
@@ -27,7 +29,7 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  * sign-in: it is sent as the anonymous role, limited to the form's fields, after the rate limit and the check. A form for
  * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
  * the form does not read the record back. `POST .../<name>:upload?field=<question>` takes a file for a question of a form
- * for people who sign in.
+ * for people who sign in, and `GET <systemPath>/forms?about=<resource>/<key>` lists the forms they may fill in.
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
@@ -66,15 +68,20 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
+  app.get('/', async (c) => c.json(await listForms(deps, runtime.sources, await authenticate(c.req.raw), c.req.query('about'))))
+
   app.get('/:target', async (c) => {
     const { form, action } = await find(c.req.param('target'))
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
-    await checkSender(form, await senderOf(form, c.req.raw))
+    const session = await senderOf(form, c.req.raw)
+    await checkSender(form, session)
+    const about = c.req.query('about')
+    if (about !== undefined && form.sourced?.creates.about === undefined) throw notFound('This form is about no record')
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
-    return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
+    return c.json({ ...formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')), ...(about !== undefined && { about: await recordAbout(deps, session, about) }) })
   })
 
   // The raw file is the body, so the version comes in the address
@@ -87,11 +94,14 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (c.req.param('target').includes(':')) throw notFound('A form is sent to its own address, without a method')
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
-    const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
+    const { values, proof, version, about } = body as { values?: unknown; proof?: unknown; version?: unknown; about?: unknown }
+    const record = typeof about === 'string' ? readRecordText(about) : undefined
+    if (about !== undefined && !record) throw badRequest('invalid-submission', 'Give the record the form is about as <resource>/<key>')
     const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
     const session = await senderOf(form, c.req.raw)
     if (form.template.access === 'public') await checkVisitor(form, c.req.raw, proof)
-    const write = formWrite(form, values)
+    if (record && form.sourced?.creates.about === undefined) throw badRequest('invalid-submission', 'This form is about no record')
+    const write = formWrite(form, values, record && [record])
     const filled = form.sourced ? { fields: Object.keys(write.body as object), granted: true } : form
     try {
       await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, form.template.access === 'public' ? filled : undefined)

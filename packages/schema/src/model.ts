@@ -436,8 +436,10 @@ export type AppAddress =
   | {
       /** The page of a form people fill in, `/-/forms/<name>` (`formTemplate(...)`, or a form of a `formSource(...)`). */
       kind: 'form'
-      /** The form's name. */
-      form: string
+      /** The form's name; the page that lists the forms the reader may fill in when omitted. */
+      form?: string
+      /** The record it is filled in about, such as `{ resource: 'jobs', key: '{{id}}' }`. */
+      about?: { resource: string; key: string }
     }
   | {
       /**

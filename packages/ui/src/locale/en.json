@@ -2455,6 +2455,11 @@
     "inDays": "{count, plural, one {in # day} other {in # days}}"
   },
   "forms": {
+    "about": "About {record}",
+    "backTo": "Back to {record}",
+    "listTitle": "Fill in a form",
+    "noForms": "There are no forms to fill in here.",
+    "signInToList": "Sign in to fill in a form",
     "loading": "Loading",
     "notFound": "Not found",
     "noForm": "There is no form at this address.",

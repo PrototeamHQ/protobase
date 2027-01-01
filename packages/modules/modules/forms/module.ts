@@ -1,5 +1,8 @@
 import { defineModule } from '@protobase/config'
 import { z } from 'zod'
+import { formsAbout } from './config/about-records'
+import { formTemplatesIn } from './config/form_templates/data'
+import { formTemplatesViewIn } from './config/form_templates/ui'
 
 /** The forms a business defines itself, and every one that was filled in. */
 export const forms = defineModule(
@@ -12,5 +15,18 @@ export const forms = defineModule(
     version: '0.14.2',
     protobase: '*',
   },
-  z.strictObject({}),
+  z.strictObject({
+    about: z.array(z.strictObject({
+      resource: z.string().describe('The resource, by its name, such as jobs.'),
+      label: z.string().describe('What people call one of its records, such as Job.'),
+      key: z.string().default('id').describe('Its primary key field.'),
+    })).default([]).describe('The resources whose records forms can be filled in about. Each record page then lists its forms and has a button to fill one in.'),
+  }),
+  ({ about }) => ({
+    resources: () => ({
+      formTemplates: formTemplatesIn(about),
+      formTemplatesView: formTemplatesViewIn(about),
+      ...Object.fromEntries(about.map((each) => [`formsAbout_${each.resource}`, formsAbout(each)])),
+    }),
+  }),
 )

@@ -40,6 +40,8 @@ export type {
   RecordComment,
   CommentPage,
   MentionableUser,
+  FormAbout,
+  FormList,
   PublicForm,
   FormChallenge,
   FormProof,

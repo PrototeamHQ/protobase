@@ -4,10 +4,10 @@ export const formRoute = '/-/forms'
 /** What a form's name may hold, since it is its address: lowercase letters, digits, `-` and `_`. */
 export const formNamePattern = /^[a-z0-9][a-z0-9_-]*$/
 
-/** Where a form is: its name and, for one in steps, the step shown. */
+/** Where a form is: its name and, for one in steps, the step shown; without a name, the page that lists the forms to fill in. */
 export type FormAddress = {
-  /** The form's name, as `formTemplate(...)` gives it. */
-  name: string
+  /** The form's name, as `formTemplate(...)` gives it; every form the reader may fill in when omitted. */
+  name?: string
   /** The step shown, of a form whose layout is in steps; the first one when omitted. */
   step?: string
   /** The record the form is filled in about, such as the job an inspection was done on. */
@@ -34,18 +34,18 @@ export const readRecordText = (text: string): RecordAddress | undefined => {
 /** The path below the base path of the form at `address`. */
 export const formPath = ({ name, step, about }: FormAddress) => {
   const query = new URLSearchParams({ ...(about && { [aboutParam]: recordText(about) }), ...(step !== undefined && { [stepParam]: step }) })
-  return `${formRoute}/${name}${query.size > 0 ? `?${query}` : ''}`
+  return `${formRoute}${name === undefined ? '' : `/${name}`}${query.size > 0 ? `?${query}` : ''}`
 }
 
 /** The form the path below the base path shows, with its query; `undefined` for any other path. */
 export const readFormAddress = (path: string): FormAddress | undefined => {
   const mark = path.indexOf('?')
   const route = mark < 0 ? path : path.slice(0, mark)
-  if (!route.startsWith(`${formRoute}/`)) return undefined
-  const name = route.slice(formRoute.length + 1)
-  if (!formNamePattern.test(name)) return undefined
+  if (route !== formRoute && !route.startsWith(`${formRoute}/`)) return undefined
+  const name = route === formRoute ? undefined : route.slice(formRoute.length + 1)
+  if (name !== undefined && !formNamePattern.test(name)) return undefined
   const query = new URLSearchParams(mark < 0 ? '' : path.slice(mark + 1))
   const step = query.get(stepParam)
   const about = readRecordText(query.get(aboutParam) ?? '')
-  return { name, ...(step && { step }), ...(about && { about }) }
+  return { ...(name !== undefined && { name }), ...(step && { step }), ...(about && { about }) }
 }

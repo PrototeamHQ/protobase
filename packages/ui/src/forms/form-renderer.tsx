@@ -65,7 +65,7 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
     framed: false,
     resource: template.resource.name,
     ...(step !== undefined && { step }),
-    stepPath: (name) => formPath({ name: template.name, ...(name !== undefined && { step: name }) }),
+    stepPath: (name) => formPath({ name: template.name, ...(template.about && { about: template.about }), ...(name !== undefined && { step: name }) }),
     noun: '',
     collection: '',
     saving: form.saving,

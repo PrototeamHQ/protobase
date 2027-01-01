@@ -11,6 +11,7 @@ export const formSubmissions = resource('form_submissions')
     version_id: f.relation('form_versions').filterable(),
     title: f.text().readOnly(),
     answers: f.json(),
+    about: f.json().default([]),
     has_files: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),

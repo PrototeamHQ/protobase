@@ -2455,6 +2455,11 @@
     "inDays": "{count, plural, one {over # dag} other {over # dagen}}"
   },
   "forms": {
+    "about": "Over {record}",
+    "backTo": "Terug naar {record}",
+    "listTitle": "Formulier invullen",
+    "noForms": "Er zijn hier geen formulieren om in te vullen.",
+    "signInToList": "Meld u aan om een formulier in te vullen",
     "loading": "Laden",
     "notFound": "Niet gevonden",
     "noForm": "Er is geen formulier op dit adres.",

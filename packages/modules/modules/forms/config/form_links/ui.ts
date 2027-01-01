@@ -1,0 +1,9 @@
+import { view } from '@protobase/schema'
+import type { formLinks } from './data'
+
+export const formLinksView = view<typeof formLinks>('form_links')
+  .nav({ hidden: true })
+  .title((r) => r.record_key)
+  .names({ singular: 'Record a form is about', plural: 'Records forms are about' })
+  .fields((r) => ({ submission_id: r.submission_id.label('Filled-in form'), template_id: r.template_id.label('Form'), record_key: r.record_key.label('Record') }))
+  .list((r) => ({ columns: [r.template_id, r.resource, r.record_key] }))

@@ -1,0 +1,65 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { roles, serve, setupTimeoutMs } from './business-modules-support'
+
+type Served = Awaited<ReturnType<typeof serve>>
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about a record', () => {
+  let app: Served
+  let books: Awaited<ReturnType<Served['as']>>
+  beforeAll(async () => {
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'tags', label: 'Tag' }] })`, { ...roles, clerk: ['form_submissions.create'] })
+    books = await app.as('books')
+    return () => app.stop()
+  }, setupTimeoutMs)
+
+  const made = async (route: string, body: object) => {
+    const answer = await books(route, body)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    return answer.body
+  }
+  const ask = async (address: string, as: 'books' | 'kim', body?: object) => {
+    const response = await app.request(`/api/forms${address}`, { as, ...(body && { body }) })
+    return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
+  }
+  const published = async (name: string, about?: string) => {
+    const template = await made('form_templates', { name, ...(about && { about }) })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Notes', type: 'text' })
+    expect((await books(`form_templates/${template.id}:create`, { action: 'publish' })).status).toBe(201)
+    return template
+  }
+
+  it('is offered for its record, sent about it and listed by it, for who may read that record', async () => {
+    await published('Inspection', 'tags')
+    await published('Van check')
+    const tag = await made('tags', { name: 'Boiler 7' })
+    const about = `tags/${tag.id}`
+
+    expect((await ask(`?about=${about}`, 'books')).body).toEqual({ about: { resource: 'tags', key: String(tag.id), label: 'Tag: Boiler 7' }, forms: [{ name: 'inspection', title: 'Inspection' }] })
+    expect((await ask('', 'books')).body).toEqual({ forms: [{ name: 'van-check', title: 'Van check' }] })
+    expect((await ask(`/inspection?about=${about}`, 'books')).body).toMatchObject({ title: 'Inspection', about: { label: 'Tag: Boiler 7' } })
+
+    expect((await ask('/inspection', 'books', { values: { notes: 'Fine' }, about })).status).toBe(204)
+    const links = await books(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${tag.id}" AND resource = "tags"))`)}`)
+    expect(links.body.items).toEqual([expect.objectContaining({ title: 'Inspection', about: [{ resource: 'tags', key: String(tag.id) }] })])
+
+    // The clerk fills in forms but reads no tags, so they learn nothing of one, whichever way they ask
+    for (const address of [`?about=${about}`, `/inspection?about=${about}`, '?about=tags/999999']) expect((await ask(address, 'kim')).status, address).toBe(404)
+    const unread = await ask('/inspection', 'kim', { values: { notes: 'Fine' }, about })
+    const missing = await ask('/inspection', 'books', { values: { notes: 'Fine' }, about: 'tags/999999' })
+    for (const { status, body } of [unread, missing]) expect([status, body.detail]).toEqual([422, expect.stringContaining('There is no such record')])
+  })
+
+  it('is about records of its own resource only, and a form of its own about none', async () => {
+    const { body: { items: [tag] } } = await books('tags')
+    expect((await ask('/inspection', 'books', { values: {}, about: 'companies/1' })).body.detail).toContain('This form is about a record of tags')
+    expect((await ask(`/van-check?about=tags/${tag.id}`, 'books')).status).toBe(404)
+    expect((await ask('/van-check', 'books', { values: {}, about: `tags/${tag.id}` })).status).toBe(400)
+  })
+
+  it('has its button and its list on the page of the record', async () => {
+    const { body: { views } } = (await books(':meta').catch(() => undefined)) ?? (await app.request('/api/meta', { as: 'books' }).then(async (response) => ({ body: await response.json() })))
+    expect(views.tags.actions).toContainEqual(expect.objectContaining({ name: 'fill_in_form', run: { kind: 'link', to: { kind: 'form', about: { resource: 'tags', key: '{{id}}' } } } }))
+    expect(views.tags.layout).toContainEqual(expect.objectContaining({ kind: 'related', title: 'Forms', resource: 'form_submissions' }))
+  })
+})

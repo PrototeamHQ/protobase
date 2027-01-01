@@ -470,7 +470,7 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
 const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' | 'client'> & { children: ReactNode }) => {
   const address = useFormAddress()
   if (!address) return children
-  return <PublicFormPage key={address.name} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
+  return <PublicFormPage key={address.name ?? ''} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
 }
 
 // A guest link opens the guest's page, for someone with no account, and nothing else of the app.

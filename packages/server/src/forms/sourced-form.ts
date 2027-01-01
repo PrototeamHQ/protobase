@@ -1,5 +1,5 @@
 import { defaultFormPage } from '@protobase/layout'
-import type { FormSource, SourcedForm } from '@protobase/schema'
+import type { FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { HttpProblem } from '../problem'
@@ -26,9 +26,9 @@ export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db
 }
 
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
-export const formWrite = ({ sourced, model }: ServedForm, answers: unknown) =>
+export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, about?: readonly RecordAddress[]) =>
   sourced
-    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers } }
+    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
     : { resource: model.name, body: answers }
 
 /** `problem` as the form shows it: what is wrong with an answer named by its question, in place of the field that takes them all. */
