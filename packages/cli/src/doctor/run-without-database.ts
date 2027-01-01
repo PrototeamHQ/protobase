@@ -16,12 +16,13 @@ import { frameNotes } from './frame-notes'
 import { lookupReadModels } from './lookup-models'
 import { readShapes } from './read-shapes'
 import { relationIssues } from './relation-issues'
+import { sharedTableIssues } from './shared-table-issues'
 import { sortIssues } from './sort-issues'
 import { checkServerBuild } from './startup'
 
 /**
- * The checks `protobase doctor --without-database` makes from the project alone: relations and sorts against the
- * config, the change capture of the app `serve` runs against the project's migrations and snapshot (`captureFileIssues`), the auth
+ * The checks `protobase doctor --without-database` makes from the project alone: relations, sorts and shared tables
+ * against the config, the change capture of the app `serve` runs against the project's migrations and snapshot (`captureFileIssues`), the auth
  * store the snapshot records against the config's, as `protobase migration check` compares them (`authCheck`), and once
  * those pass, the server's build of the app (`checkServerBuild`), whose refusal ends the run with the server's message.
  * It lists the checks it skipped, which only a database answers.
@@ -38,7 +39,7 @@ export const runDoctorWithoutDatabase = async (options: { configDir: string; pro
   const capture = captureFileIssues(served, source.events, (await readMigrationSql(options.projectDir)) ?? '', snapshot?.model.modules)
   const files = await readMigrationFiles(path.join(options.projectDir, migrationsDir))
   const auth = authCheck(snapshot, files, await authTarget(source)).map((message): Issue => ({ severity: 'error', resource: 'sign-in', message }))
-  const issues = [...viewIssues(models, views), ...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
+  const issues = [...viewIssues(models, views), ...sharedTableIssues(config.models), ...models.flatMap((model, i) => [...relationIssues(model, models), ...sortIssues(read[i]!, shapes)]), ...capture.issues, ...auth]
   issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)

@@ -1,6 +1,7 @@
 import { readFilterErrors } from '@protobase/layout'
 import type { FilterWidgetModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { isGroupChart, viewOfList } from '@protobase/schema/internal'
+import { standInErrors } from './view-stand-in'
 
 const widgetName: Record<FilterWidgetModel['kind'], string> = { facets: 'facets filter', range: 'range filter', dateRange: 'date range filter', toggle: 'toggle', flags: 'flags filter' }
 
@@ -42,14 +43,14 @@ export const viewQueryErrors = (view: ViewModel, model: ResourceModel, models: R
   ...searchErrors(model, view),
 ]
 
-/** Throws one error listing what every view asks for that its resource does not allow; views of unknown resources are left to the other checks. */
+/** Throws one error listing what every view asks for that its resource does not allow, and every view whose records stand in for another resource's; views of unknown resources are left to the other checks. */
 export const checkViewQueries = (models: ResourceModel[], views: ViewModel[]) => {
   const byName = Object.fromEntries(models.map((model) => [model.name, model]))
   const problems = views.flatMap((view) => {
     const model = byName[view.resource]
     if (!model) return []
     return [
-      ...viewQueryErrors(view, model, byName).map((problem) => `View "${view.resource}": ${problem}`),
+      ...[...viewQueryErrors(view, model, byName), ...standInErrors(view, model)].map((problem) => `View "${view.resource}": ${problem}`),
       ...(view.lists ?? []).flatMap((named) => viewQueryErrors(viewOfList(view, named.name)!, model, byName).map((problem) => `View "${view.resource}" list "${named.name}": ${problem}`)),
     ]
   })

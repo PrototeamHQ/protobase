@@ -14,6 +14,7 @@ import { lookupIssues } from './lookup-issues'
 import { lookupReadModels } from './lookup-models'
 import { readShapes } from './read-shapes'
 import { relationIssues } from './relation-issues'
+import { sharedTableIssues } from './shared-table-issues'
 import { sortIssues } from './sort-issues'
 import { checkServerStartup } from './startup'
 import { userTableModels } from './user-table-models'
@@ -46,7 +47,7 @@ export const runDoctor = async (options: DoctorOptions, out: (text: string) => v
   )
     .then((found) => found.map((issues, i) => (i < builtIn.models.length ? builtInIndexIssues(issues) : issues)))
     .finally(() => db.destroy())
-  const issues = [...viewIssues(models, views), ...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
+  const issues = [...viewIssues(models, views), ...sharedTableIssues(config.models), ...userTables.issues, ...models.flatMap((model, i) => [...checkResource(model, tables), ...relationIssues(model, models), ...lookupIssues(model, models, tables), ...sortIssues(read[i]!, shapes), ...indexes[i]!])]
   issues.push(...moduleLinkWarnings(source.appModules).map((message): Issue => ({ severity: 'warning', resource: 'modules', message })))
   for (const issue of issues) out(formatIssue(issue))
   for (const note of unplannedNotes(project, models)) out(note)

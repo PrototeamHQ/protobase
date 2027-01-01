@@ -20,6 +20,7 @@ import { updateNowErrors } from './view-update-now'
 import { iconFormatErrors } from './view-icon-format'
 import { relationChoicesErrors } from './view-relation-choices'
 import { fileSiblingsErrors } from './view-file-siblings'
+import { standInErrors } from './view-stand-in'
 
 // The fields a link action takes from the record.
 const linkFields = (run: ActionRun | undefined) => (run?.kind !== 'link' ? [] : 'to' in run ? addressPlaceholders(run.to) : hrefPlaceholders(run.href))
@@ -346,7 +347,7 @@ export const viewProblems = (view: ViewModel, model: ResourceModel, { models, vi
  * has a section, related section or sidebar whose `when` condition names what the app does not have, a related section or related list column, more than one related section of lines, a cards display's or gallery's photos or a cards display's favorite button, a `listOf`, a "Save search" button or a
  * `searchesOf` that do not fit the resources, cards
  * displays of one list that name different photos, a chart per value that cannot group or add up its fields, a chart of related records or a conversation that does not fit them, a map that cannot show the
- * record's position or a map display that cannot find the records in its view, a board whose columns are no filterable enum, a calendar or timeline whose dates are no filterable date or timestamp fields, a link to an address the app does not have, an action whose `when` reads what the record does not have, an AI action that cannot write its field, action inputs that do not fit, or a create page that is not one of `pages`.
+ * record's position or a map display that cannot find the records in its view, a board whose columns are no filterable enum, a calendar or timeline whose dates are no filterable date or timestamp fields, a link to an address the app does not have, a resource whose records stand in for another's, an action whose `when` reads what the record does not have, an AI action that cannot write its field, action inputs that do not fit, or a create page that is not one of `pages`.
  */
 export const checkViews = (registry: Registry, views: ViewModel[], pages: readonly string[] = []) => {
   const models = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
@@ -356,7 +357,7 @@ export const checkViews = (registry: Registry, views: ViewModel[], pages: readon
     const model = models[view.resource]
     if (!model) return []
     return [
-      ...viewProblems(view, model, context).map((problem) => `View "${view.resource}": ${problem}`),
+      ...[...viewProblems(view, model, context), ...standInErrors(view, model)].map((problem) => `View "${view.resource}": ${problem}`),
       ...(view.lists ?? []).flatMap((named) => viewProblems({ ...viewOfList(view, named.name)!, layout: [], actions: [] }, model, context).map((problem) => `View "${view.resource}" list "${named.name}": ${problem}`)),
     ]
   })
