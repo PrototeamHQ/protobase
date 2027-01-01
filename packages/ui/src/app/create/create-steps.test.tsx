@@ -19,7 +19,7 @@ import { RecordFormProvider, type RecordForm } from './record-form'
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
 
 const meta = { resources: {}, views: {}, permissions: {}, pages: {} } as unknown as MetaData
-const session: CreateSession = { resource: 'machines', noun: 'Machine', collection: 'Machines', saving: false, onSubmit: () => undefined, onCancel: () => undefined }
+const session: CreateSession = { resource: 'machines', stepPath: (step) => `/machines/new${step === undefined ? '' : `/${step}`}`, noun: 'Machine', collection: 'Machines', saving: false, onSubmit: () => undefined, onCancel: () => undefined }
 
 // A machine's name, required on the first step, and its disk on the second
 const stepped = CreatePage({

@@ -1,34 +1,49 @@
 ---
-title: Public forms
-description: A form that creates a record for people without an account, such as a contact form, at its own address, behind a rate limit and a bot check.
+title: Forms
+description: A form template is a form people fill in at its own address, such as a contact form for people without an account, laid out with layout blocks, whose answers create a record.
 ---
 
 import { Code } from '@astrojs/starlight/components'
 import contact from '../../../../../../docs-examples/forms/contact.ts?raw'
+import repair from '../../../../../../docs-examples/forms/repair.tsx?raw'
 import roles from '../../../../../../docs-examples/forms/roles.ts?raw'
 import notify from '../../../../../../docs-examples/forms/notify.ts?raw'
 
-A public form creates a record of a resource for anyone, signed in or not: a contact form, a quote request, a sign-up for an event. `.form(...)` on the resource's view declares it, and the [anonymous role](/reference/access/#anonymous-access) grants `create` of its fields. Visitors never read the records back, and the form is the only way an anonymous caller creates.
+A form template is a form anyone fills in, signed in or not, whose answers create a record of a resource: a contact form, a quote request, a sign-up for an event. `formTemplate(...)`, exported from the config like a resource, declares it, and the [anonymous role](/reference/access/#anonymous-access) grants `create` of its fields. Visitors never read the records back, and a form is the only way an anonymous caller creates.
 
 <Code code={contact} lang="ts" title="config/contact_requests.ts" />
 
 <Code code={roles} lang="ts" title="config/roles.ts" />
 
-`.form({ name, fields, thanks, title?, perMinute? })` takes:
+`formTemplate(name, options)`: the name is its address, `/-/forms/<name>`, in lowercase letters, digits, `-` and `_`, unique across the app.
 
-| | |
+| Option | |
 | --- | --- |
-| `name` | Its address, `/-/forms/<name>`: lowercase letters, digits, `-` and `_`, unique across the app. |
-| `fields` | The fields a visitor fills in, in order. |
+| `target` | `{ resource, fields?, omit? }`: the resource each submission creates a record of, and the `fields` to ask for, in order. Without them the form asks for every field the anonymous role may create that a visitor can fill in, but those in `omit`. |
+| `access` | `'public'`: anyone fills it in, behind the rate limit and the bot check. |
+| `layout` | How the form is laid out; see [Layout](#layout). The fields one under another by default. |
 | `thanks` | What the page shows once the form is sent. |
 | `title` | The page's heading; the view's singular name by default. |
 | `perMinute` | How many submissions one client may send per minute; 5 by default. |
 
-Each call adds a form, so a view can have several.
+A resource can have several templates. `formTemplate<typeof contactRequests>(...)` checks the field names against the resource.
+
+## Layout
+
+`layout` is a tree of the same blocks as a [create form as a tree](/reference/ui-config/#create-forms-as-trees), each field a [`FieldInput`](/reference/blocks/#fieldinput): `Section`s whose fields sit beside each other, one under another on a phone, `Steps` with an address each and **Send** on the last, text and pictures, and parts that show only for some answers.
+
+<Code code={repair} lang="tsx" title="config/repair_form.tsx" />
+
+- The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
+- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty.
+- A field's own `label` and `help` in the layout stand in for the view's.
+- `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
+
+A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
 
 ## What the visitor sees
 
-`/-/forms/<name>` in the admin app shows the form's title over a card with its fields, labelled, with their help and checks as the view gives them, and a **Send** button. It needs no sign-in and opens the same for someone who is signed in; link to it from your website. On **Send** the browser solves the bot check, about a second of work, then sends the form; the card then shows the `thanks` text. A field the server refuses shows its problem under the field, and any other refusal, such as too many submissions, shows above the button with what was typed kept.
+`/-/forms/<name>` in the admin app shows the form's title over a card with its fields, as the layout has them, labelled, with their help and checks as the view gives them, and a **Send** button. It needs no sign-in and opens the same for someone who is signed in; link to it from your website. On **Send** the browser solves the bot check, about a second of work, then sends the form; the card then shows the `thanks` text. A field the server refuses shows its problem under the field, and any other refusal, such as too many submissions, shows above the button with what was typed kept.
 
 ## What a form accepts
 
@@ -38,7 +53,7 @@ A form takes plain fields: text, numbers, booleans, dates, enums, currencies and
 - a file field, since a visitor cannot upload;
 - a sensitive field that is not encrypted, a read-only or a generated field;
 - a field the anonymous role's `<resource>.create` does not list; the error names the entry to add;
-- a field the resource does not have, or two forms of the same name;
+- a field the resource does not have, or two templates of the same name;
 - a field every create must give left out, since no submission could then be saved.
 
 An [encrypted field](/reference/data-config/#encrypted-fields) is written blind, masked as the visitor types, and stored encrypted.
@@ -69,7 +84,7 @@ The form's page reads and sends it through three routes beside the API, which ne
 
 | Route | |
 | --- | --- |
-| `GET /api/forms/<name>` | `{ name, title?, fields, thanks, resource, view }`: the resource restricted to the form's fields and the view's hints for them, as `/api/meta` gives them; `404` for a form that does not exist. |
+| `GET /api/forms/<name>` | `{ name, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. |
 | `GET /api/forms/<name>:challenge` | A fresh bot check. |
 | `POST /api/forms/<name>` | `{ values, proof: { challenge, solution } }` creates the record: `204`, or the `400` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
 

@@ -2,7 +2,7 @@ import { Kysely, sql } from 'kysely'
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineRoles, encrypted, f, l, resource, view, where } from '@protobase/schema'
+import { defineRoles, encrypted, f, formTemplate, l, resource, view, where } from '@protobase/schema'
 import type { AuditEvent, AuditQueue, WriteEvent } from '../src/types'
 import { createAdmin } from '../src/create-admin'
 import { createEncryptionTools } from '../src/encryption/tools'
@@ -364,9 +364,9 @@ describe('a public form', () => {
   it('writes an encrypted field blind, encrypted', async () => {
     vi.stubEnv('PROTOBASE_ENCRYPTION_KEY', keyA)
     vi.stubEnv('PROTOBASE_FORMS_SECRET', 'forms secret')
-    const formView = view<typeof applications>('applications').form((r) => ({ name: 'apply', fields: [r.name, r.iban], thanks: 'Thanks' }))
+    const apply = formTemplate<typeof applications>('apply', { target: { resource: 'applications' }, access: 'public', thanks: 'Thanks' })
     const roles = defineRoles({ admin: ['*'], anonymous: [{ 'applications.create': ['name', 'iban'] }] })
-    const forms = createAdmin({ resources: [applications], views: [formView], db, authenticate: testAuthenticator, options: { roles, audit: queue }, formsDifficulty: { min: 1, max: 1 } })
+    const forms = createAdmin({ resources: [applications], formTemplates: [apply], db, authenticate: testAuthenticator, options: { roles, audit: queue }, formsDifficulty: { min: 1, max: 1 } })
     vi.unstubAllEnvs()
     const challenge = (await (await forms.request('/api/forms/apply:challenge')).json()) as Challenge
     const proof = { challenge, solution: await solveChallenge({ challenge, deriveKey }) }

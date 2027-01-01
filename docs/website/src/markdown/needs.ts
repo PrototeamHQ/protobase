@@ -58,7 +58,7 @@ export const needs: Need[] = [
   { need: 'Sending mail', features: [{ name: 'defineTemplate()', page: 'reference/email#templates' }, { name: 'mail.send()', page: 'reference/email#sending' }] },
   { need: 'Telling users in the app and by push', features: [{ name: 'sendNotification()', page: 'reference/notifications#sending' }] },
   { need: 'Calling another system when a record changes', features: [{ name: '.events()', page: 'reference/events#declaring-events' }, { name: 'subscription()', page: 'reference/webhooks#subscription' }] },
-  { need: 'A form for people without an account', features: [{ name: '.form()', page: 'reference/forms' }] },
+  { need: 'A form for people without an account', features: [{ name: 'formTemplate()', page: 'reference/forms' }] },
   { need: 'Fields a model fills', features: [{ name: '.ai()', page: 'reference/ai#ai-fields' }] },
   { need: 'A dashboard or other page of your own', features: [{ name: 'page()', page: 'reference/layouts#setup' }] },
   { need: 'An endpoint of your own', features: [{ name: 'defineFunction()', page: 'guides/api-functions#a-first-function' }] },

@@ -1,9 +1,10 @@
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAdmin } from '@protobase/server'
-import { contactRequests, contactRequestsView } from './contact'
+import { contact, contactRequests, contactRequestsView } from './contact'
 import { newContactRequests } from './notify'
 import project from './protobase.config'
+import { repair } from './repair'
 import { roles } from './roles'
 import '../../test-support/load-server'
 
@@ -13,15 +14,13 @@ const db = new Kysely<any>({
   dialect: { createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(), createIntrospector: (kysely) => new PostgresIntrospector(kysely), createQueryCompiler: () => new PostgresQueryCompiler() },
 })
 
-const start = () => createAdmin({ resources: [contactRequests], views: [contactRequestsView], subscriptions: [newContactRequests], db, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }), options: { roles } })
+const start = () => createAdmin({ resources: [contactRequests], views: [contactRequestsView], formTemplates: [contact, repair], subscriptions: [newContactRequests], db, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }), options: { roles } })
 
 describe('the contact form', () => {
   afterEach(() => vi.unstubAllEnvs())
 
   it('asks for the request fields the anonymous role creates, five times a minute per client', async () => {
-    expect(contactRequestsView.toModel(contactRequests.toModel()).forms).toEqual([
-      { name: 'contact', title: 'Contact us', fields: ['name', 'email', 'topic', 'message'], thanks: 'Thanks, we will reply within a day.', perMinute: 5 },
-    ])
+    expect(contact.model).toMatchObject({ name: 'contact', target: { fields: ['name', 'email', 'topic', 'message'] }, perMinute: 5 })
     expect(roles.limits).toEqual([{ role: 'anonymous', capability: 'contact_requests.create', fields: ['name', 'email', 'topic', 'message'] }])
     expect(project.jobs).toHaveProperty('email-contact-request')
   })

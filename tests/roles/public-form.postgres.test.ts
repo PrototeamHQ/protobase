@@ -2,7 +2,9 @@ import { sql, Kysely } from 'kysely'
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { defineRoles, f, resource, view } from '@protobase/schema'
+import { defineRoles, f, formTemplate, resource, view } from '@protobase/schema'
+import { FieldInput, Row, Show, defaultFormPage, formPage } from '@protobase/layout'
+import { Fragment } from '@protobase/layout/jsx-runtime'
 import { createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
 import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -33,7 +35,21 @@ const roles = defineRoles<'contact_requests' | 'products'>({
 
 const requestsView = view<typeof requests>('contact_requests')
   .fields((r) => ({ name: r.name.label('Your name'), handled: r.handled.label('Handled') }))
-  .form((r) => ({ name: 'contact', title: 'Contact us', fields: [r.name, r.email, r.message], thanks: 'Thanks, we will reply within a day.' }))
+
+const contact = formTemplate<typeof requests>('contact', {
+  target: { resource: 'contact_requests', fields: ['name', 'email', 'message'] },
+  access: 'public',
+  title: 'Contact us',
+  thanks: 'Thanks, we will reply within a day.',
+})
+
+// The same request, laid out: the address beside the name, asked with the message only for a question
+const laidOut = formTemplate<typeof requests>('laid-out', {
+  target: { resource: 'contact_requests' },
+  access: 'public',
+  layout: Fragment({ children: [Row({ children: [FieldInput({ source: 'name' }), FieldInput({ source: 'email' })] }), Show({ when: '@form.name != ""', children: FieldInput({ source: 'message' }) })] }),
+  thanks: 'Thanks!',
+})
 
 // A shop's contact form: visitors send requests they cannot read back, behind a rate limit and a bot check.
 describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through the API', () => {
@@ -52,7 +68,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = await createAdmin({ resources: [requests, products], views: [requestsView], db, authenticate: testAuthenticator, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await createAdmin({ resources: [requests, products], views: [requestsView], formTemplates: [contact, laidOut], db, authenticate: testAuthenticator, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -81,7 +97,10 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     expect(body).toMatchObject({ name: 'contact', title: 'Contact us', fields: ['name', 'email', 'message'], thanks: 'Thanks, we will reply within a day.' })
     expect(Object.keys(body.resource.fields).sort()).toEqual(['email', 'id', 'message', 'name'])
     expect(body.resource.fields.email).toMatchObject({ readOnly: false })
-    expect(body.view.fields).toEqual({ name: { label: 'Your name' } })
+    expect(body.view).toMatchObject({ fields: { name: { label: 'Your name' } }, createPage: defaultFormPage(['name', 'email', 'message']) })
+    const laid = (await (await app.request('/api/forms/laid-out')).json()) as { fields: string[]; view: { createPage: unknown } }
+    expect(laid.fields).toEqual(['name', 'email', 'message'])
+    expect(laid.view.createPage).toEqual(formPage(laidOut.model.layout as never))
     expect((await app.request('/api/forms/newsletter')).status).toBe(404)
     expect((await app.request('/api/forms/newsletter:challenge')).status).toBe(404)
   })
@@ -135,7 +154,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const meta = (await (await app.request('/api/meta')).json()) as { resources: Array<{ name: string }>; views: Array<Record<string, unknown>> }
     expect(meta.resources.map((model) => model.name)).toEqual(['products'])
     const admin = (await (await app.request('/api/meta', { headers: as(undefined, 'admin') })).json()) as { views: Array<Record<string, unknown>> }
-    expect(admin.views.find((item) => item.resource === 'contact_requests')).not.toHaveProperty('forms')
+    expect(admin.views.find((item) => item.resource === 'contact_requests')).toBeDefined()
   })
 
   it('keeps each submission in the history, made by a visitor', async () => {

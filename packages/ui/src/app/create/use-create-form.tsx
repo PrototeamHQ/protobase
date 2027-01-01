@@ -81,6 +81,8 @@ export type CreateFormOptions = {
    * `onAnswered` its answer with what it sent; a refusal shows under the fields it names, as a create's does.
    */
   call?: { function: string; onAnswered: (answer: unknown, sent: Record<string, unknown>) => void }
+  /** Sends the fields elsewhere than a create or a function, as a form template's page does; a refusal shows under the fields it names. */
+  send?: (body: Record<string, unknown>) => Promise<void>
   /** The fields each field empties when the person changes it, as a create page's `FieldInput`s' `clears` say. */
   clears?: Readonly<Record<string, readonly string[]>>
   /** The fields no condition lets show, which a create page that clears what it hides sends empty. */
@@ -121,7 +123,7 @@ const formValue = (value: unknown) => (isChosen(value) ? value.key : value)
  * one a value from outside, `fill` several as an address would, and `submit` sends what is filled in, with `extra` on
  * top, resolving to whether it did; while one is under way another sends nothing.
  */
-export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
+export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mode, fields: asked, defaults, count: counted, call, send: sendTo, clears = {}, hidden = noFields, validate, failureTitle }: CreateFormOptions) => {
   const meta = useAdminMeta()
   const model = meta.resources[resource]!
   const view = meta.views[resource]
@@ -296,6 +298,10 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
         if (call) {
           const answer = await resourceClient.invoke<unknown>(call.function, { method: 'POST', body: bodies[0]! })
           call.onAnswered(answer, bodies[0]!)
+          return nothingSaved
+        }
+        if (sendTo) {
+          await sendTo(bodies[0]!)
           return nothingSaved
         }
         // Several are made in one transaction: all of them, or none

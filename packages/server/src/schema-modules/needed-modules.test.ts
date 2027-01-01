@@ -54,6 +54,7 @@ describe('neededModules', () => {
   it('needs the jobs schema for webhooks, workflows, notifications and mail feedback, whose events a job dispatches, and their own tables', () => {
     expect(ids(app([], { webhooks: {} }))).toEqual(['jobs', 'webhooks'])
     expect(ids(app([], { workflows: {} }))).toEqual(['jobs', 'workflows', 'limits'])
+    expect(ids(app([], { forms: true }))).toEqual(['limits'])
     expect(ids(app([], { notifications: {} }))).toEqual(['jobs', 'notification_devices', 'notification_history'])
     expect(ids(app([], { mailFeedback: true }))).toEqual(['jobs', 'mail_feedback', 'changes'])
     expect(ids(app([], { unsubscribe: true }))).toEqual(['unsubscribes'])
@@ -184,8 +185,7 @@ describe('neededModules', () => {
     expect(ids(app([], { signIn: true }))).toEqual(['limits'])
     expect(ids(app([], { calls: {} }))).toContain('limits')
     expect(ids(app([], { workflows: {} }))).toContain('limits')
-    const contact = { resource: 'tickets', forms: [{ name: 'contact' }] } as unknown as ViewModel
-    expect(ids(app([tickets.toModel()], { views: [contact] }))).toEqual(['limits'])
+    expect(ids(app([tickets.toModel()], { forms: true }))).toEqual(['limits'])
   })
 
   it('needs the limits schema for an app with functions, whose TCP bridges keep their tokens there, even without sign-in', () => {

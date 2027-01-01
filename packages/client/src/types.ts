@@ -35,7 +35,7 @@ export type HistoryChange = {
   databaseRole: string | null
 }
 
-/** A public form as `/-/forms/<name>` draws it: its fields as `/meta` would give them, with their hints, and no more. */
+/** A public form as `/-/forms/<name>` draws it: its fields as `/meta` would give them, with their hints, how they are laid out, and no more. */
 export type PublicForm = {
   name: string
   /** The page's heading, when the form gives one; else the view's singular name. */
@@ -46,8 +46,10 @@ export type PublicForm = {
   thanks: string
   /** The resource restricted to the form's fields (and its key). */
   resource: ResourceModel
-  /** The view's names and the form fields' hints. */
+  /** The view's names, the form fields' hints and, as its `createPage`, the form as a tree of layout blocks. */
   view: ViewModel
+  /** With the app's translations: the visitor's language of them and the messages the form's tree names. */
+  texts?: { locale: string; messages: Record<string, string> }
 }
 
 /** A public form's bot check as the server hands it out: an ALTCHA proof-of-work challenge, solved with `altcha-lib`. */

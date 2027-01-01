@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { defineRoles, f, resource, view, type ViewModel } from '@protobase/schema'
+import { Connect, Created, CreateCount, FieldInput, formPage, Image, Link, Show, Table, type LayoutNode } from '@protobase/layout'
+import { defineRoles, f, formTemplate, resource, view, type FormTemplateInput } from '@protobase/schema'
 import { buildRegistry } from '../registry'
 import { createFormsRuntime } from './runtime'
 
@@ -25,32 +26,45 @@ const allowed = ['name', 'email', 'message', 'topic', 'customer_id', 'attachment
 const roles = defineRoles({ anonymous: [{ 'contact_requests.create': allowed }] })
 const env = { PROTOBASE_SECRET: 'secret' }
 
-const contact = view<typeof requests>('contact_requests')
-const runtime = (views: ViewModel[], options: { limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
-  createFormsRuntime({ registry, views, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
+const contact = (input: Partial<FormTemplateInput> & { fields?: string[] } = {}, name = 'contact') => {
+  const { fields, ...rest } = input
+  return formTemplate(name, { target: { resource: 'contact_requests', ...(fields && { fields }) }, access: 'public', thanks: 'Thanks!', ...rest }).model
+}
+const laidOut = (layout: LayoutNode) => ({ ...contact({ layout: layout as never }), layout: formPage(layout) as never })
+const views = [view<typeof requests>('contact_requests').forRoles(['admin']).toModel(), view<typeof requests>('contact_requests').fields((r) => ({ name: r.name.label('Your name') })).toModel()]
+const check = { models: Object.fromEntries(registry.entries.map((entry) => [entry.name, entry.model])), actions: () => new Set<string>(), functions: new Set<string>(), publicFunctions: new Set<string>() }
+
+const runtime = (templates: Parameters<typeof createFormsRuntime>[0]['templates'], options: { limits?: typeof roles.limits; env?: Record<string, string>; secret?: string } = {}) => () =>
+  createFormsRuntime({ registry, templates, views, check, limits: options.limits ?? roles.limits, env: options.env ?? env, ...(options.secret && { secret: options.secret }) })
 
 describe('createFormsRuntime', () => {
-  it('serves nothing and needs no secret without forms', () => {
-    expect(runtime([contact.toModel()], { env: {} })()).toBeUndefined()
+  it('serves nothing and needs no secret without templates', () => {
+    expect(runtime([], { env: {} })()).toBeUndefined()
   })
 
-  it('takes the forms by name, with the view that declares them', () => {
-    const forms = runtime([contact.form((r) => ({ name: 'contact', fields: [r.name, r.email, r.message], thanks: 'Thanks!' })).toModel()])()!.forms
-    expect([...forms.keys()]).toEqual(['contact'])
-    expect(forms.get('contact')!.view.resource).toBe('contact_requests')
+  it('serves a template with the view everyone gets and its fields as a tree', () => {
+    const form = runtime([contact({ fields: ['name', 'email'] })])()!.forms.get('contact')!
+    expect(form.fields).toEqual(['name', 'email'])
+    expect(form.view.fields).toEqual({ name: { label: 'Your name' } })
+    expect(form.tree).toEqual(formPage([FieldInput({ source: 'name' }), FieldInput({ source: 'email' })]))
+  })
+
+  it('asks for every field a visitor may set and can fill in, but those it omits', () => {
+    expect(runtime([contact()])()!.forms.get('contact')!.fields).toEqual(['name', 'email', 'message', 'topic', 'iban'])
+    expect(runtime([contact({ target: { resource: 'contact_requests', omit: ['topic', 'iban'] } })])()!.forms.get('contact')!.fields).toEqual(['name', 'email', 'message'])
+    expect(runtime([contact({ target: { resource: 'contact_requests', omit: ['phone'] } })])).toThrow('it omits "phone", which does not exist on contact_requests')
   })
 
   it('needs a secret to sign the bot checks', () => {
-    const views = [contact.form((r) => ({ name: 'contact', fields: [r.name, r.email], thanks: 'Thanks!' })).toModel()]
-    expect(runtime(views, { env: {} })).toThrow('set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
-    expect(runtime(views, { env: { PROTOBASE_FORMS_SECRET: 'secret' } })).not.toThrow()
-    expect(runtime(views, { env: {}, secret: 'the app secret' })).not.toThrow()
+    const templates = [contact({ fields: ['name', 'email'] })]
+    expect(runtime(templates, { env: {} })).toThrow('set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')
+    expect(runtime(templates, { env: { PROTOBASE_FORMS_SECRET: 'secret' } })).not.toThrow()
+    expect(runtime(templates, { env: {}, secret: 'the app secret' })).not.toThrow()
   })
 
   it('refuses fields a visitor cannot fill in', () => {
-    const fieldsOf = (pick: Parameters<typeof contact.form>[0]) => runtime([contact.form(pick).toModel()])
-    const form = (fields: string[]) => fieldsOf(() => ({ name: 'contact', fields: fields.map((name) => ({ name })) as never, thanks: 'Thanks!' }))
-    expect(form(['name', 'email', 'id'])).toThrow('View "contact_requests": form "contact": field "id" is read-only')
+    const form = (fields: string[]) => runtime([contact({ fields })])
+    expect(form(['name', 'email', 'id'])).toThrow('Form template "contact": field "id" is read-only')
     expect(form(['name', 'email', 'secret_note'])).toThrow('field "secret_note" is sensitive')
     expect(form(['name', 'email', 'iban'])).not.toThrow()
     expect(form(['name', 'email', 'customer_id'])).toThrow('field "customer_id" is a relation')
@@ -60,17 +74,32 @@ describe('createFormsRuntime', () => {
   })
 
   it('needs the anonymous role to create every field, and the form to give every field a create needs', () => {
-    const form = contact.form((r) => ({ name: 'contact', fields: [r.name, r.email, r.handled], thanks: 'Thanks!' })).toModel()
+    const form = contact({ fields: ['name', 'email', 'handled'] })
     expect(runtime([form])).toThrow(`the anonymous role does not create "handled": add it to { 'contact_requests.create': [...] }`)
     expect(runtime([form], { limits: [] })).toThrow(`the anonymous role must grant creating its fields: { 'contact_requests.create': ['name', 'email', 'handled'] }`)
-    const short = contact.form((r) => ({ name: 'contact', fields: [r.name, r.message], thanks: 'Thanks!' })).toModel()
-    expect(runtime([short])).toThrow('it leaves out "email", which every create must give')
+    expect(runtime([contact()], { limits: [] })).toThrow(`{ 'contact_requests.create': ['name', 'email', 'message', 'topic', 'iban', 'handled'] }`)
+    expect(runtime([contact({ fields: ['name', 'message'] })])).toThrow('it leaves out "email", which every create must give')
   })
 
-  it('refuses a name two forms share, but counts a form a view built on another repeats as one', () => {
-    const base = contact.form((r) => ({ name: 'contact', fields: [r.name, r.email], thanks: 'Thanks!' }))
-    expect(runtime([base.forRoles(['admin']).toModel(), base.toModel()])()!.forms.get('contact')!.view.roles).toBeUndefined()
-    const other = contact.form((r) => ({ name: 'contact', fields: [r.name, r.email, r.message], thanks: 'Thanks!' }))
-    expect(runtime([base.toModel(), other.forRoles(['admin']).toModel()])).toThrow('the name is taken by a form of contact_requests')
+  it('refuses a name two templates share, and a resource that does not exist', () => {
+    expect(runtime([contact({ fields: ['name', 'email'] }), contact()])).toThrow('another form template has this name')
+    expect(runtime([contact({ target: { resource: 'leads' } })])).toThrow('there is no resource "leads"')
+  })
+
+  it('asks for the fields its layout places, and refuses a layout a visitor cannot draw', () => {
+    const email = FieldInput({ source: 'email' })
+    const layout = (...extra: LayoutNode[]) => runtime([laidOut({ type: 'Box', props: {}, children: [email, FieldInput({ source: 'name' }), ...extra] })])
+    expect(layout()()!.forms.get('contact')!.fields).toEqual(['email', 'name'])
+    expect(layout(Show({ when: '@form.name != ""', children: FieldInput({ source: 'message' }) }))()!.forms.get('contact')!.fields).toEqual(['email', 'name', 'message'])
+    expect(layout(FieldInput({ source: 'phone' }))).toThrow('"phone" is no field of contact_requests')
+    // Its own records too, though their fields are the form's
+    for (const resource of ['customers', 'contact_requests']) expect(layout(Table({ resource, columns: ['name'] } as never))).toThrow('<Table> is no block of a public form')
+    expect(layout(CreateCount({ name: 'count', label: 'How many', max: 5 }))).toThrow('<CreateCount> is no block of a public form')
+    expect(layout(Created({ title: 'Made', children: 'Made' }))).toThrow('<Created> is no block of a public form')
+    expect(layout(Connect({ name: 'account', function: 'connect', label: 'Connect' } as never))).toThrow('<Connect> is no block of a public form')
+    expect(layout(Link({ to: { kind: 'list', resource: 'contact_requests' }, children: 'All' } as never))).toThrow('<Link> leads into the app')
+    expect(layout(Link({ href: 'https://example.com', children: 'Our terms' }))).not.toThrow()
+    expect(layout(Image({ function: 'logo', alt: 'Logo' } as never))).toThrow('a function a visitor may not call')
+    expect(layout({ type: 'Dial', props: {}, children: [], custom: true })).toThrow('<Dial> is a frame element, which a public form does not draw')
   })
 })

@@ -1,6 +1,7 @@
 import { isDialogDefinition, isPageDefinition } from '@protobase/layout'
 import { AppError } from '@protobase/server/internal/config'
 import { defineRoles, type RoleEntry } from '@protobase/schema'
+import { isFormTemplate } from '@protobase/schema/internal'
 import type { AdminOptions, AssistantTool, AuditQueue, DerivedCompute, DeviceStore, FileProvider, FilesOptions, FunctionSource, HistoryStore, JobDefinition, JobRun, McpTool, NotificationsOptions, PipelineHook, PushSender, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { checkNotificationsOptions, declaredJob, fileProviderOf, isSubscription, mcpToolProviders, type McpToolsFor } from '@protobase/server/internal/project'
 import { composeResourceExtensions } from '../modules/resource-extensions'
@@ -23,6 +24,7 @@ export const mergedModule = (modules: LabeledModule[]) => {
   checkUnique('The page', exports.filter(({ value }) => isPageDefinition(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   checkUnique('The dialog', exports.filter(({ value }) => isDialogDefinition(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   checkUnique('The subscription', exports.filter(({ value }) => isSubscription(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
+  checkUnique('The form template', exports.filter(({ value }) => isFormTemplate(value)).map(({ value, label }) => ({ name: (value as { name: string }).name, value, label })))
   const menus = values.filter(({ value }) => typeof value?.toUserMenuModel === 'function')
   if (new Set(menus.map(({ value }) => value)).size > 1) throw new AppError(`Only one config may export a user menu; ${menus.map(({ label }) => label).join(' and ')} each do`)
 

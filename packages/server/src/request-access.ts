@@ -1,5 +1,5 @@
 import { recordFilter } from './record-grants/predicate'
-import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, type CheckedFilter, type FieldModel, type FilterExpr, type FormModel, type ResolvedAccess, type ResourceModel } from '@protobase/schema'
+import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, type CheckedFilter, type FieldModel, type FilterExpr, type ResolvedAccess, type ResourceModel } from '@protobase/schema'
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
 import { checkedFilter } from './filter-input'
@@ -66,6 +66,9 @@ const withoutSensitive = (model: ResourceModel): ResourceModel => ({
   fields: Object.fromEntries(Object.entries(model.fields).filter(([, field]) => !field.sensitive)),
 })
 
+/** The public form a write comes through, which may set the fields it asks for. */
+export type FilledForm = { fields: readonly string[] }
+
 // A caller without a token creates only through a public form, which has the rate limit and the bot check: anywhere
 // else (the resources API, batches, uploads, `/meta`) the anonymous role's `create` does not exist.
 const withoutAnonymousCreate = (resolved: ResolvedAccess, session: Session): ResolvedAccess =>
@@ -73,7 +76,7 @@ const withoutAnonymousCreate = (resolved: ResolvedAccess, session: Session): Res
 
 // Through a public form a visitor creates the form's fields, which they need not read: the one write made blind, since
 // the visitor never sees the record it makes. They count as readable so the write can name them; nothing is read back.
-const throughForm = (resolved: ResolvedAccess, form: FormModel): ResolvedAccess => {
+const throughForm = (resolved: ResolvedAccess, form: FilledForm): ResolvedAccess => {
   const create = resolved.writableFields.create.filter((name) => form.fields.includes(name))
   return { ...resolved, readableFields: [...new Set([...resolved.readableFields, ...create])], writableFields: { create, update: [] } }
 }
@@ -114,7 +117,7 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  * sessions in the other organizations a list reads: a lookup field then also reads the linked records one of them may.
  * A read of every organization shows a relation's key only where the caller reads the record it points at (`withShownLinks`).
  */
-export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSession, form?: FormModel, chain: readonly string[] = [], options: { lookups?: LookupsToRead; elsewhere?: readonly ReadSession[] } = {}): Promise<RequestAccess> => {
+export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSession, form?: FilledForm, chain: readonly string[] = [], options: { lookups?: LookupsToRead; elsewhere?: readonly ReadSession[] } = {}): Promise<RequestAccess> => {
   const accessOptions = session.everyOrganization ? { ...deps.accessOptions, everyOrganization: true } : deps.accessOptions
   const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, accessOptions)
   const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined

@@ -1,11 +1,10 @@
 import { useEffect } from 'react'
 import { walkTree, type LayoutNode, type StepProps } from '@protobase/layout'
-import type { AppAddress } from '@protobase/schema'
 import { cn } from '../../../lib/cn'
 import { buttonClass } from '../../../primitives/button'
 import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
-import { AppLink, useAppAddress } from '../../use-app-address'
+import { Link, useRouter } from '../../router'
 import { useCreateSession } from '../create-session'
 import { useRecordForm } from '../record-form'
 import { text } from '../messages'
@@ -36,18 +35,18 @@ const stepsOf = (node: LayoutNode): ShownStep[] =>
 export const StepsBlock = ({ node, children, className }: BlockProps) => {
   const session = useCreateSession()
   const form = useRecordForm()
-  const { address, go } = useAppAddress()
+  const { navigate } = useRouter()
   const steps = stepsOf(node)
-  const named = address?.kind === 'create' ? address.step : undefined
+  const named = session?.step
   const index = named === undefined ? 0 : steps.findIndex((step) => step.name === named)
-  const at = (position: number): AppAddress => ({ kind: 'create', resource: session?.resource ?? '', ...(session?.values && { values: session.values }), ...(position > 0 && { step: steps[position]!.name }) })
+  const at = (position: number) => session?.stepPath(position > 0 ? steps[position]!.name : undefined) ?? ''
   const refused = (step: ShownStep) => [...step.fields].some((name) => form?.refused.has(name))
   const firstRefused = steps.findIndex(refused)
   // A turned-down create moves to the first step that holds a field to put right, unless the shown one holds one; only a
   // press moves, as putting one field right leaves the person where they type
   useEffect(() => {
     if (firstRefused === -1 || (index !== -1 && refused(steps[index]!))) return
-    go(at(firstRefused), { replace: true })
+    navigate(at(firstRefused), { replace: true })
   }, [form?.refusals])
   if (!session) return <Problem>{text('outsideCreate', { type: 'Steps' })}</Problem>
   const shown = index === -1 ? undefined : steps[index]
@@ -58,7 +57,7 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
         <ol className="hidden flex-wrap gap-x-6 gap-y-2 sm:flex">
           {steps.map((step, position) => (
             <li key={step.name}>
-              <AppLink
+              <Link
                 to={at(position)}
                 replace
                 aria-current={step === shown ? 'step' : undefined}
@@ -67,7 +66,7 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
                 <span className={cn('inline-flex size-6 items-center justify-center rounded-full border text-xs tabular-nums', step === shown ? 'border-foreground' : 'border-border-strong')}>{position + 1}</span>
                 {step.label}
                 {refused(step) && <span className="size-2 rounded-full bg-danger" aria-label={text('stepRefused')} />}
-              </AppLink>
+              </Link>
             </li>
           ))}
         </ol>
@@ -82,16 +81,16 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
       ))}
       <div className="flex items-center justify-between gap-2">
         {index > 0 ? (
-          <AppLink to={at(index - 1)} replace className={cn(buttonClass(), 'max-sm:min-h-11')}>
+          <Link to={at(index - 1)} replace className={cn(buttonClass(), 'max-sm:min-h-11')}>
             {text('back')}
-          </AppLink>
+          </Link>
         ) : (
           <span />
         )}
         {index !== -1 && index < steps.length - 1 && (
-          <AppLink to={at(index + 1)} replace className={cn(buttonClass(), 'max-sm:min-h-11')}>
+          <Link to={at(index + 1)} replace className={cn(buttonClass(), 'max-sm:min-h-11')}>
             {text('next')}
-          </AppLink>
+          </Link>
         )}
       </div>
     </div>

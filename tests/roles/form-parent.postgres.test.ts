@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { defineRoles, f, resource, view } from '@protobase/schema'
+import { defineRoles, f, formTemplate, resource } from '@protobase/schema'
 import { createAdmin } from '@protobase/server'
 import { limitsSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
@@ -23,7 +23,7 @@ const roles = defineRoles<'products' | 'product_reviews' | 'product_suggestions'
   anonymous: [{ 'products.read': ['id', 'name'] }, { 'product_reviews.create': ['body'] }, { 'product_suggestions.create': ['body'] }],
 })
 
-const formOf = (name: string, form: string) => view<typeof reviews>(name).form((r) => ({ name: form, title: form, fields: [r.body], thanks: 'Thanks.' }))
+const formOf = (name: string, form: string) => formTemplate(form, { target: { resource: name }, access: 'public', title: form, thanks: 'Thanks.' })
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a public form creating under a parent', () => {
   let database: PostgresDatabase
@@ -39,7 +39,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a public form creating
     await database.exec(limitsSchemaSql())
     app = await createAdmin({
       resources: [products, reviews, suggestions],
-      views: [formOf('product_reviews', 'review'), formOf('product_suggestions', 'suggest')],
+      formTemplates: [formOf('product_reviews', 'review'), formOf('product_suggestions', 'suggest')],
       db: database.db,
       authenticate: testAuthenticator,
       secret: 'forms secret',

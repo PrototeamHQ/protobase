@@ -151,7 +151,8 @@ const LoadedCreate = ({ resource, values, onKept }: CreatePageProps) => {
   }, [leaving])
   const session = {
     resource,
-    ...((kept ?? values) && { values: kept ?? values }),
+    ...(address?.kind === 'create' && address.step !== undefined && { step: address.step }),
+    stepPath: (step?: string) => appPath({ kind: 'create', resource, ...((kept ?? values) && { values: kept ?? values }), ...(step !== undefined && { step }) }),
     ref: form.ref,
     noun: view?.names?.singular ?? humanize(resource),
     collection: view?.names?.plural ?? humanize(resource),

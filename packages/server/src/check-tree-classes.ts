@@ -1,5 +1,5 @@
 import { unknownClasses, type DialogModel, type LayoutNode, type PageModel, type ShellModel } from '@protobase/layout'
-import type { ViewModel } from '@protobase/schema'
+import type { FormTemplateModel, ViewModel } from '@protobase/schema'
 import { layoutItems, navEntries } from '@protobase/schema/internal'
 import { shellTrees } from './shell/join-shells'
 import { mapFrameSlots } from './view-frame-slots'
@@ -40,10 +40,11 @@ const viewTrees = (view: ViewModel): PlacedTree[] => {
 }
 
 /** Every tree the shell draws of the app's config: pages, dialogs, views and the shell's own. */
-export const configTrees = ({ pages, dialogs, views, shell }: { pages: readonly PageModel[]; dialogs: readonly DialogModel[]; views: readonly ViewModel[]; shell: ShellModel }): PlacedTree[] => [
+export const configTrees = ({ pages, dialogs, views, forms = [], shell }: { pages: readonly PageModel[]; dialogs: readonly DialogModel[]; views: readonly ViewModel[]; forms?: readonly FormTemplateModel[]; shell: ShellModel }): PlacedTree[] => [
   ...pages.map((page) => ({ at: `Page "${page.name}"`, tree: page.tree as LayoutNode })),
   ...dialogs.map((dialog) => ({ at: `Dialog "${dialog.name}"`, tree: dialog.tree as LayoutNode })),
   ...views.flatMap(viewTrees),
+  ...forms.flatMap((form) => (form.layout ? [{ at: `Form template "${form.name}"`, tree: form.layout as LayoutNode }] : [])),
   ...shellTrees(shell).map((entry) => ({ at: 'The shell', tree: entry.tree })),
 ]
 

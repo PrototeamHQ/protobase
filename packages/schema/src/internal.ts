@@ -98,3 +98,4 @@ export { cellText, isEmptyCell, isSheetDate, isSheetJson, type SheetCell, type S
 export { canConvert, convertCell, type Converted, type ConvertOptions, type ConvertProblem } from './convert/convert-cell'
 export { jsonCell, parseExactJson } from './convert/exact-json'
 export { parseNumberText, type DecimalSeparator } from './convert/number-text'
+export { isFormTemplate } from './form-template'

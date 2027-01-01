@@ -1,4 +1,4 @@
-import { f, resource, view } from '@protobase/schema'
+import { f, formTemplate, resource, view } from '@protobase/schema'
 
 // A shop's contact form: anyone, signed in or not, sends a request at /-/forms/contact; staff answer them in the app.
 
@@ -23,9 +23,10 @@ export const contactRequestsView = view<typeof contactRequests>('contact_request
   .names({ singular: 'Contact request', plural: 'Contact requests' })
   .fields((r) => ({ name: r.name.label('Your name'), topic: r.topic.valueLabels({ order: 'An order', repair: 'A repair', other: 'Something else' }), message: r.message.multiline() }))
   .list((r) => ({ columns: [r.created_at, r.name, r.topic, r.handled], sort: [[r.created_at, 'desc']] }))
-  .form((r) => ({
-    name: 'contact',
-    title: 'Contact us',
-    fields: [r.name, r.email, r.topic, r.message],
-    thanks: 'Thanks, we will reply within a day.',
-  }))
+
+export const contact = formTemplate<typeof contactRequests>('contact', {
+  target: { resource: 'contact_requests', fields: ['name', 'email', 'topic', 'message'] },
+  access: 'public',
+  title: 'Contact us',
+  thanks: 'Thanks, we will reply within a day.',
+})

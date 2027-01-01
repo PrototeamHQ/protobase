@@ -5,10 +5,14 @@ import type { CreateFormFrameProps } from './create-record-form'
 // heading, buttons and failure, which the page around the tree owns.
 
 export type CreateSession = Omit<CreateFormFrameProps, 'children' | 'title' | 'submit'> & {
+  /** The page around the tree draws the form's heading and buttons itself, as a form template's does. */
+  framed?: false
   /** The resource the page creates a record of. */
   resource: string
-  /** The address's values, which the page started from and which a step's address keeps. */
-  values?: Readonly<Record<string, string>>
+  /** The step the address shows, of a form in steps. */
+  step?: string
+  /** The path of a step, or of the first one without a name, which keeps what the address holds. */
+  stepPath: (step?: string) => string
   /** Why the function that fills the defaults did not answer, when it did not. */
   defaultsFailure?: unknown
   /** How many records it makes at once, which a `CreateCount` asks for. */
