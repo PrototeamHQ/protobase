@@ -57,7 +57,7 @@ export const closeGraceMs = 30_000
 // such as runners' claims, closes open WebSockets with 1001 (dropping them after 5 seconds), lets open requests finish
 // on connections it closes after them (dropping them after `closeGraceMs`), then the work their functions left to
 // `waitUntil` and running jobs, and then drains the pool it created. It does not
-// start while the record of migrations lacks the auth schema or the jobs schema this version reads, or the change capture of resources with events, the rollup and formula columns or the built-in assistant's query role is behind, which it only
+// start while the record of migrations lacks the auth schema or the jobs schema this version reads, or the change capture of resources with events, or the rollup and formula columns are behind, which it only
 // reads: the project's migrations change them, before the new version serves. `startupChecks` false skips those reads,
 // for a restart of a bundle that already started on this database. With jobs it runs them too, unless
 // `runJobs` is off; with file fields it runs their scheduled deletes every `filesCleanupMinutes`, and it prunes the realtime tables (startRealtimePrune). On a read replica,

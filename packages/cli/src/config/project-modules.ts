@@ -4,7 +4,6 @@ import { authTarget } from '../migration/snapshot/auth-target'
 import type { BuiltProject } from './build-project'
 import { mailFeedbackOn } from './mail-feedback-config'
 import { builtInAssistantOn } from './built-in-assistant'
-import { readOnlyQueriesOn } from './read-only-queries'
 import type { MergedConfig } from './merge-config'
 import { unsubscribeOn } from './unsubscribe-config'
 import { userTablesOn } from './user-tables-config'
@@ -36,7 +35,6 @@ export const builtModules = (project: BuiltProject) =>
     realtime: project.realtime,
     events: project.events,
     userTables: project.userTables,
-    readOnlyQueries: readOnlyQueriesOn(project.options ?? {}, process.env),
     assistant: builtInAssistantOn(project.options?.assistant, process.env),
     functions: Object.keys(project.functions ?? {}).length > 0,
     supabaseApi: Boolean(project.options?.supabaseApi),
@@ -65,7 +63,6 @@ export const configModules = async (config: MergedConfig, env: Record<string, st
     realtime: config.realtime,
     events: config.events,
     userTables: userTablesOn(config),
-    readOnlyQueries: readOnlyQueriesOn({ assistant: config.assistant, mcp: config.mcpEndpoint }, env),
     assistant: builtInAssistantOn(config.assistant, env),
     functions: hasFunctions(config),
     supabaseApi: Boolean(config.supabaseApi),

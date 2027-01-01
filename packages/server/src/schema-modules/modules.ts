@@ -27,7 +27,6 @@ import { workflowCustomStepsModule } from '../workflows/custom-steps/custom-step
 import { workflowStorageModule } from '../workflows/storage/storage-module'
 import { workflowsSchemaModule } from '../workflows/workflows-schema-module'
 import { userTablesModule } from '../user-tables/user-tables-module'
-import { queryModule } from '../assistant/query-runner/query-module'
 import { assistantModule } from '../assistant/conversation-table/assistant-module'
 import { functionPrivilegesModule } from '../supabase-api/function-privileges-module'
 import { syncModule } from '../sync/sync-module'
@@ -70,7 +69,6 @@ export const schemaModules = {
   channel_sends: channelSendsModule,
   user_tables: userTablesModule,
   unsubscribes: unsubscribesModule,
-  query: queryModule,
   limits: limitsModule,
   assistant: assistantModule,
   consent: consentModule,
