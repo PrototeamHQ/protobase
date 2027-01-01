@@ -1,14 +1,16 @@
 import type { Kysely } from 'kysely'
-import { readRecordText, type FormAsked, type ListedForm, type ResolvedAccess } from '@protobase/schema'
+import { readRecordText, recordText, type FormAsked, type ListedForm, type ResolvedAccess } from '@protobase/schema'
 import { recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
-import { notFound } from '../problem'
-import { readableRecord } from '../readable-record'
+import { readableRecord, readableRecords } from '../readable-record'
 import { requestAccess } from '../request-access'
 import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
 import type { FormsRuntime } from './runtime'
+
+/** A record someone may read, with what to call it. */
+export type FormSubject = NonNullable<Awaited<ReturnType<typeof findAbout>>>
 
 type FormPlaces = Pick<FormsRuntime, 'forms' | 'sources'>
 
@@ -17,13 +19,6 @@ export const findAbout = async (deps: Deps, session: Session, text: string) => {
   const address = readRecordText(text)
   const found = address && (await readableRecord(deps.db, deps, session, address))
   return found && { ...address, label: recordLabel(found.access, deps.views, decodeKeyText(found.access.entry, address.key), found.record) }
-}
-
-/** `findAbout`, a `404` where it finds none. */
-export const recordAbout = async (deps: Deps, session: Session, text: string) => {
-  const record = await findAbout(deps, session, text)
-  if (!record) throw notFound('There is no such record')
-  return record
 }
 
 // Whether another form opens at the name one of source `index` is listed under: a template of the config, or a form of an
@@ -35,11 +30,10 @@ const isTaken = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: 
 }
 
 /**
- * The forms of the database this person may fill in: those about records of the resource of `about`, or those about none.
+ * The forms of the database this person may fill in: those about `record`, one they may read, or those about none.
  * One whose name opens another form is left out, so each entry opens the form it names.
  */
-export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, session: Session, about: string | undefined) => {
-  const record = about === undefined ? undefined : await recordAbout(deps, session, about)
+export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, session: Session, record: FormSubject | undefined) => {
   const asked = { ...(session.tenant !== undefined && { tenant: session.tenant }), ...(record && { about: record.resource, key: record.key }), user: String(session.user.id) }
   const listed = await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
     const found = []
@@ -55,6 +49,9 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
     const entry = deps.registry.find(resource)
     if (entry) operations.set(resource, (await requestAccess(deps, entry, session)).resolved.operations)
   }
-  const may = ({ creates, draft }: ListedForm) => operations.get(creates)?.create && (!draft || operations.get(creates)?.read)
-  return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft }) })) }
+  // One begun about a record they no longer read would not open
+  const readable = await readableRecords(deps.db, deps, session, listed.flatMap(({ draft }) => draft?.about ?? []))
+  const mayGoOn = ({ creates, draft }: ListedForm) => !draft || (operations.get(creates)?.read && (draft.about ?? []).every((each) => readable.has(recordText(each))))
+  const may = (form: ListedForm) => operations.get(form.creates)?.create && mayGoOn(form)
+  return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft: { key: draft.key, savedAt: draft.savedAt } }) })) }
 }
