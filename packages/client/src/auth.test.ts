@@ -23,6 +23,10 @@ describe('tokenExpiry', () => {
   })
   it('rejects things that are not tokens', () => {
     expect(() => tokenExpiry('nope')).toThrow('Not a JWT')
+    for (const payload of ['', 'no base64!', btoa('no json'), btoa('null'), btoa('7')]) {
+      expect(jwtPayload(`header.${payload}.signature`)).toBeUndefined()
+      expect(() => tokenExpiry(`header.${payload}.signature`)).toThrow('Not a JWT')
+    }
   })
 })
 
