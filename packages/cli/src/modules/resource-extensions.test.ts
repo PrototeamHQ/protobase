@@ -74,7 +74,7 @@ it('adds columns to the list of the default view, before a column or last, and r
   const columnsOf = async (options: { columns: string[]; columnsBefore?: string }, notesView: unknown = listed) => {
     const extension = extendResource('notes', {
       fields: { reference: f.text().optional(), author: f.text().optional() },
-      columns: (field) => options.columns.map(field),
+      columns: (field) => options.columns.map((name) => field(name as 'reference')),
       columnsBefore: options.columnsBefore,
     })
     return (await effective({ extension }, [[notes, { rows, notesView }]])).views[0]!.toModel().list
@@ -83,6 +83,8 @@ it('adds columns to the list of the default view, before a column or last, and r
   expect((await columnsOf({ columns: ['author'] }))!.columns).toEqual(['id', 'title', 'author'])
   await expect(columnsOf({ columns: ['title'] })).rejects.toThrow('column "title" must name a field added here')
   await expect(columnsOf({ columns: ['author'], columnsBefore: 'body' })).rejects.toThrow('columnsBefore names "body"')
+  await expect(columnsOf({ columns: ['author', 'author'] })).rejects.toThrow('column "author"')
+  await expect(effective({ extension: extendResource('notes', { columnsBefore: 'title' }) }, [[notes, { rows, notesView: listed }]])).rejects.toThrow('give columns too')
   await expect(columnsOf({ columns: ['author'] }, notesView)).rejects.toThrow('has no list to add columns to')
 })
 

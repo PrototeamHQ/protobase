@@ -11,7 +11,7 @@ export type ResourceExtensionOptions<F extends Record<string, AnyField> = Record
   /** Display hints for the fields added here, built with the same helpers as `view.fields()`. */
   fieldViews?: (field: <K extends keyof FieldViews<{ readonly $fields: F }> & string>(name: K) => FieldViews<{ readonly $fields: F }>[K]) => FieldView[]
   /** Fields added here to show as columns of the default view's table, and so of the record lines edited in place. */
-  columns?: (field: (name: string) => Ref) => Ref[]
+  columns?: (field: (name: keyof F & string) => Ref) => Ref[]
   /** The column of the table they go before; they go last without it. */
   columnsBefore?: string
   /** Named buttons to append to the default view, built with the same helpers as `view.actions()`. */

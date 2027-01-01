@@ -55,7 +55,7 @@ export const composeResourceExtensions = (config: MergedConfig, configured: Retu
       if (!value.fields || typeof value.fields !== 'object' || Array.isArray(value.fields)) problem('fields must be an object of field builders')
       else for (const error of fields.add(target, value.fields, label)) problem(error)
     }
-    if (value.fieldViews !== undefined || value.columns !== undefined || value.actions !== undefined || value.layout !== undefined) views.add(value, target.model, label, problem)
+    if (value.fieldViews !== undefined || value.columns !== undefined || value.columnsBefore !== undefined || value.actions !== undefined || value.layout !== undefined) views.add(value, target.model, label, problem)
   }
 
   const replacements = fields.build(report)

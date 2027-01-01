@@ -84,11 +84,13 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
         }
         return [[field.name, field.props] as const]
       }))
-      const columns = readPart(() => extension.columns === undefined ? [] : extension.columns(ref), 'columns', report).flatMap((field) => {
+      if (extension.columnsBefore !== undefined && extension.columns === undefined) report('columnsBefore places the fields of columns; give columns too')
+      const added = readPart(() => extension.columns === undefined ? [] : extension.columns(ref), 'columns', report).flatMap((field) => {
         if (field && Object.hasOwn(extension.fields ?? {}, field.name)) return [field.name]
         report(`column "${field?.name}" must name a field added here`)
         return []
       })
+      const columns = withoutDuplicates(added, new Map(), (column) => column, 'column', label, report)
       const before = extension.columnsBefore === undefined ? state.columns?.length : state.columns?.indexOf(extension.columnsBefore)
       if (columns.length && !state.columns) report(`view of "${resource}" has no list to add columns to`)
       else if (before === -1) report(`columnsBefore names "${extension.columnsBefore}", which is no column of the list of "${resource}"`)
