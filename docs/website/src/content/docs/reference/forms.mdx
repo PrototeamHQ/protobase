@@ -34,7 +34,7 @@ Labels, help and the resource's name come from the view a visitor gets: the one 
 
 With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
 
-Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has, and answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
+Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app has one, which [`forms()`](/modules/#forms) already is, so a name means one form: the server does not start with a second. It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
 
 ```ts
 export const surveys = formSource({
@@ -77,7 +77,7 @@ A form can be filled in about a record, such as the job an inspection was done o
 - `creates.about` names a JSON field of the record the form creates, which takes the records it is about as `[{ resource, key }]`. Without it the form is about no record.
 - `find(db, { name, about })` also gets the resource of the record the form is opened, sent or given a file about, so a form for another gives nothing.
 - Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The form itself refuses a record its sender may not read, but anyone who may create the record can also send it through the API, where only your check holds.
-- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, creates }`: those for records of the resource `about`, or those about none. Give only those `find` has for the same `about`, as each is a link to the form. Someone sees those whose `creates`, a resource, they may create. A form is left out when its name opens another: one of the config, or of a source exported before it.
+- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, access, creates }`: those for records of the resource `about`, or those about none. Give only those `find` has for the same `about`, as each is a link to the form. Someone who signs in sees those for anyone, whose `access` is `public`, and those whose `creates`, a resource, they may create. A form is left out when a template of the config has its name, as that one opens there.
 
 ### Forms finished later
 

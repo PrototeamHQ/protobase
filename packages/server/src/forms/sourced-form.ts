@@ -21,13 +21,11 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
 /** What the app's form sources make their forms with. */
 export const formTools = ({ files }: Pick<Deps, 'files'>): FormTools => ({ fileUrl: (file) => heldFileUrl(files, file, dayExpiry()) })
 
-/** The form at `name` of the first source that has it. */
-export const findSourcedForm = async ({ db, statementTimeoutMs, files }: Pick<Deps, 'db' | 'statementTimeoutMs' | 'files'>, sources: readonly FormSource[], asked: FormAsked) => {
-  for (const source of sources) {
-    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked, formTools({ files })))
-    if (form) return served(asked.name, form)
-  }
-  return undefined
+/** The form of the app's source at the address `asked` for. */
+export const findSourcedForm = async ({ db, files, statementTimeoutMs }: Pick<Deps, 'db' | 'files' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
+  const find = (trx: Deps['db']) => source.find(trx, asked, formTools({ files }))
+  const form = await (db.isTransaction ? find(db) : snapshotReadTransaction(db, statementTimeoutMs, find))
+  return form && served(asked.name, form)
 }
 
 const notSavable = () => badRequest('invalid-submission', 'This form cannot be saved unfinished')

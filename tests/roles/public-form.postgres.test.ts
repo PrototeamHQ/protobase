@@ -55,21 +55,22 @@ const laidOut = formTemplate<typeof requests>('laid-out', {
 // What the desk writes down while someone calls: a form for people who sign in, which visitors may not send though they may create notes
 const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json(), about: f.json().optional() }).primaryKey((r) => r.id)
 const questions = resource('call').table('call').fields({ id: f.integer().readOnly(), caller: f.text() }).primaryKey((r) => r.id)
-const callForm = formSource({
-  find: async (_, { name }) => name === 'call'
-    ? { title: 'A call', thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
-    : undefined,
-})
-// One address whose form is another for each kind of record it is about, and none without one
-const visitForm = formSource({
-  find: async (_, { name, about }) => name === 'visit' && (about === 'products' || about === 'contact_requests')
-    ? { title: `A visit about ${about}`, thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
-    : undefined,
-  // Two of these open as another form: the config's, and the source's asked before this one. As `find`, it has none about no record
-  list: async (_, { about }) => (about === undefined ? ['contact', 'call'] : ['visit', 'contact', 'call']).flatMap((name) => {
-    const form = { name, title: `Listed ${name}`, creates: 'call_notes' }
-    return [form, { ...form, draft: { key: '1', savedAt: '2027-01-01T10:00:00.000Z', about: [{ resource: 'products', key: '999999' }] } }]
-  }),
+const asks = { thanks: 'Noted.', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel() }
+const deskForms = formSource({
+  find: async (_, { name, about }) => {
+    if (name === 'call') return { ...asks, title: 'A call', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
+    if (name === 'walk-in') return { ...asks, title: 'A walk-in', access: 'public', creates: { resource: 'products', values: {}, answers: 'answers' } }
+    // One address whose form is another for each kind of record it is about, and none without one
+    if (name === 'visit' && (about === 'products' || about === 'contact_requests')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
+    return
+  },
+  // The first opens the config's form of that name. Nobody at the desk creates products, which the one for anyone makes
+  list: async (_, { about }) => [
+    { name: 'contact', title: 'Listed contact', access: 'signed_in', creates: 'call_notes' },
+    ...(about === undefined
+      ? [{ name: 'call', title: 'Listed call', access: 'signed_in' as const, creates: 'call_notes' }, { name: 'walk-in', title: 'Listed walk-in', access: 'public' as const, creates: 'products' }, { name: 'stock', title: 'Listed stock', access: 'signed_in' as const, creates: 'products' }]
+      : [{ name: 'visit', title: 'Listed visit', access: 'signed_in' as const, creates: 'call_notes' }]),
+  ],
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -93,7 +94,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm, visitForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [deskForms], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -158,15 +159,14 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
 
   it('lists a form only where its name opens it, and opens each it lists', async () => {
     const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Listed pump') returning id`.execute(db)
-    const headers = as(undefined, 'admin')
-    const listed = async (query = '') => {
+    const listed = async (role: string, query = '') => {
+      const headers = as(undefined, role)
       const { forms } = (await (await app.request(`/api/forms${query}`, { headers })).json()) as { forms: Array<{ name: string }> }
       for (const { name } of forms) expect((await app.request(`/api/forms/${name}${query}`, { headers })).status, name).toBe(200)
       return forms
     }
-    expect(await listed()).toEqual([])
-    // One begun about a record that is not there no longer opens
-    expect(await listed(`?about=products/${pump!.id}`)).toEqual([{ name: 'visit', title: 'Listed visit' }])
+    expect(await listed('desk')).toEqual([{ name: 'call', title: 'Listed call' }, { name: 'walk-in', title: 'Listed walk-in' }])
+    expect(await listed('admin', `?about=products/${pump!.id}`)).toEqual([{ name: 'visit', title: 'Listed visit' }])
   })
 
   it('tells a visitor with a key nothing of the forms for people who sign in', async () => {

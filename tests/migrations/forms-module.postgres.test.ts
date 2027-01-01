@@ -83,4 +83,18 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the update that puts f
       { about: [{ resource: 'jobs', key: '7' }], has_about: true, resource: 'jobs', record_key: '7', answer: 'Fine' },
     ])
   })
+
+  it('locks those that were signed, and no other, once forms can be finished later', async () => {
+    const { db, exec } = await openPostgresDatabase('empty')
+    const migrate = async (file: string) => exec(await readFile(path.join(import.meta.dirname, '../../packages/modules/modules/forms/migrations', file), 'utf8'))
+    for (const file of ['001_forms.sql', '002_file_answers.sql', '003_about_records.sql']) await migrate(file)
+    await exec(`insert into forms.templates (organization_id, slug, name, thanks) values ('main', 'visit', 'Visit', 'Thanks');
+      insert into forms.versions (organization_id, template_id, number, questions) values ('main', 1, 1, '[{"key":"notes","label":"Notes","type":"text"},{"key":"customer","label":"Customer","type":"signature"}]');
+      insert into forms.submissions (organization_id, template_id, version_id, title, submitted_at, answers) values
+        ('main', 1, 1, 'Visit', '2026-12-01', '{"notes":"Fine","customer":{"file":"private:main/a.png?name=a.png","name":"a.png"}}'),
+        ('main', 1, 1, 'Visit', '2026-12-02', '{"notes":"customer"}')`)
+    await migrate('004_drafts.sql')
+    const { rows } = await sql`select status, locked, updated_at = submitted_at as as_sent, (select count(*)::int from forms.answers where submission_id = s.id) as answers from forms.submissions s order by id`.execute(db)
+    expect(rows).toEqual([{ status: 'submitted', locked: true, as_sent: true, answers: 2 }, { status: 'submitted', locked: false, as_sent: true, answers: 1 }])
+  })
 })

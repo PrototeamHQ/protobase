@@ -93,7 +93,9 @@ export type ListedForm = {
   name: string
   /** Its heading. */
   title: string
-  /** The resource it makes a record of, which whoever sees it here may create. */
+  /** Who fills it in, as its `SourcedForm` says. */
+  access: FormAccess
+  /** The resource it makes a record of. One for people who sign in is listed for those who may create it. */
   creates: string
   /** One the person saved unfinished, to go on with. */
   draft?: {
@@ -135,8 +137,6 @@ export type FormSourceInput = {
   find: (db: Kysely<any>, asked: FormAsked, tools: FormTools) => Promise<SourcedForm | undefined>
   /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none, and the unfinished ones of `user`. */
   list?: (db: Kysely<any>, asked: FormsAsked) => Promise<ListedForm[]>
-  /** Those of `asked` that open one of its forms, in one query; asked of `find` one by one when omitted. */
-  opens?: (db: Kysely<any>, asked: readonly FormAsked[]) => Promise<readonly FormAsked[]>
 }
 
 /** Where the app finds forms its config does not declare. */
