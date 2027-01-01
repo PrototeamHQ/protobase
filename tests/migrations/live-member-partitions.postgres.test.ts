@@ -70,7 +70,19 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('live access of people o
     expect(await ended()).toEqual(['hal'])
     await sql`truncate rooms_next`.execute(pg.db)
     expect(await ended()).toEqual(['gus'])
+
+    // Attached and covered in one transaction, a removal waiting to write to the partition fires its triggers.
+    await pg.exec(`create table rooms_last (id integer primary key, readers jsonb not null); insert into rooms_last values (30, '["ida", "jon"]')`)
+    let removal: Promise<unknown> | undefined
+    await migrations.begin(async (tx) => {
+      await tx.unsafe('alter table rooms attach partition rooms_last for values from (30) to (40)')
+      removal = sql`update rooms_last set readers = '["ida"]'`.execute(pg.db)
+      await expect.poll(async () => (await tx`select count(*)::int as waiting from pg_locks where relation = 'rooms_last'::regclass and not granted`)[0]!.waiting).toBe(1)
+      await tx.unsafe('select relay.cover_live_member_partitions()')
+    })
+    await removal
+    expect(await ended()).toEqual(['jon'])
     await sql`truncate rooms`.execute(pg.db)
-    expect(new Set(await ended())).toEqual(new Set(['dan']))
+    expect(new Set(await ended())).toEqual(new Set(['dan', 'ida']))
   })
 })
