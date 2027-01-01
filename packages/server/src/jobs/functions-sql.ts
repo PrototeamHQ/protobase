@@ -1,16 +1,16 @@
 import { organizationKey } from './job-data'
 
 /** Bumped whenever the objects below change, so the next migration writes them again. */
-export const functionsVersion = 6
+export const functionsVersion = 7
 
-/** The oldest version whose code runs on these functions: version 6 only adds the index of waiting keyed jobs. */
+/** The oldest version whose code runs on these functions: 6 added an index and 7 adds retry. */
 export const functionsCompatibleFrom = 5
 
 /** The comment each Protobase function in the jobs schema carries, which the startup check reads. */
 export const functionsComment = `Protobase jobs ${functionsVersion}`
 
 /** Protobase's own functions beside pg-boss's tables, by name; each carries `functionsComment`. */
-export const functionNames = ['enqueue', 'next_due', 'failed_retry', 'failed_delete']
+export const functionNames = ['enqueue', 'next_due', 'retry', 'failed_retry', 'failed_delete']
 
 /**
  * `jobs.enqueue(name, payload, run_at, key, group_key, priority)`: a job from SQL, such as a trigger, in the caller's
@@ -117,6 +117,17 @@ language sql stable as $$
 $$;
 comment on function ${schema}.next_due() is '${functionsComment}';`
 
+// Retry one failed job by id or a batch selected by its payload, in the caller's transaction.
+const retry = (schema: string) => `create or replace function ${schema}.retry(job_names text[], job_id uuid, payload_filter jsonb default null) returns void
+language sql as $$
+  update ${schema}.job
+  set state = 'retry', retry_limit = retry_limit + 1, completed_on = null,
+    start_after = greatest(start_after, ${schema}.job_now()), keep_until = greatest(keep_until, ${schema}.job_now() + interval '14 days')
+  where name = any(job_names) and state = 'failed'
+    and (id = job_id or (job_id is null and data @> payload_filter));
+$$;
+comment on function ${schema}.retry(text[], uuid, jsonb) is '${functionsComment}';`
+
 /**
  * `jobs.failed`: the failed jobs, for the admin app's page, with their last error. Updating `retry` to true retries a
  * job, as pg-boss's `retry()` does: one more attempt, from now; deleting a row deletes the job. Its `payload` is the
@@ -134,10 +145,7 @@ create or replace function ${schema}.failed_retry() returns trigger
 language plpgsql as $$
 begin
   if new.retry then
-    update ${schema}.job
-    set state = 'retry', retry_limit = retry_limit + 1, completed_on = null,
-      start_after = greatest(start_after, ${schema}.job_now()), keep_until = greatest(keep_until, ${schema}.job_now() + interval '14 days')
-    where name = old.name and id = old.id and state = 'failed';
+    perform ${schema}.retry(array[old.name], old.id);
   end if;
   return new;
 end
@@ -161,4 +169,4 @@ create trigger failed_delete instead of delete on ${schema}.failed for each row 
 const waitingKeys = (schema: string) => `create index if not exists job_waiting_key_i on ${schema}.job (name, singleton_key) where state < 'active' and singleton_key is not null;`
 
 /** The statements that create or replace every Protobase object in `schema`. */
-export const functionsSql = (schema: string) => [enqueue(schema), nextDue(schema), failed(schema), waitingKeys(schema)].join('\n\n')
+export const functionsSql = (schema: string) => [enqueue(schema), nextDue(schema), retry(schema), failed(schema), waitingKeys(schema)].join('\n\n')

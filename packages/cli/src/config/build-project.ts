@@ -1,8 +1,9 @@
 import type { Db } from '@protobase/query'
 import { AppError } from '@protobase/server/internal/config'
-import type { AdminAuth, AdminOptions, AuthHooks, AppIdentity, Authenticator, CallsOptions, DerivedCompute, EnabledServerPlugin, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
+import type { AdminAuth, AdminOptions, AppIdentity, Authenticator, CallsOptions, DerivedCompute, EnabledServerPlugin, Mailer, EventsOptions, FilesOptions, FunctionSource, HistoryOptions, JobDefinition, MobileConfig, NotificationsOptions, RealtimeOptions, StatusOptions, WebhooksOptions, WorkflowsOptions } from '@protobase/server'
 import { buildAppAuth, buildAuthenticator, checkCallsOptions, checkStatusOptions, isOverSignIn, workflowPlugins } from '@protobase/server/internal'
 import type { MergedConfig } from './merge-config'
+import { projectVerifiers } from './project-verifiers'
 import { projectDerived, projectDocumentRenderers, projectFiles, projectFunctions, projectJobs, projectNotifications, projectOptions, projectResources, projectWebhooks, projectWorkflows } from './project-parts'
 import { mailFeedbackOn } from './mail-feedback-config'
 import { projectUnsubscribe } from './unsubscribe-config'
@@ -27,10 +28,10 @@ export const projectAuth = async (config: MergedConfig, { db }: AppDatabase, wor
   const { url, secret, previousSecrets, signingKeyDays, signingKeyGraceDays, name } = config
   if (!url) throw new AppError('Sign-in needs the app\'s public URL: set PROTOBASE_URL, such as https://admin.example.com, or url in protobase.config.ts')
   if (!secret) throw new AppError('Sign-in needs the app\'s secret: set PROTOBASE_SECRET to the output of `openssl rand -base64 32`, or secret in protobase.config.ts')
-  const [hooks, mailer] = await Promise.all([config.authFiles?.module('auth/hooks.ts')?.(), projectMailer(config)])
+  const [{ hooks }, mailer] = await Promise.all([projectVerifiers(config), projectMailer(config)])
   return buildAppAuth(
     { ...(config.auth || {}), baseURL: url, secret, ...(previousSecrets && { previousSecrets }), ...(signingKeyDays !== undefined && { signingKeyDays }), ...(signingKeyGraceDays !== undefined && { signingKeyGraceDays }), ...(name && { appName: name }) },
-    { db, ...(config.authenticate?.tenant !== undefined && { tenant: config.authenticate.tenant }), ...(hooks && { hooks: hooks as AuthHooks }), ...(mailer && { mailer }), ...(workflows && { workflowConnections: workflowConnectionsOf(workflows) }) },
+    { db, ...(config.authenticate?.tenant !== undefined && { tenant: config.authenticate.tenant }), ...(hooks && { hooks }), ...(mailer && { mailer }), ...(workflows && { workflowConnections: workflowConnectionsOf(workflows) }) },
   )
 }
 

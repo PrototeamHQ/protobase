@@ -5,7 +5,7 @@ import type { StoreNames } from '../better-auth/store/store-names'
 import { capturedBy, streamOnly } from '../changes/capture-sql'
 import { changesInput } from '../changes/changes-input'
 import { changesSchema, type EventsOptions } from '../changes/events-options'
-import { hasBuckets } from '../computed/buckets-targets'
+import { hasJobs, hasSync } from '../jobs/has-jobs'
 import { computedInput, computedOn } from '../computed/computed-input'
 import { derivedInput } from '../derived/derived-module'
 import { derivedNames } from '../derived/derived-sql'
@@ -22,7 +22,7 @@ import type { WebhooksOptions } from '../webhooks/table/options'
 import { webhooksTargets } from '../webhooks/table/webhooks-targets'
 import type { WorkflowsOptions } from '../workflows/options'
 import { workflowsTargets } from '../workflows/workflows-targets'
-import { hasSync, syncInput } from '../sync/sync-module'
+import { syncInput } from '../sync/sync-module'
 import type { ModuleTargets } from './modules'
 import { noInput } from './schema-module'
 
@@ -35,6 +35,8 @@ export type ModuleApp = {
   signIn: boolean
   /** The OpenID provider queues back-channel logout even in an app without jobs of its own. */
   openIdProvider?: boolean
+  /** Whether sender verifiers registered a periodic sweep. */
+  senderVerification?: boolean
   /** The auth store's names with sign-in on, whose users the notifications and statuses tables point at and whose sessions the relay's trigger is on. */
   authStore?: StoreNames
   mailFeedback?: boolean
@@ -69,22 +71,17 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   // Mail feedback's events are captured from its table like the app's own resources' events.
   const captured = app.mailFeedback ? [...app.models, mailFeedbackResource.toModel()] : app.models
   const comments = app.models.some((model) => model.comments)
-  const aiFields = app.models.some((model) => Object.values(model.fields).some((field) => field.ai))
   // The relay's channels the app uses or can be moved to by the platform's switch, which the developer's environment lacks.
   const relayChannels = appRelayChannels(app.realtime?.relay, { views: app.views, models: app.models, signIn: app.signIn })
-  // Events and history are captured with a dispatch job, events delivered, mentions mailed, AI fields filled and
-  // notifications sent by jobs, whose waiting and failed ones webhooks lists, workflows run by them, and time rollups
-  // refreshed by one.
   // A live table only the change stream serves takes no trigger, but the change capture's step logs its old rows whole.
   const changes = captured.some(capturedBy(captured)) || captured.some(streamOnly)
-  const jobs = app.jobs.length > 0 || changes || comments || aiFields || app.models.some(hasBuckets) || Boolean(app.openIdProvider || app.webhooks || app.workflows || app.notifications || relayChannels)
   // The history table lives in the changes schema too.
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
   const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions || app.forms)
   return {
-    ...(jobs && { jobs: app.openIdProvider ? logoutJobsInput(app.authStore) : noInput }),
+    ...(hasJobs(app) && { jobs: app.openIdProvider ? logoutJobsInput(app.authStore) : noInput }),
     ...(app.models.some((model) => model.recordGrants) && { record_grants: grantInput(app.models, app.authStore) }),
     ...(app.mailFeedback && { mail_feedback: noInput }),
     ...(app.models.some(computedOn) && { computed: computedInput(app.models) }),

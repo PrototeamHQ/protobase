@@ -25,5 +25,5 @@ export { relayPresencePath } from '../relay/presence-model'
 export { relayClientEvents, typingResources } from '../relay/client-events'
 export { supabaseChannelPrefixes } from '../relay/supabase-channels'
 
-export { hasBuckets } from '../computed/buckets-targets'
+export { senderVerifierList } from '../personal-mail/verifiers/verifier-list'
 export { relaySettings } from '../relay/relay-options'
