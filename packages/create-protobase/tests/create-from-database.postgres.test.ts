@@ -41,14 +41,16 @@ describe.skipIf(!ready)('npm create protobase <database-url> on Postgres', () =>
   let database: PostgresDatabase
   let before: Awaited<ReturnType<typeof shape>>
   let written: string
-  const answers = ['orders, notes', '', '']
-  let printed = ''
+  let answers: string[]
+  let printed: string
   const terminal = { ask: async () => answers.shift() ?? '', print: (text: string) => void (printed += text), closePrompt: () => {} }
   const steps = databaseSteps({ packagesDir: packages(), secret: 'abc', tools: { bun: true, docker: false }, terminal, loadScaffold: async () => scaffold })
 
   // The app as the wizard's own step writes it. Here that transforms the framework from source, which takes most of the
   // time and is not what the test checks, so the wizard gets it written.
   beforeEach(async () => {
+    answers = ['orders, notes', '', '']
+    printed = ''
     database = await openPostgresDatabase('empty')
     await database.exec(tables)
     before = await shape(database.db)
