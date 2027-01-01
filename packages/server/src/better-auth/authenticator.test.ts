@@ -312,6 +312,16 @@ describe('the memberships of a session', () => {
     const { verify } = standingOf(tables(), true)
     const session = await verify(request(`Bearer ${await token({ claims: { role: 'user', org: '1', app_roles: ['sales'] } })}`))
     expect(session).not.toHaveProperty('memberships')
+    expect(session).not.toHaveProperty('globalRoles')
+  })
+
+  it('come with the roles held globally, never one held as a member', async () => {
+    const rolesOf = async (role: string) => {
+      const own = betterAuthAuthenticator({ auth: authOver(fakeAdapter({ ...tables(), user: [{ ...ana, role }] }).adapter), organizations: true })
+      return (await own(request(`Bearer ${await hostToken({ role, org: '1', app_roles: ['sales'] })}`))).globalRoles!()
+    }
+    expect(await rolesOf('user')).toEqual([])
+    expect(await rolesOf('sales')).toEqual(['sales'])
   })
 })
 

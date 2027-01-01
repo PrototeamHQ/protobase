@@ -526,6 +526,9 @@ export class ResourceBuilder<F extends FieldsInput = {}, K = never, N extends st
    *   delete: roles.is('admin'),
    * })
    * ```
+   *
+   * `readWithoutOrganization` lets more people read the records whose `.tenant()` field is empty, which otherwise only a
+   * role that reads every organization sees.
    */
   access(rules: Access<F>) {
     return new ResourceBuilder<F, K, N, A>(this.state, this.validators, { ...this.accessRules, ...rules }, this.computedReveals, this.preparers)

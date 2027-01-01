@@ -1,6 +1,6 @@
 # ERP example database
 
-Contacts, products and invoices come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: orders, stock, its organizations and users, and the order on an invoice.
+Contacts, products, quotes, orders and invoices come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: stock, its organizations and users, and the owner, discount and payment of an order.
 
 A real Postgres 18 database for the sample ERP: five schemas plus one legacy schema, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
 
@@ -30,13 +30,13 @@ Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` 
 | `core` | `organizations`, `users`, and from the modules `countries` (key: ISO code), `currencies`, `tax_rates`, `number_series` |
 | `crm` | `companies` (trigram index on `name`), `people`, `tags`, `company_tags` (join table with `added_by`, `added_at`) |
 | `catalog` | `categories` (`parent_id` tree with `position`), `products` (bigint identity, `jsonb attributes`, soft delete via `deleted_at`) |
-| `sales` | `orders` (uuid v7 key), `order_lines` (key `(order_id, line_no)`), `invoices` (enum `invoice_status`), `invoice_lines` (`position`, generated `line_total`) |
+| `sales` | `quotes`, `orders` and `invoices` (enum `invoice_status`), each with its lines: `quote_lines`, `order_lines` and `invoice_lines` (`position`, generated `line_total`) |
 | `inventory` | `warehouses`, `locations` (`ltree path`), `stock_moves` (append-only, no `updated_at`), `stock_levels` (derived from the moves) |
 | `hr` | `"EMP_MASTER"` (legacy, uppercase columns) |
 
 Every table has `organization_id` except `countries`, `currencies` and `organizations` itself: text in the modules' tables, an integer reference to `core.organizations` in the ERP's own. The seed creates two organizations (70/30 split of the volumes) so tenant isolation can be tested.
 
-Seed consistency: an invoice's subtotal equals the sum of its lines and an order's total equals the sum of its lines; `stock_levels` equals the sum of `stock_moves` per product and location and never goes negative. Invoices exist for shipped and delivered orders.
+Seed consistency: the subtotal of a quote, order or invoice equals the sum of its lines; every fifth order came from a quote; `stock_levels` equals the sum of `stock_moves` per product and location and never goes negative. Invoices exist for shipped and delivered orders.
 
 ## Scales
 

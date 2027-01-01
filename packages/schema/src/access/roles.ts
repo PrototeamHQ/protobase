@@ -1,6 +1,6 @@
 import type { FilterExpr, ResourceModel } from '../model'
 import { andResults, orResults, where } from './combine'
-import { grantsOf, holdsAll, isCustomAction, parseCapability, parseExactCapability, type ActionCapability, type Capability, type ExactCapability, type Grant } from './capability'
+import { allOrganizations, grantsOf, holdsAll, isCustomAction, parseCapability, parseExactCapability, type ActionCapability, type Capability, type ExactCapability, type Grant, type ParsedCapability } from './capability'
 import { heldCapabilities, type HeldCapability, type RoleEntry } from './role-entry'
 import { roleFilterFor } from './role-filter'
 import { capabilityRule, rule, type Rule } from './rule'
@@ -63,10 +63,34 @@ const rolePolicy = <Name extends string = string>(
     return ids.length === 0 ? false : where.in(owner, [...ids] as string[])
   }
 
+  // The rows the user's roles grant for a capability, each grant within its entry's filter; `records` are those a record
+  // grant adds.
+  const granted = (wanted: ParsedCapability, capability: string, records: (ctx: AccessContext) => FilterExpr | false = () => false) =>
+    rule(async (ctx) => {
+      const matching = heldBy(ctx.user ?? {}).filter((held) => reaches(held, ctx.model)).flatMap((held) => grantsOf(held.capability, wanted).map((grant) => ({ grant, filter: held.filter })))
+      if (matching.some(({ grant, filter }) => grant === 'all' && !filter)) return true
+      // Each grant's rows within its entry's filter, ORed; a scope granted twice without a filter counts once.
+      const unfiltered = [...new Set(matching.filter(({ filter }) => !filter).map(({ grant }) => grant))].map((grant) => ({ grant, filter: undefined }))
+      const filters = await Promise.all([...unfiltered, ...matching.filter(({ filter }) => filter)].map(async ({ grant, filter }) => {
+        const rows = grant === 'all' ? true : await scoped(ctx, grant, capability)
+        return filter ? andResults(rows, roleFilterFor(filter, ctx)) : rows
+      }))
+      return filters.reduce<boolean | FilterExpr>((result, filter) => orResults(result, filter), records(ctx))
+    })
+
   return {
     /** The roles as defined, by name. */
     definitions,
     grants,
+
+    /**
+     * The server's rule for reading a resource's records in every organization and those of none: only a role that
+     * names it, `<resource>.read.all_organizations`, passes, within that entry's filter.
+     */
+    readsEveryOrganization: (resource: string): Rule => {
+      const capability = `${resource}.read.${allOrganizations}`
+      return granted(parseCapability(capability), capability)
+    },
 
     /** The capabilities limited to fields or rows, by role. */
     limits: [...held].flatMap(([role, capabilities]) => capabilities.filter((held) => held.fields || held.filter).map((held): RoleLimit => ({ role, ...held }))),
@@ -113,17 +137,7 @@ const rolePolicy = <Name extends string = string>(
           ctx.model?.name === wanted.name && Object.hasOwn(ctx.model.actionCapabilities ?? {}, wanted.action) && (holds(ctx.user ?? {}, capability, ctx.model) || records(ctx)),
         )
       }
-      return rule(async (ctx) => {
-        const matching = heldBy(ctx.user ?? {}).filter((held) => reaches(held, ctx.model)).flatMap((held) => grantsOf(held.capability, wanted).map((grant) => ({ grant, filter: held.filter })))
-        if (matching.some(({ grant, filter }) => grant === 'all' && !filter)) return true
-        // Each grant's rows within its entry's filter, ORed; a scope granted twice without a filter counts once.
-        const unfiltered = [...new Set(matching.filter(({ filter }) => !filter).map(({ grant }) => grant))].map((grant) => ({ grant, filter: undefined }))
-        const filters = await Promise.all([...unfiltered, ...matching.filter(({ filter }) => filter)].map(async ({ grant, filter }) => {
-          const rows = grant === 'all' ? true : await scoped(ctx, grant, capability)
-          return filter ? andResults(rows, roleFilterFor(filter, ctx)) : rows
-        }))
-        return filters.reduce<boolean | FilterExpr>((result, filter) => orResults(result, filter), records(ctx))
-      })
+      return granted(wanted, capability, records)
     },
 
     /** A rule that allows when the user has any of the roles. */

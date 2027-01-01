@@ -13,6 +13,8 @@ const usesSimilar = (node: CheckedFilter): boolean => {
 // The row filter, and the subfilters of `related()` terms with the scope each reads in.
 const scopeUsesSimilar = (scope?: Scope): boolean =>
   Boolean(scope?.rowFilter && usesSimilar(scope.rowFilter)) ||
+  Boolean(typeof scope?.withoutTenant === 'object' && usesSimilar(scope.withoutTenant)) ||
+  Boolean(scope?.anyOf?.some(scopeUsesSimilar)) ||
   (scope?.parents ?? []).flatMap(readsOf).some(({ parent, related }) => related !== undefined && (Boolean(related.filter && usesSimilar(related.filter)) || scopeUsesSimilar(parent?.scope)))
 
 /** Fails with a clear error, before any query runs, when the filter needs an extension the database lacks. */

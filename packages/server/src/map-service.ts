@@ -8,7 +8,8 @@ import { parseParams, selectedFields } from './params'
 import { labelRequests } from './related-labels'
 import type { Entry } from './registry'
 import { readFilter } from './related-filter'
-import { requestAccess, requireOperation } from './request-access'
+import { readingAccess } from './read-scope'
+import { requireOperation } from './request-access'
 import type { Session } from './types'
 
 /** Up to this many matching records, the map gets the records themselves rather than buckets. */
@@ -35,7 +36,7 @@ const mapParams = z.object({
  */
 export const mapRecords = async (deps: Deps, entry: Entry, session: Session, input: unknown, within?: FilterExpr) => {
   const params = parseParams(mapParams, input)
-  const access = await requestAccess(deps, entry, session)
+  const access = await readingAccess(deps, entry, session)
   requireOperation(access, 'list')
   const position = { latitude: params.latitude, longitude: params.longitude }
   checkMapPosition(access.model, position)

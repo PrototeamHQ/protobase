@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
@@ -295,9 +295,10 @@ export const serveRuntimeScenarios = (erp: () => BuiltErp) => describe('the ERP 
     })
 
     it("never serves the bundle's migrations, config module or manifest", async () => {
-      const migration = (await readFile(path.join(dir, 'app/migrations/008_core.sql'), 'utf8')).slice(0, 40)
+      const [file] = (await readdir(path.join(dir, 'app/migrations'))).filter((name) => name.endsWith('_core.sql'))
+      const migration = (await readFile(path.join(dir, 'app/migrations', file!), 'utf8')).slice(0, 40)
       const config = (await readFile(path.join(dir, 'app/protobase.config.js'), 'utf8')).slice(0, 40)
-      for (const pathname of ['/migrations/008_core.sql', '/%2e%2e/migrations/008_core.sql', '/..%2fmigrations/008_core.sql', '/%2e%2e%2fprotobase.config.js', '/protobase.config.js', '/protobase.bundle.json', '/..%2fprotobase.bundle.json']) {
+      for (const pathname of [`/migrations/${file}`, `/%2e%2e/migrations/${file}`, `/..%2fmigrations/${file}`, '/%2e%2e%2fprotobase.config.js', '/protobase.config.js', '/protobase.bundle.json', '/..%2fprotobase.bundle.json']) {
         const response = await fetch(`${base}${pathname}`)
         const body = await response.text()
         expect(response.status, pathname).toBe(404)

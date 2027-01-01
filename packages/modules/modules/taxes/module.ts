@@ -7,7 +7,7 @@ export const taxes = defineModule(
   {
     package: '@protobase/modules',
     id: 'taxes',
-    description: "The tax rates an organization charges, one of them the default. Invoices need it; it comes with financials().",
+    description: "The tax rates an organization charges, one of them the default. Quotes, orders and invoices need it; it comes with financials().",
     export: 'taxes',
     version: '0.14.2',
     protobase: '*',

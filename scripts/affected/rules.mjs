@@ -66,7 +66,7 @@ export const edges = [
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
-  { from: ['tests/migrations/business-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/**/config/**/*.tsx', 'packages/modules/**/hooks/*.ts', 'packages/modules/**/jobs/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/migrations/business-modules-support.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/**/config/**/*.tsx', 'packages/modules/**/hooks/*.ts', 'packages/modules/**/jobs/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/examples/erp/composed.ts'], loads: ['tests/apps/erp/protobase.config.ts', 'tests/apps/erp/config/index.ts', 'packages/modules/**/config/**/*.ts', 'packages/modules/**/config/**/*.tsx', 'packages/modules/index.ts'] },
   { from: ['tests/migrations/chat-module-integrity.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
@@ -164,7 +164,7 @@ export const edges = [
 export const site = {
   // The stories CI plays that the published Storybook leaves out, in a folder of their own
   loads: ['packages/*/src/**/*.stories.tsx', 'packages/ui/internal-stories/*.stories.tsx', '.storybook/*', 'packages/schema/src/index.ts'],
-  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'packages/modules/package.json', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
+  reads: ['packages/**/*.css', 'docs/website/**', 'docs-examples/**', 'packages/modules/package.json', 'packages/modules/modules/orders/config/orders/ui.ts', 'tests/apps/erp/config/**', 'scripts/dom-snapshots/**', 'scripts/a11y-tree/**', 'scripts/lib/**', 'scripts/{play-tests,dom-snapshots,a11y-tree,check-docs,static-server}.mjs', 'scripts/docs-agent-files.ts', 'scripts/docs-agent-files/**', 'scripts/{protobase-skill,skill-links}.ts', 'packages/cli/skills/protobase/**'],
 }
 
 // The upgrade check (tests/upgrade/upgrade.sh, scripts/affected-upgrade.mjs): the CLI it runs from source, through what

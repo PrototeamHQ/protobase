@@ -28,7 +28,7 @@ export type ResourceState = {
   primaryKey?: string[]
   softDelete?: string
   tenant?: string
-  tenantAcross?: 'memberships'
+  tenantAcross?: ResourceModel['tenantAcross']
   search?: string[]
   searchMatch?: Record<string, SearchMatch>
   owner?: string

@@ -190,10 +190,14 @@ const unique = (columns: UncoveredColumn[]) =>
  */
 export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, query: CoverageQuery, scope?: Scope): UncoveredColumn[] => {
   if (table.kind !== 'table') return []
+  if (scope?.anyOf) {
+    const { anyOf, parents = [], within } = scope
+    return unique(anyOf.flatMap((one) => uncoveredColumns(model, table, query, { ...one, parents: [...(one.parents ?? []), ...parents], ...(within && { within }) })))
+  }
   const full = fullModelOf(model, scope)
   const columnOf = (name?: string) => (name && Object.hasOwn(full.fields, name) ? [full.fields[name]!.column] : name ? [name] : [])
   const pinned = new Set([
-    ...columnOf(full.tenant ?? model.tenant),
+    ...(scope?.everyTenant ? [] : columnOf(full.tenant ?? model.tenant)),
     ...columnOf(full.softDelete ?? model.softDelete),
     ...pinnedColumns(scope?.rowFilter),
     ...pinnedColumns(query.filter),

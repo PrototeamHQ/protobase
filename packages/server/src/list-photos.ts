@@ -5,8 +5,8 @@ import type { Deps } from './deps'
 import { checkedSort } from './filter-input'
 import { presentFiles } from './files/present'
 import { badRequest } from './problem'
-import { readScope } from './read-scope'
-import { requestAccess, type RequestAccess } from './request-access'
+import { listsAny, readingAccess, readScope } from './read-scope'
+import type { RequestAccess } from './request-access'
 import { exposeRow } from './rows'
 import type { Row, Session } from './types'
 import { cardPhotosErrors } from './view-card-photos'
@@ -40,9 +40,9 @@ export const photosRequest = async (deps: Deps, session: Session, model: Resourc
   const named: CardPhotosModel = { resource, field, image, ...(orderBy?.trim() && { sort: orderBy }) }
   const target = deps.registry.find(resource)
   if (!target) return { photos: named }
-  const access = await requestAccess(deps, target, session)
+  const access = await readingAccess(deps, target, session)
   const models = { [resource]: access.model, [model.name]: model }
-  const usable = access.resolved.operations.list && cardPhotosErrors(named, model.name, models).length === 0
+  const usable = listsAny(access) && cardPhotosErrors(named, model.name, models).length === 0
   return usable ? { photos: named, access } : { photos: named }
 }
 
@@ -65,7 +65,7 @@ export const recordPhotos = async (deps: Deps, request: PhotosRequest, model: Re
   const sort = checkedSort(access.model, photos.sort)
   const filter = checkFilter(access.model, where.in(photos.field, keys))
   if (!filter.ok) throw new Error(`Keys of "${model.name}" do not make a filter of "${photos.resource}": ${filter.errors[0]!.message}`)
-  const scope = await readScope(access)
+  const scope = readScope(access)
   const warning = await deps.guard(access.entry, { filter: filter.filter, ...(sort && { sort }) }, { model: access.model, scope })
   const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, (trx) =>
     relatedRows(trx, access.model, { field: photos.field, values: keys, columns: photoColumns({ photos, access }), ...(sort && { sort }), limit: cardPhotoLimit }, scope),

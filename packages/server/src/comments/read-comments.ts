@@ -6,9 +6,10 @@ import type { Deps } from '../deps'
 import { parseParams } from '../params'
 import { notFound } from '../problem'
 import type { Entry } from '../registry'
-import { tenantScope } from '../tenant'
+import { ofRecordTenant } from '../tenant'
 import type { Session } from '../types'
-import { commentAccess, readableRecord } from './comment-access'
+import { fetchFirstReadable } from '../record-access'
+import { commentAccesses, recordKeyShape } from './comment-access'
 import { commentColumns, commentItem, namedUsers, type CommentRow } from './comment-item'
 import { commentsTable } from './comments-sql'
 
@@ -24,16 +25,16 @@ const defaultPageSize = 20
  * record-level rule as a get, a soft-deleted record included.
  */
 export const readComments = async (deps: Deps, entry: Entry, session: Session, key: (string | number)[], query: Record<string, string>) => {
-  const access = await commentAccess(deps, entry, session)
+  const accesses = await commentAccesses(deps, entry, session)
   const { page_size, page_token } = parseParams(params, query)
   const size = page_size || defaultPageSize
-  const tenant = tenantScope(entry, session)?.tenantValue
 
   const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
-    if (!(await readableRecord(trx, access, key, entry.model.softDelete ? 'show' : 'hide'))) return undefined
+    const readable = await fetchFirstReadable(trx, accesses, key, entry.model.softDelete ? 'show' : 'hide', (access) => recordKeyShape(access))
+    if (!readable) return undefined
     const { rows } = await sql<CommentRow>`select ${sql.raw(commentColumns)}
       from ${sql.raw(commentsTable)} as c where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
-        ${tenant === undefined ? sql`` : sql`and "tenant_id" = ${String(tenant)}`}
+        ${ofRecordTenant(entry, readable.access.session)}
         ${page_token === undefined ? sql`` : sql`and "id" < ${page_token}::bigint`}
       order by c."id" desc limit ${size + 1}`.execute(trx)
     return rows

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { f, resource, type CheckedFilter } from '@protobase/schema'
 import { uncoveredColumns } from './index-coverage'
 import type { TableIndexes } from './table-indexes'
+import type { Scope } from './scope'
 
 const messages = resource('messages').table('messages')
   .fields({ id: f.integer(), channel_id: f.relation('channels'), tenant_id: f.integer() })
@@ -68,5 +69,21 @@ describe('uncoveredColumns of a read that keeps the first rows per value', () =>
     expect(uncoveredColumns(posts, table(btree('id')), { ...sorted, filter }, { tenantValue: 1 })).toEqual([
       { field: 'channel_id', column: 'channel_id', use: 'per', need: 'btree', suggestion: 'create index on "posts" ("channel_id", "created_at")' },
     ])
+  })
+})
+
+describe('uncoveredColumns of a read beyond one tenant', () => {
+  const sort = { sort: [['id', 'asc']] as [string, 'asc'][] }
+
+  it('takes no index leading with the tenant, which a read of every tenant does not name', () => {
+    expect(uncoveredColumns(messages, table(btree('tenant_id', 'id')), sort, { tenantValue: 1 })).toEqual([])
+    expect(uncoveredColumns(messages, table(btree('tenant_id', 'id')), sort, { everyTenant: true })).toMatchObject([{ field: 'id', use: 'sort' }])
+    expect(uncoveredColumns(messages, table(btree('id')), sort, { everyTenant: true })).toEqual([])
+  })
+
+  it('needs what each of its scopes needs', () => {
+    const scopes: Scope = { anyOf: [{ tenantValue: 1 }, { everyTenant: true, parents: scope.parents }] }
+    expect(uncoveredColumns(messages, table(btree('id')), sort, scopes)).toMatchObject([{ field: 'channel_id', use: 'parent' }])
+    expect(uncoveredColumns(messages, table(btree('id'), btree('channel_id')), sort, scopes)).toEqual([])
   })
 })

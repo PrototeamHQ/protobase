@@ -1,4 +1,4 @@
-import { batchEachQuery } from '@protobase/query'
+import { batchEachQuery, shownWhereOf } from '@protobase/query'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import type { ResourceModel } from '@protobase/schema'
@@ -8,10 +8,10 @@ import { quoteIdent } from '../changes/capture-sql'
 import type { Deps } from '../deps'
 import { parseParams } from '../params'
 import { notFound } from '../problem'
-import { fetchReadable } from '../fetch-readable'
+import { fetchFirstReadable, recordAccesses } from '../record-access'
 import type { Entry } from '../registry'
-import { requestAccess, requireOperation } from '../request-access'
-import { tenantScope } from '../tenant'
+import { requireOperation, type RequestAccess } from '../request-access'
+import { ofRecordTenant } from '../tenant'
 import { sourceOfVia } from '../sync/sync-via'
 import type { Row, Session } from '../types'
 import { namesOf } from './names-of'
@@ -45,6 +45,12 @@ const defaultPageSize = 20
 
 // Who a caller without a token is in a history, such as someone who sent a public form.
 const visitorName = 'Visitor'
+
+// A change holds a relation's key as it was, whoever may read that record, so a reader shown it on some rows only sees none
+const historyModel = ({ readable, model }: RequestAccess): ResourceModel => {
+  const partly = (name: string) => Object.hasOwn(model.fields, name) && shownWhereOf(model.fields[name]!) !== undefined
+  return { ...readable, fields: Object.fromEntries(Object.entries(readable.fields).filter(([name]) => !partly(name))) }
+}
 
 const picked = (row: Row | null, names: ReadonlySet<string>) => (row ? Object.fromEntries(Object.entries(row).filter(([name]) => names.has(name))) : undefined)
 
@@ -84,26 +90,29 @@ export const readHistory = async (deps: Deps, entry: Entry, session: Session, ke
   if (!schema || !entry.model.history) throw notFound(`${entry.name} keeps no history`)
   const { page_size, page_token } = parseParams(params, query)
   const size = page_size || defaultPageSize
-  const access = await requestAccess(deps, entry, session)
-  requireOperation(access, 'read')
-  const keyFields = access.full.primaryKey.map((part) => access.full.fields[part]!)
-  const tenant = tenantScope(entry, session)?.tenantValue
+  const accesses = await recordAccesses(deps, entry, session)
+  requireOperation(accesses[0], 'read')
+  const keyFields = entry.model.primaryKey.map((part) => entry.model.fields[part]!)
   const table = sql.raw(`${quoteIdent(schema)}."history"`)
 
-  const rows = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
-    if (!(await fetchReadable(trx, access, key, entry.model.softDelete ? 'show' : 'hide', { fields: keyFields }))) return undefined
+  const found = await batchEachQuery(deps.db, { readOnly: true, timeoutMs: deps.statementTimeoutMs }, async (trx) => {
+    const readable = await fetchFirstReadable(trx, accesses, key, entry.model.softDelete ? 'show' : 'hide', () => ({ fields: keyFields }))
+    if (!readable) return undefined
+    const { access } = readable
     const { rows } = await sql<HistoryRow>`select "id"::text as id, to_char("at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, "operation", "changed", "before", "after", "actor_id", "via", "database_role"
       from ${table} as h where "resource" = ${entry.name} and "record_key" = ${encodeKey(key)}
-        ${tenant === undefined ? sql`` : sql`and "tenant_id" = ${String(tenant)}`}
+        ${ofRecordTenant(entry, access.session)}
         ${page_token === undefined ? sql`` : sql`and "id" < ${page_token}::bigint`}
       order by h."id" desc limit ${size + 1}`.execute(trx)
-    return rows
+    return { access, rows }
   })
-  if (!rows) throw notFound(`No ${entry.name} with this key`)
+  if (!found) throw notFound(`No ${entry.name} with this key`)
+  const { access, rows } = found
+  const readable = historyModel(access)
   const page = rows.slice(0, size)
   const names = await namesOf(deps, page.map((row) => row.actor_id))
   return {
-    items: page.flatMap((row) => shown(row, access.readable, names)),
+    items: page.flatMap((row) => shown(row, readable, names)),
     next_page_token: rows.length > size ? page.at(-1)!.id : '',
   }
 }

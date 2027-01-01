@@ -15,6 +15,8 @@ afterAll(async () => {
 })
 
 const scope = { tenantValue: 1 }
+// The modules' tables hold the organization's id as text.
+const ordersScope = { tenantValue: '1' }
 const rows = async (query: string) => [...(await pg.unsafe(query))]
 
 // What only statistics on a million rows show: the planner's estimates and seeking by them, on the ERP at the medium
@@ -25,8 +27,8 @@ describe.skipIf(!reachable)('query statistics on the medium erp database', () =>
     const tableWide = await estimateCount(db, allOrders)
     expect(Math.abs(tableWide - exact)).toBeLessThan(exact * 0.05)
     const filter = check(orders, 'status = "shipped"')
-    const estimate = await estimateCount(db, orders, filter, scope)
-    const filteredExact = await exactCount(db, orders, filter, scope)
+    const estimate = await estimateCount(db, orders, filter, ordersScope)
+    const filteredExact = await exactCount(db, orders, filter, ordersScope)
     expect(estimate).toBeGreaterThan(filteredExact * 0.5)
     expect(estimate).toBeLessThan(filteredExact * 2)
   })

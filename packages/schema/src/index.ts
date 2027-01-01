@@ -227,6 +227,7 @@ export type {
   CapabilityLimit,
   Rule,
   ActionCapability,
+  AllOrganizationsCapability,
   Capability,
   CapabilityAction,
   CapabilityScope,
@@ -243,6 +244,7 @@ export type {
   AccessUser,
   FieldAccess,
   FieldRule,
+  WithoutOrganizationRule,
 } from './access'
 export type {
   AssistantTone,
