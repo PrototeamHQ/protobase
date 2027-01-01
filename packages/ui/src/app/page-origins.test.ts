@@ -81,6 +81,16 @@ describe('a page the browser brings back', () => {
     expect(old.resume()).toBe(false)
   })
 
+  it('works from memory without a session storage, and cannot resume, as nothing says who used the tab meanwhile', () => {
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    const origins = createPageOrigins({ getItem: blocked, setItem: blocked, removeItem: blocked })
+    origins.save('a', sams)
+    expect(origins.originOf('a')).toEqual(sams)
+    expect(origins.resume()).toBe(false)
+  })
+
   it('takes over what the same reader did meanwhile', () => {
     const { old, meanwhile } = documents()
     meanwhile.save('a', sams)

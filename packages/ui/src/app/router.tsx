@@ -30,7 +30,7 @@ type RouterValue = {
    * scrolled now, for a change within the page, such as a choice its address holds, instead of at the top.
    */
   navigate: (to: string, options?: NavigateOptions) => void
-  /** Goes back to a path below the base path: as the browser's Back when the page before is that path, else as `navigate`. */
+  /** Goes back to a path below the base path: as the browser's Back when the page before is at that address, its query included, else as `navigate`. */
   back: (to: string) => void
   /** Whether `back` to that path takes the browser's Back: whether the entry behind this one in history is that page. */
   backIsHistory: (to: string) => boolean
@@ -78,14 +78,11 @@ const browserUrl = () => `${window.location.pathname}${window.location.search}`
 /** A change of page waiting for the person's answer; `inputLost` when a guard's input would be gone, not kept. */
 type Pending = (PendingLink | { kind: 'history'; delta: number } | { kind: 'reload' }) & { inputLost: boolean }
 
-const pathOf = (url: string) => new URL(url, 'http://local').pathname
-
 /**
- * `protobasePrevious` is the path of the page this entry was opened from, and `protobasePreviousEntry` that page's entry,
- * so going back to it can take the browser's Back. Nothing here can be cleared when someone signs out, so it holds no
+ * `protobasePreviousEntry` is the entry this one was opened from, so going back to it can take the browser's Back. Nothing here can be cleared when someone signs out, so it holds no
  * filters or titles: an entry's origin is kept by its id, in `createPageOrigins`.
  */
-type HistoryState = { protobaseIndex?: number; protobaseEntry?: string; protobasePrevious?: string; protobasePreviousEntry?: string }
+type HistoryState = { protobaseIndex?: number; protobaseEntry?: string; protobasePreviousEntry?: string }
 const historyState = () => (window.history.state as HistoryState | null) ?? {}
 
 /** Our place in the browser history, so a back or forward press can be told apart and, if needed, undone. */
@@ -208,9 +205,8 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       origins.save(entry, originOf(full, replace, { url: current.current.url, here: trailFromHere.current, origin: origins.originOf(current.current.entry) }))
       if (!memory) {
         position.current += replace ? 0 : 1
-        const state = historyState()
-        const previous = replace ? { protobasePrevious: state.protobasePrevious, protobasePreviousEntry: state.protobasePreviousEntry } : { protobasePrevious: pathOf(current.current.url), protobasePreviousEntry: current.current.entry }
-        window.history[replace ? 'replaceState' : 'pushState']({ protobaseIndex: position.current, protobaseEntry: entry, ...previous }, '', full)
+        const previous = replace ? historyState().protobasePreviousEntry : current.current.entry
+        window.history[replace ? 'replaceState' : 'pushState']({ protobaseIndex: position.current, protobaseEntry: entry, protobasePreviousEntry: previous }, '', full)
       }
       rememberScroll()
       if (keepScroll) places.save(entry, window.scrollY)
@@ -229,20 +225,14 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     [basePath, go],
   )
 
-  // The entry behind this one is the page it was opened from, which each entry holds (`protobasePrevious`), at the URL
-  // that entry has now where this page saw it change. Its path alone could lead to another reader's filters, so it counts
-  // only with this entry's origin, which is this reader's. A target with filters is that page only with the same ones.
+  // The entry behind this one is the page it was opened from, which each entry names (`protobasePreviousEntry`), at the URL
+  // this page saw it have last. Not seen since a reload, its filters are not known, so it is not taken for the target.
   const backIsHistory = useCallback(
     (to: string) => {
-      if (memory) return false
-      const state = historyState()
-      const seen = state.protobasePreviousEntry && entryUrls.current.get(state.protobasePreviousEntry)
-      const previous = seen ?? (origins.originOf(current.current.entry) && state.protobasePrevious)
-      const target = `${basePath}${to}`
-      if (previous === undefined || pathOf(previous) !== pathOf(target)) return false
-      return !seen || !target.includes('?') || seen === target
+      const previous = memory ? undefined : historyState().protobasePreviousEntry
+      return previous !== undefined && entryUrls.current.get(previous) === `${basePath}${to}`
     },
-    [memory, basePath, origins],
+    [memory, basePath],
   )
 
   const back = useCallback(
