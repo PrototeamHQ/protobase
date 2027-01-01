@@ -95,7 +95,7 @@
       {"sql":"select to_regclass($1)::oid as oid","params":["\"notifications\".\"devices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[[null]]}},
       {"repeated":0},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"notifications\".\"devices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:1}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:1}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:1}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
         ["id","1"],
         ["user_id","2"],
         ["kind","3"],
@@ -134,7 +134,7 @@
         ["user_agent"]
       ]}},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"push\".\"targets\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:2}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:2}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:2}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
         ["target_id","1"],
         ["owner_id","2"],
         ["kind","3"],
@@ -162,7 +162,7 @@
       {"repeated":1},
       {"sql":"alter table push.targets drop column session_id","result":{"command":"ALTER","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"push\".\"targets\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:3}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:3}}"],"result":{"command":"SELECT","rowCount":11,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:3}}"],"result":{"command":"SELECT","rowCount":11,"columns":[["name",19],["num",21]],"rows":[
         ["target_id","1"],
         ["owner_id","2"],
         ["kind","3"],
@@ -177,7 +177,7 @@
       ]}},
       {"sql":"alter table push.targets add column session_id text, drop constraint targets_kind_check, drop constraint targets_check,\n      add constraint targets_kind_check check (kind in ('web', 'apns', 'fcm')),\n      add constraint targets_check check ((kind = 'web' and p256dh is not null and auth is not null and environment is null and app_id is null)\n        or (kind = 'apns' and p256dh is null and auth is null and environment is not null and app_id is not null)\n        or (kind = 'fcm' and p256dh is null and auth is null and environment is null))","result":{"command":"ALTER","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"push\".\"targets\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:3}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:3}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:3}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
         ["target_id","1"],
         ["owner_id","2"],
         ["kind","3"],
@@ -201,7 +201,7 @@
     "the devices table > is refused by the baseline naming a missing column and a missing unique index on the token#0": [
       {"repeated":0},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"notifications\".\"devices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:4}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:4}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:4}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
         ["id","1"],
         ["user_id","2"],
         ["kind","3"],
@@ -221,7 +221,7 @@
       ]}},
       {"sql":"drop index notifications.devices_token_idx","result":{"command":"DROP","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"notifications\".\"devices\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:4}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:4}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:4}}"],"result":{"command":"SELECT","rowCount":12,"columns":[["name",19],["num",21]],"rows":[
         ["id","1"],
         ["user_id","2"],
         ["kind","3"],

@@ -42,7 +42,7 @@
       {"sql":"select title, read_at from notifications.history where user_id = $1 order by title","params":["Nxhmtzn1slVwgAyOCdgOAJFyVMDCrCe3"],"result":{"command":"SELECT","rowCount":1,"columns":[["title",25],["read_at",1184]],"rows":[["Bob",null]]}},
       {"sql":"alter table notifications.history drop constraint history_user_id_fkey","result":{"command":"ALTER","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1)::oid as oid","params":["\"notifications\".\"history\""],"result":{"command":"SELECT","rowCount":1,"columns":[["oid",26]],"rows":[["{{oid:1}}"]]}},
-      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped","params":["{{oid:1}}"],"result":{"command":"SELECT","rowCount":8,"columns":[["name",19],["num",21]],"rows":[
+      {"sql":"select attname as name, attnum as num from pg_attribute where attrelid = $1 and attnum > 0 and not attisdropped order by attnum","params":["{{oid:1}}"],"result":{"command":"SELECT","rowCount":8,"columns":[["name",19],["num",21]],"rows":[
         ["id","1"],
         ["user_id","2"],
         ["title","3"],
