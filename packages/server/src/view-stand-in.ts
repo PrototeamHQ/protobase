@@ -1,5 +1,5 @@
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { textPlaceholders } from '@protobase/schema/internal'
+import { navEntries, textPlaceholders } from '@protobase/schema/internal'
 
 const docs = 'https://docs.protobase.net/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view'
 
@@ -20,7 +20,7 @@ const standInReason = (view: ViewModel, model: ResourceModel, keyFields: Readonl
   const lookup = view.title === undefined ? undefined : model.lookups?.[view.title]?.lookup ?? model.fields[view.title]?.lookup
   const namedBy = lookup && lookup.from === undefined ? lookup.via : view.title
   if (namedBy !== undefined && keyFields.has(namedBy)) return `their title "${view.title}" is that record's`
-  if (view.nav?.recent && !view.nav.hidden) return 'the sidebar lists them under nav.recent'
+  if (navEntries(view).some(({ entry: { nav } }) => nav?.recent && !nav.hidden)) return 'the sidebar lists them under nav.recent'
   return
 }
 

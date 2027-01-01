@@ -14,7 +14,7 @@ const participants = resource('call_participants')
     id: f.integer(),
     call_id: f.relation('calls').filterable(),
     queue_id: f.relation('queues').optional(),
-    user_id: f.text(),
+    user_id: f.text().filterable(),
     note: f.text(),
     caller: f.text().lookup({ via: 'call_id', field: 'caller' }),
     queue_name: f.text().lookup({ via: 'queue_id', field: 'name' }),
@@ -30,6 +30,11 @@ describe('standInErrors', () => {
     expect(standInErrors(own.nav({ recent: { limit: 5 } }).recordOpens(openCall).toModel(), model)).toEqual([
       'recordOpens: its records open "calls" records and stand in for them, as the sidebar lists them under nav.recent, so the filters, actions and links of "calls" do not apply to them. List "calls" itself with a filter instead: https://docs.protobase.net/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view',
     ])
+  })
+
+  it('refuses records the sidebar lists under a named list only', () => {
+    const named = own.nav({ hidden: true }).recordOpens(openCall).namedList('noted', (v) => v.names({ singular: 'Note', plural: 'Notes' }).nav({ recent: { limit: 5 } }))
+    expect(standInErrors(named.toModel(), model)).toEqual([expect.stringContaining('as the sidebar lists them under nav.recent')])
   })
 
   it('refuses records titled by the record they open, by its relation or a lookup through it', () => {
@@ -75,12 +80,13 @@ describe('standInErrors', () => {
     expect(() => checkViews(registry, [standIn])).toThrow(once)
   })
 
-  it('takes the subset as a filtered list of the resource itself', () => {
+  it('takes the subset as a filtered list of the resource itself, also through related records', () => {
+    const filter = 'related(id, call_participants.call_id, (user_id = @user.id))'
     const mine = view<typeof calls>('calls')
       .title((r) => r.caller)
       .nav({ recent: { filter: 'answered_by = @user.id' } })
-      .namedList('mine', (v) => v.names({ singular: 'Call', plural: 'My calls' }).list((r) => ({ columns: [r.caller], filter: 'answered_by = @user.id' })))
+      .namedList('mine', (v) => v.names({ singular: 'Call', plural: 'My calls' }).nav({ recent: { filter } }).list((r) => ({ columns: [r.caller], filter })))
       .toModel(calls.toModel())
-    expect(() => checkViewQueries([calls.toModel()], [mine])).not.toThrow()
+    expect(() => checkViewQueries([calls.toModel(), model], [mine])).not.toThrow()
   })
 })
