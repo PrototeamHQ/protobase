@@ -32,6 +32,8 @@ export type AppOptions = {
   companies?: boolean
   /** Whether changes of a contact made here are sent back, and contacts made here are made there. Default true. */
   push?: boolean
+  /** Whether contacts made here are made there. Default true. */
+  creates?: boolean
   /** Whether the records to send are read first. Default true. */
   readFirst?: boolean
   /** Whether the app reads why a write was refused. Default true. */
@@ -42,6 +44,8 @@ export type AppOptions = {
   users?: boolean
   /** Whether each change sent leaves a link in the source's `internal` field. */
   stamp?: boolean
+  /** Whether requests are signed in to as the person themselves. */
+  ownSignIn?: boolean
   conflict?: SyncConflict
   resourceConflict?: SyncConflict
   scoreConflict?: SyncConflict
@@ -83,9 +87,9 @@ const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.t
   }
 }
 
-const pushes = ({ resourceConflict, readsRefusals = true, refusal = ({ body: { error, field } }) => ({ reason: error, ...(field && { fields: { [field]: error } }) }) }: AppOptions): SyncPush => ({
+const pushes = ({ resourceConflict, creates = true, readsRefusals = true, refusal = ({ body: { error, field } }) => ({ reason: error, ...(field && { fields: { [field]: error } }) }) }: AppOptions): SyncPush => ({
   update: ({ key, body, user }) => ({ method: 'PATCH', path: `contacts/${key}`, body, ...(user && { headers: { 'x-person': user.id } }) }),
-  create: { key: 'record.id', request: ({ id, body, user }) => ({ method: 'POST', path: 'contacts', body: { id, ...body }, ...(user && { headers: { 'x-person': user.id } }) }) },
+  ...(creates && { create: { key: 'record.id', request: ({ id, body, user }) => ({ method: 'POST', path: 'contacts', body: { id, ...body }, ...(user && { headers: { 'x-person': user.id } }) }) } }),
   ...(resourceConflict && { conflict: resourceConflict }),
   ...(readsRefusals && { refusal }),
 })
@@ -104,7 +108,7 @@ const resources = (url: string, options: AppOptions) => {
     headers: ({ user }) => ({ authorization: 'Bearer mock', ...(user && { 'x-signed-in': user.email }) }),
     ...(conflict && { conflict }),
     ...(stamp && { stamp: ({ url: link }: { url: string }) => ({ internal: link }) }),
-    ...(users && { users: { path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
+    ...(users && { users: { ...(options.ownSignIn && { ownSignIn: true }), path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
   })
   const bare = resource('companies').table('companies')
     .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional(), number: f.integer().optional().formula('id + 1000') })

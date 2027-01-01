@@ -62,7 +62,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('people with an account 
   })
 
   it('gives a change back to its author when the source lets them not make it, or takes their sign-in no more, and another may send it', async () => {
-    const { app, crm, theirs, id } = await openWithContact({ forbids: (author) => (author === 'p2' ? { why: 'Ben may not edit contacts' } : undefined) }, { users: true })
+    const { app, crm, theirs, id } = await openWithContact({ forbids: (author) => (author === 'p2' ? { why: 'Ben may not edit contacts' } : undefined) }, { users: true, ownSignIn: true })
     await app.save(id, { score: 5 }, 'user-ben')
     await app.settled()
     expect(await app.issues()).toMatchObject([{ kind: 'forbidden', field: 'score', reason: 'Ben may not edit contacts', changed_by: 'user-ben' }])
@@ -75,5 +75,20 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('people with an account 
     await app.settle(id, { score: 'ours', phone: 'ours' }, 'user-ada')
     await app.settled()
     expect(crm.records.contacts.get(theirs.id)).toMatchObject({ score: 5, phone: '2', author: 'p1' })
+  })
+
+  it('holds everyone\'s changes when the app\'s own token does not work, though each names its person', async () => {
+    const { app, crm, theirs, id } = await openWithContact({}, { users: true, readFirst: false })
+    // Who our people are is known by then, so the change is the first request.
+    await app.save(id, { score: 5 }, 'user-ben')
+    await app.settled()
+    crm.behaviour.tokenRevoked = true
+    await app.save(id, { phone: '2' }, 'user-ben')
+    await app.settled()
+    expect(await app.pending()).toContainEqual(expect.objectContaining({ field: 'phone', state: 'waiting' }))
+    expect((await app.recordSync(id)).held).toBe(true)
+    crm.behaviour.tokenRevoked = false
+    await app.poll()
+    expect(crm.records.contacts.get(theirs.id)).toMatchObject({ phone: '2', author: 'p2' })
   })
 })

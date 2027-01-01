@@ -27,6 +27,16 @@ describe('asking a source', () => {
     await expect(asked).rejects.toMatchObject({ name: 'SourceError', kind: 'failed', unreachable: true, message: 'GET contacts: the token could not be renewed' })
   })
 
+  it('takes a 401 to be about the app, also in a person\'s name, unless people have a sign-in of their own', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 }))
+    const ben = { id: 'p2', email: 'ben@crm.test', userId: 'user-ben' }
+    const kindFor = (ownSignIn: boolean | undefined, user?: typeof ben) => {
+      const source = syncSource({ name: 'crm', url: 'https://crm.test', every: '1 minute', headers: ({ user: as }) => ({ authorization: 'Bearer mock', nonce: crypto.randomUUID(), ...(as && { as: as.id }) }), users: { path: 'people', rows: 'people', id: 'id', email: 'mail', ...(ownSignIn !== undefined && { ownSignIn }) } })
+      return sourceClient(source).send({ method: 'PATCH', path: 'contacts/1' }, new AbortController().signal, user).then(() => undefined, (error: SourceError) => error.kind)
+    }
+    expect(await Promise.all([kindFor(undefined, ben), kindFor(false, ben), kindFor(true), kindFor(true, ben)])).toEqual(['failed', 'failed', 'failed', 'refused'])
+  })
+
   it('is no failure of the source when the app itself stops', async () => {
     const asked = sourceClient(sourceAt('https://crm.test', failingHeaders)).read('contacts', {}, AbortSignal.abort())
     await expect(asked).rejects.not.toBeInstanceOf(SourceError)

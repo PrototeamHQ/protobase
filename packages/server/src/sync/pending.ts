@@ -2,7 +2,7 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { overlapMs } from './overlap'
 import { logging } from './sync-log'
-import type { Synced } from './synced'
+import { keyValue, type Synced } from './synced'
 
 /** Whether a resource has changes to send; one on its way counts, as the job that sends it may have died. */
 export const hasWaiting = async (db: Db, { name }: Synced) =>
@@ -12,10 +12,11 @@ export const hasWaiting = async (db: Db, { name }: Synced) =>
 export const forgetConfirmed = (db: Db, synced: Synced, since: Date) =>
   sql`delete from "sync"."pending" where "resource" = ${synced.name} and "state" = 'confirmed' and "confirmed_at" < ${new Date(since.getTime() - overlapMs(synced))}`.execute(db)
 
-/** Drops the changes of fields the app no longer sends back, which nobody could settle. */
+/** Drops the changes the app no longer sends back, which nobody could settle: of a field, or of records made here. */
 export const dropUnsent = (db: Db, synced: Synced) =>
-  sql`with p as (delete from "sync"."pending" where "resource" = ${synced.name} and not "field" = any(${synced.pushed}) returning *)
-    ${logging(synced, 'withdrawn', sql`p where p."state" <> 'confirmed'`, { reason: sql`'The app no longer sends this field'` })}`.execute(db)
+  sql`with p as (delete from "sync"."pending" where "resource" = ${synced.name} and (not "field" = any(${synced.pushed})
+      or (${synced.sync.push?.create === undefined} and exists (select 1 from ${synced.table} t where t.${sql.id(synced.key)} = ${keyValue(synced, sql`"pending"."key"`)} and t.${sql.id(synced.remote)} is null))) returning *)
+    ${logging(synced, 'withdrawn', sql`p where p."state" <> 'confirmed'`, { reason: sql`case when p."field" = any(${synced.pushed}) then 'The app no longer makes records there' else 'The app no longer sends this field' end` })}`.execute(db)
 
 /** Has changes wait again that were on their way for longer than their request may take, as the process that sent them died. */
 export const takeBackStuck = (db: Db, synced: Synced, timeoutMs: number) =>

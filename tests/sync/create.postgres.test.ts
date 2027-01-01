@@ -63,6 +63,65 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('making a record of ours
     await expect(app.settle(mine, { email: 'theirs' })).rejects.toThrow('not-in-source')
   })
 
+  it('makes it once when two jobs send at the same time', async () => {
+    const { app, crm, id } = await openWithContact()
+    const [{ id: company }] = await app.all(sqlOf(`insert into companies (name) values ('Only here') returning id`)) as [{ id: number }]
+    const held = crm.hold((request) => request.startsWith('PATCH'))
+    // One job finds both records to send, and is held at the first.
+    await app.all(sqlOf(`update contacts set phone = '2' where id = ${id}; insert into contacts (email, company_id) values ('ours@app.test', ${company}); update sync.pending set changed_at = changed_at - interval '1 minute' where "key" = '${id}'`))
+    await held.arrived
+    // Another makes the second one meanwhile, all but its company.
+    await app.all(sqlOf(`update contacts set score = 2 where email = 'ours@app.test'`))
+    const given = async () => (await app.all(sqlOf(`select external_id from contacts where email = 'ours@app.test'`)))[0]!.external_id
+    await expect.poll(given, { timeout: 10_000 }).not.toBeNull()
+    const sending = async () => (await app.all(sqlOf(`select 1 from jobs.job where name = 'sync.push' and state = 'active'`))).length
+    await expect.poll(sending, { timeout: 10_000 }).toBe(1)
+    const first = await given()
+    await app.all(sqlOf(`update companies set external_id = 'late' where id = ${company}; update sync.pending set next_at = now() where "field" = 'company_id'`))
+    held.release()
+    await app.settled()
+    expect(crm.writes().filter(({ method }) => method === 'POST')).toHaveLength(1)
+    expect(await given()).toBe(first)
+    expect(crm.records.contacts.get(first)).toMatchObject({ email: 'ours@app.test', company: { id: 'late' } })
+  })
+
+  it('leaves a record alone that came in after ours was refused, also when the source then answers with that one', async () => {
+    const app = await open({ mergesByEmail: true, refuses: (body) => (body.email === 'none' ? { why: 'No such address' } : undefined) })
+    await app.poll()
+    const mine = await app.add({ email: 'none', score: 3 })
+    await app.settled()
+    const theirs = app.crm.create('contacts', { email: 'two@crm.test' })
+    await app.poll()
+    const { id } = await app.contact(theirs.id)
+    await app.save(id, { note: 'a note' })
+    await app.save(mine, { email: 'two@crm.test' })
+    await app.settled()
+    expect(await app.all(sqlOf('select id, external_id, note from contacts order by id'))).toEqual([{ id: mine, external_id: null, note: null }, { id, external_id: theirs.id, note: 'a note' }])
+    expect(await app.issues()).toContainEqual(expect.objectContaining({ field: 'email', reason: 'It has this record already, and that one is here too' }))
+  })
+
+  it('drops what waits of it once the app makes no records there any more', async () => {
+    const app = await open({ failsWrites: true })
+    await app.poll()
+    await app.add(ours)
+    await app.settled()
+    expect(await app.pending()).toMatchObject([{ state: 'waiting' }, { state: 'waiting' }, { state: 'waiting' }])
+    await app.restart({ creates: false })
+    await app.poll()
+    expect(await app.pending()).toEqual([])
+    expect((await app.log()).at(-1)).toMatchObject({ event: 'withdrawn', reason: 'The app no longer makes records there' })
+  })
+
+  it('forgets the id it was to be made with when it is deleted here', async () => {
+    const app = await open({ refuses: () => ({ why: 'No' }) })
+    await app.poll()
+    const mine = await app.add(ours)
+    await app.settled()
+    expect(await app.all(sqlOf('select "key" from sync.creations'))).toEqual([{ key: String(mine) }])
+    await app.remove(mine)
+    expect(await app.all(sqlOf('select "key" from sync.creations'))).toEqual([])
+  })
+
   it('makes a record from before anything was sent whole, with the first change of it', async () => {
     const app = await open()
     await app.poll()

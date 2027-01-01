@@ -12,7 +12,8 @@ export const trackVersion = 1
 /**
  * `sync.track()`, the trigger that keeps a change made here for its source, in the transaction that makes it, and
  * queues the job that sends it. What the sync itself wrote, which the `via` of the actor tells, is skipped. A change
- * typed back before it left is none any more, and neither is one of a record deleted here. Its arguments: the resource,
+ * typed back before it left is none any more, and neither is one of a record deleted here. One the source refused is a
+ * conflict once it changes here, if the source changed the field too. Its arguments: the resource,
  * the sync's `via`, the columns of the key and of the source's id, the fields and their columns, whether records made
  * here go to the source, and the setting that holds the actor.
  */
@@ -34,8 +35,8 @@ begin
     on conflict ("resource", "key", "field") do update set
       "old_value" = case when p."state" = 'confirmed' then p."new_value" else p."old_value" end, "new_value" = excluded."new_value",
       "actor" = excluded."actor", "transaction" = excluded."transaction", "changed_at" = now(), "next_at" = now(), "attempts" = 0,
-      "state" = case when p."state" in ('sending', 'conflict') then p."state" else 'waiting' end, "error" = null, "refusal" = null, "ignored_at" = null,
-      "opened_at" = case when p."state" = 'conflict' then p."opened_at" end;
+      "state" = case when p."state" in ('sending', 'conflict') then p."state" when p."source_value" is not null then 'conflict' else 'waiting' end, "error" = null, "refusal" = null, "ignored_at" = null,
+      "opened_at" = case when p."source_value" is not null then p."opened_at" end;
     if not found then return null; end if;
   end if;
   with gone as (delete from "sync"."pending" where "resource" = TG_ARGV[0] and "key" = record_key
@@ -43,7 +44,11 @@ begin
     insert into "sync"."log" ("source", "resource", "event", "record_key", "field", "change", "transaction", "attempt", "old_value", "new_value", "source_value", "actor", "reason")
       select substr(TG_ARGV[1], 6), g."resource", 'withdrawn', g."key", g."field", g."id", g."transaction", g."attempts", g."old_value", g."new_value", g."source_value", g."actor",
         case when TG_OP = 'DELETE' then 'The record was deleted here' end from gone g where g."state" <> 'confirmed';
-  if TG_OP <> 'DELETE' then perform "${jobsSchema}".enqueue('${pushJobName}', jsonb_build_object('resource', TG_ARGV[0]), null, TG_ARGV[0]); end if;
+  if TG_OP = 'DELETE' then
+    delete from "sync"."creations" where "resource" = TG_ARGV[0] and "key" = record_key;
+  else
+    perform "${jobsSchema}".enqueue('${pushJobName}', jsonb_build_object('resource', TG_ARGV[0]), null, TG_ARGV[0]);
+  end if;
   return null;
 end
 $track$;

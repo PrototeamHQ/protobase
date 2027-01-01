@@ -40,9 +40,13 @@ describe('settle', () => {
     expect(settle(met('conflict', { hasKept: true, isOld: true }), 'ask')).toEqual({ over: false, becomes: { state: 'waiting' }, event: 'over' })
   })
 
+  it('never lets a change go that waits while the source has another value', () => {
+    expect(settle(met('waiting', { hasKept: true, isKept: true }), 'ask')).toMatchObject({ over: false, becomes: { state: 'conflict' } })
+  })
+
   it('keeps a refused change refused, beside what the source has now', () => {
     expect(settle(met('failed'), 'ask')).toEqual({ over: false, becomes: { state: 'failed', takes: 'source_value' }, event: 'conflict' })
-    expect(settle(met('failed'), 'ours')).toEqual({ over: false, becomes: { state: 'failed', takes: 'source_value' }, event: 'conflict' })
+    expect(settle(met('failed'), 'ours')).toEqual({ over: false, becomes: { state: 'failed', takes: 'old_value' } })
     expect(settle(met('failed', { hasKept: true, isOld: true }), 'ask')).toEqual({ over: false, becomes: { state: 'failed' } })
     expect(settle(met('failed', { isOld: true }), 'ask')).toEqual({ over: false })
   })

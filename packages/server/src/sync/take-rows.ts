@@ -89,13 +89,16 @@ export const takeChanged = async (trx: Db, synced: Synced, taking: Taking, given
   if (synced.pushed.length > 0) {
     // Ours is compared with values of the columns, so a row that has one that is none is left out of that first.
     unfit.push(...(await writeEach(trx, without(rows, unfit), (some) => readAsColumns(trx, synced, some))))
-    await settlePending(trx, synced, without(rows, unfit), requestedAt)
   }
   const refused = await writeAs(trx, synced, taking, without(rows, unfit), async (some) => {
+    // With the rows, so what becomes of ours is undone with a row that is refused.
+    if (synced.pushed.length > 0) await settlePending(trx, synced, some, requestedAt)
     await restoreRows(trx, synced, some.map((row) => row.key))
     await updateRows(trx, synced, some)
     await insertRows(trx, synced, some)
   })
+  const notTaken = new Set(refused.map((one) => one.remote_key))
+  if (synced.pushed.length > 0 && notTaken.size > 0) await settlePending(trx, synced, rows.filter((row) => notTaken.has(row.key)), requestedAt, { refused: true })
   await markSeen(trx, synced, keys)
   await keepNotes(trx, synced, keys, rows, [...problems, ...unfit, ...refused])
 }

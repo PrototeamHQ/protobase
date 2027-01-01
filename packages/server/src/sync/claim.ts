@@ -11,10 +11,10 @@ const batch = 50
 export type Due = { key: string; remote_key: string | null; actor: string | null }
 
 /**
- * What is sent of a record: its `changes`, by field, whose they are, the transaction that made the last of them, and, for
- * one to make there, the id it is sent with (`createAs`).
+ * What is sent of a record: its `changes`, by field, whose they are, the transaction that made the last of them, and its
+ * id in the source or, for one to make there, the id it is sent with (`createAs`).
  */
-export type Claimed = { changes: Record<string, unknown>; actor: string | null; transaction: string; createAs?: string }
+export type Claimed = { changes: Record<string, unknown>; actor: string | null; transaction: string } & ({ remote_key: string } | { createAs: string })
 
 type Value = { field: string; value: string }
 const byField = (rows: readonly Value[]) => Object.fromEntries(rows.map((row) => [row.field, parseExactJson(row.value)]))
@@ -42,10 +42,13 @@ const addRest = (trx: Db, synced: Synced, key: string) => {
 /**
  * Takes the waiting changes of a record for sending; undefined when another job did. Where the source knows our users,
  * those of one person, and the others' in the next request, but a record to make goes whole, with the same id on each try.
+ * Whether it is to be made is read here, as another job may have made it since the due ones were read.
  */
-export const claim = (db: Db, synced: Synced, { key, remote_key, actor }: Due) =>
+export const claim = (db: Db, synced: Synced, { key, actor }: Due) =>
   db.transaction().execute(async (trx): Promise<Claimed | undefined> => {
     await lockSynced(trx, synced)
+    const { rows: [record] } = await sql<{ remote_key: string | null }>`select t.${sql.id(synced.remote)}::text as remote_key from ${synced.table} t where t.${sql.id(synced.key)} = ${keyValue(synced, sql`${key}::text`)}`.execute(trx)
+    const remote_key = record?.remote_key ?? null
     if (remote_key === null) await addRest(trx, synced, key)
     const one = synced.sync.source.users !== undefined && remote_key !== null
     const { rows } = await sql<Value & { transaction: string }>`with p as (update "sync"."pending" p set "state" = 'sending', "sent_value" = "new_value", "claimed_at" = now(), "attempts" = "attempts" + 1
@@ -54,7 +57,7 @@ export const claim = (db: Db, synced: Synced, { key, remote_key, actor }: Due) =
       logged as (${logging(synced, 'sent', sql`p`)}) select "field", "new_value"::text as value, "transaction"::text as transaction from p order by "changed_at", "id"`.execute(trx)
     if (rows.length === 0) return
     const claimed = { changes: byField(rows), actor, transaction: rows.at(-1)!.transaction }
-    if (remote_key !== null) return claimed
+    if (remote_key !== null) return { ...claimed, remote_key }
     const { rows: [creation] } = await sql<{ id: string }>`insert into "sync"."creations" as c ("resource", "key") values (${synced.name}, ${key}) on conflict ("resource", "key") do update set "key" = excluded."key" returning "id"`.execute(trx)
     return { ...claimed, createAs: creation!.id }
   })

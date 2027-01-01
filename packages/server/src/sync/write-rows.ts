@@ -38,13 +38,14 @@ export const updateRows = async (trx: Db, synced: Synced, rows: readonly MappedR
   for (const some of alike.values()) await updateColumns(trx, synced, columnsOf(synced).filter((column) => !some[0]!.keeps?.includes(column)), some)
 }
 
-/** Adds the records that are not here. An insert that finds one would use up a key of the table each time, so they are left out first. What comes in while a record made here is on its way may be that one, so it is noted there. */
+/** Adds the records that are not here. An insert that finds one would use up a key of the table each time, so they are left out first. What comes in while a record made here is on its way may be that one, so it is noted there, but not while it waits for a person. */
 export const insertRows = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
   const columns = [synced.remote, ...columnsOf(synced)].map((name) => sql.id(name))
   const remote = sql.id(synced.remote)
   await sql`with made as (insert into ${synced.table} (${sql.join(columns)}) select ${sql.join(columns.map((column) => sql`v.${column}`))} from ${recordset(synced, rows)}
     where not exists (select 1 from ${synced.table} t where t.${remote} = v.${remote}) returning ${remote}::text as key)
-    update "sync"."creations" set "brought" = "brought" || (select array_agg(key) from made) where "resource" = ${synced.name} and exists (select 1 from made)`.execute(trx)
+    update "sync"."creations" c set "brought" = c."brought" || (select array_agg(key) from made) where c."resource" = ${synced.name} and exists (select 1 from made)
+      and exists (select 1 from "sync"."pending" p where p."resource" = c."resource" and p."key" = c."key" and p."state" in ('waiting', 'sending'))`.execute(trx)
 }
 
 // A value the database refuses (class 22) or that breaks a constraint (class 23).

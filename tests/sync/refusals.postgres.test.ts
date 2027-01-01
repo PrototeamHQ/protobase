@@ -85,6 +85,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a change the outside sy
     expect((await app.recordSync(id)).items).toMatchObject([{ state: 'failed', source_value: 1 }])
   })
 
+  it('is a conflict when its author corrects it after the source changed the field too, which is not sent over', async () => {
+    const { app, crm, theirs, id } = await openWithContact({ refuses: (body) => (body.score > 100 ? { field: 'score', why: 'Too high' } : undefined) })
+    await app.save(id, { score: 500 })
+    await app.settled()
+    crm.update('contacts', theirs.id, { score: 7 })
+    await app.poll()
+    await app.save(id, { score: 50 })
+    await app.settled()
+    expect(crm.records.contacts.get(theirs.id)!.score).toBe(7)
+    expect(await app.pending()).toMatchObject([{ state: 'conflict', new_value: 50, source_value: 7, error: null }])
+    await app.settle(id, { score: 'ours' })
+    await app.settled()
+    expect(crm.records.contacts.get(theirs.id)!.score).toBe(50)
+  })
+
+  it('is sent over what the source changed meanwhile once its author corrects it, where ours counts', async () => {
+    const { app, crm, theirs, id } = await openWithContact({ refuses: (body) => (body.score > 100 ? { field: 'score', why: 'Too high' } : undefined) }, { conflict: 'ours' })
+    await app.save(id, { score: 500 })
+    await app.settled()
+    crm.update('contacts', theirs.id, { score: 7 })
+    await app.poll()
+    expect((await app.recordSync(id)).items).toMatchObject([{ state: 'failed', source_value: 7 }])
+    await app.save(id, { score: 50 })
+    await app.settled()
+    expect(crm.records.contacts.get(theirs.id)!.score).toBe(50)
+  })
+
   it('does not hold a value typed while the refused one was on its way', async () => {
     const { app, crm, theirs, id } = await openWithContact({ refuses: (body) => (body.score > 100 ? { field: 'score', why: 'Too high' } : undefined) })
     const held = crm.hold((request) => request.startsWith('PATCH'))
