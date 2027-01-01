@@ -46,6 +46,8 @@ export type FormAsked = {
   name: string
   /** The version the answers were given to; the one to fill in now when omitted. */
   version?: string
+  /** The resource of the record it is opened about; none when the form is about no record of it. */
+  about?: string
 }
 
 /** Which forms the page that lists them asks for. */

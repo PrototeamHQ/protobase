@@ -25,5 +25,6 @@ describe('relatedMatch', () => {
     const about = { name: 'notes_about', primaryKey: ['id'], fields: { record_key: { name: 'record_key', type: 'text' } } } as unknown as ResourceModel
     const through = item({ resource: 'notes', field: 'id', through: { resource: 'notes_about', field: 'record_key', key: 'note_id', filter: 'resource = "jobs"' } })
     expect(relatedMatch(through, 42, { notes_about: about })).toBe('related(id, notes_about.note_id, (record_key = "42" AND resource = "jobs"))')
+    expect(relatedMatch(through, 42, {})).toBeNull()
   })
 })

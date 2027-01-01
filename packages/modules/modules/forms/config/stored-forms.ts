@@ -7,11 +7,11 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
 
 /** The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. */
 export const storedForms = formSource({
-  find: async (db, { name, version }) => {
+  find: async (db, { name, version, about }) => {
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions
       from forms.templates t join forms.versions v on v.template_id = t.id
-      where t.slug = ${name} and not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`}
+      where t.slug = ${name} and not t.archived ${version === undefined ? sql`` : sql`and v.id::text = ${version}`} ${about === undefined ? sql`` : sql`and t.about = ${about}`}
       order by v.number desc limit 1`.execute(db)
     if (!form) return
     return {
@@ -30,7 +30,7 @@ export const storedForms = formSource({
       select slug as name, name as title from forms.templates t
       where organization_id = ${tenant} and not archived and ${about === undefined ? sql`about is null` : sql`about = ${about}`}
         and exists (select from forms.versions where template_id = t.id)
-      order by name`.execute(db)
+      order by t.name`.execute(db)
     return rows.map((row) => ({ ...row, creates: 'form_submissions' }))
   },
 })
