@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: A form template is a form people fill in at its own address, such as a contact form for people without an account, laid out with layout blocks, whose answers create a record.
+description: A form people fill in at its own address, such as a contact form for people without an account or an inspection your staff record, declared in the config or made in the app.
 ---
 
 import { Code } from '@astrojs/starlight/components'
@@ -29,6 +29,36 @@ A form template is a form anyone fills in, signed in or not, whose answers creat
 A resource can have several templates. `formTemplate<typeof contactRequests>(...)` checks the field names against the resource.
 
 Labels, help and the resource's name come from the view a visitor gets: the one [for the role](/reference/ui-config/#actions-and-views-per-role) `anonymous`, or the one without roles. Nothing of a view for other roles shows.
+
+## Forms made in the app
+
+With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
+
+Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has, and answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
+
+```ts
+export const surveys = formSource({
+  find: async (db, { name, version }) => {
+    const survey = await readSurvey(db, name, version)
+    if (!survey) return
+    return {
+      title: survey.title,
+      thanks: 'Thank you',
+      access: 'signed_in',
+      version: survey.version,
+      questions: survey.questions,
+      resource: survey.fields.toModel(),
+      view: survey.view.toModel(),
+      creates: { resource: 'survey_replies', values: { survey_id: survey.id }, answers: 'answers' },
+    }
+  },
+})
+```
+
+- `access: 'public'` lets anyone create that record through the form, with no grant to the anonymous role, behind the rate limit and the bot check. `'signed_in'` is for people who may create the record, and is sent as them.
+- `tenant` is the organization the form is of. People of another get a `404`, and a visitor's record is made in it.
+- `answers` names the JSON field the answers go into, by question. Check them in the resource's `.prepare()`: a `FieldIssue` with a `path` shows at the question the path names.
+- `version` comes back with the answers, so they are checked against the questions the person saw.
 
 ## Layout
 
@@ -82,12 +112,12 @@ A challenge is made for one form, expires after 5 minutes and verifies once. The
 
 ## Routes
 
-The form's page reads and sends it through three routes beside the API, which need no token:
+The form's page reads and sends it through three routes beside the API, which need no token for a public form. A form for people who sign in answers `401` without one:
 
 | Route | |
 | --- | --- |
-| `GET /api/forms/<name>` | `{ name, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. |
+| `GET /api/forms/<name>` | `{ name, access, version?, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. |
 | `GET /api/forms/<name>:challenge` | A fresh bot check. |
-| `POST /api/forms/<name>` | `{ values, proof: { challenge, solution } }` creates the record: `204`, or the `400` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
+| `POST /api/forms/<name>` | `{ values, proof: { challenge, solution }, version? }` creates the record: `204`, or the `400` or `422` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
 
-From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)` and `submitForm(name, values, proof)`; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.
+From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)` and `submitForm(name, values, proof?, version?)`; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.

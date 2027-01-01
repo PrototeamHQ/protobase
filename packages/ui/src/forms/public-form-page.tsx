@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { isApiError, type PublicForm } from '@protobase/client'
 import { AuthLayout } from '../auth/auth-layout'
-import { useClient } from '../data/api-provider'
+import { useSignInAddress } from '../auth/use-sign-in-address'
+import { useAuth } from '../auth/auth-provider'
+import { ApiProvider, useClient, type ApiProviderProps } from '../data/api-provider'
 import { keys } from '../data/query-keys'
 import { humanize } from '../live/naming'
+import { buttonClass } from '../primitives/button'
+import { RouteLink } from '../primitives/route-link'
 import { Spinner } from '../primitives/spinner'
 import { useDocumentTitle } from '../app/document-title'
 import { Notice } from '../app/meta-gate'
@@ -15,25 +19,59 @@ import { FormRenderer } from './form-renderer'
 import { text } from './messages'
 import { proveHuman } from './prove-human'
 
-/**
- * `/-/forms/<name>`: a form template's page, for anyone, signed in or not. It sends with a bot check its browser solves, and
- * then shows the form's thanks in its place.
- */
-export const PublicFormPage = ({ name, step }: { name: string; step?: string }) => {
+type FormPageProps = { name: string; step?: string }
+
+const Opening = () => (
+  <div className="flex h-full min-h-48 items-center justify-center gap-2 text-muted-foreground">
+    <Spinner /> {text('loading')}
+  </div>
+)
+
+// Opens the form with the client around it; `unauthenticated` shows in its place when that client may not
+const OpenForm = ({ name, step, unauthenticated }: FormPageProps & { unauthenticated: ReactNode }) => {
   const client = useClient()
-  const form = useQuery({ queryKey: keys.publicForm(name), queryFn: () => client.form(name) })
-  if (form.isPending) {
-    return (
-      <div className="flex h-full min-h-48 items-center justify-center gap-2 text-muted-foreground">
-        <Spinner /> {text('loading')}
-      </div>
-    )
-  }
+  // Read once: a form read again under what is filled in, back from the camera or online, could ask other questions
+  const form = useQuery({ queryKey: keys.publicForm(name), queryFn: () => client.form(name), staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false })
+  if (form.isPending) return <Opening />
   if (form.error) {
     if (isApiError(form.error) && form.error.status === 404) return <Notice title={text('notFound')}>{text('noForm')}</Notice>
+    if (isApiError(form.error) && form.error.status === 401) return unauthenticated
     return <Notice title={metaText('cannotReach')}>{isApiError(form.error) ? form.error.message : metaText('noAnswer')}</Notice>
   }
   return <LoadedForm form={form.data} {...(step !== undefined && { step })} />
+}
+
+/**
+ * `/-/forms/<name>`: a form's page. A public one is for anyone, signed in or not: it opens without a token and sends with
+ * a bot check its browser solves. One for people who sign in opens, from `api`, as the person signed in, and asks a visitor
+ * to sign in. Once sent, its thanks show in its place.
+ */
+export const PublicFormPage = ({ api, ...page }: FormPageProps & { api: Pick<ApiProviderProps, 'baseUrl' | 'client'> }) => (
+  <ApiProvider {...api}>
+    <OpenForm {...page} unauthenticated={<AsSignedIn api={api} {...page} />} />
+  </ApiProvider>
+)
+
+const AsSignedIn = ({ api, ...page }: FormPageProps & { api: Pick<ApiProviderProps, 'baseUrl' | 'client'> }) => {
+  const { state, session, markSignedOut } = useAuth()
+  if (state.kind === 'loading') return <Opening />
+  if (state.kind !== 'signed-in') return <SignInFirst />
+  return (
+    <ApiProvider {...api} token={session.token} onUnauthenticated={markSignedOut}>
+      <OpenForm {...page} unauthenticated={<SignInFirst />} />
+    </ApiProvider>
+  )
+}
+
+const SignInFirst = () => {
+  const signIn = useSignInAddress().link()
+  return (
+    <AuthLayout title={text('signInFirst')}>
+      <RouteLink to={signIn} className={buttonClass({ variant: 'primary' })}>
+        {text('signIn')}
+      </RouteLink>
+    </AuthLayout>
+  )
 }
 
 const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
@@ -41,6 +79,8 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   const title = form.title ?? form.view.names?.singular ?? humanize(form.resource.name)
   useDocumentTitle(title)
   const [sent, setSent] = useState(false)
+  const send = async (values: Record<string, unknown>) =>
+    client.submitForm(form.name, values, form.access === 'public' ? await proveHuman(client, form.name) : undefined, form.version)
   return (
     <AuthLayout title={title} size="md">
       {sent ? (
@@ -50,7 +90,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
       ) : (
         <ToastProvider>
           <FormMeta form={form}>
-            <FormRenderer form={form} {...(step !== undefined && { step })} send={async (values) => client.submitForm(form.name, values, await proveHuman(client, form.name))} onSent={() => setSent(true)} />
+            <FormRenderer form={form} {...(step !== undefined && { step })} send={send} onSent={() => setSent(true)} />
           </FormMeta>
         </ToastProvider>
       )}

@@ -5,7 +5,7 @@ import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, formPage, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type LayoutNode, type ShellSource, type Translations, actionReads } from '@protobase/layout'
 import type { Db } from '@protobase/query'
-import type { BottomBarSource, FormTemplateDefinition, UserMenuSource } from '@protobase/schema'
+import type { BottomBarSource, FormSource, FormTemplateDefinition, UserMenuSource } from '@protobase/schema'
 import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, syncStatusPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
@@ -294,6 +294,8 @@ export type CreateAdminInput = {
   derived?: Record<string, DerivedCompute>
   /** The forms people fill in at `/-/forms/<name>` (`formTemplate(...)` exports of the config module). */
   formTemplates?: FormTemplateDefinition[]
+  /** Where forms that live in the database are found (`formSource(...)` exports of the config module). */
+  formSources?: FormSource[]
   /** Webhook subscriptions made in the admin app, from `webhooks: {}` (see `WebhooksOptions`). */
   webhooks?: WebhooksOptions
   /** Workflows made in the admin app and run on the app's jobs, from `workflows: {}` (see `WorkflowsOptions`). */
@@ -378,7 +380,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], formTemplates = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], formTemplates = [], formSources = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? defaultApiPath
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -496,7 +498,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   if (textProblems.length > 0) throw new Error(`The app's texts do not cover its layouts:\n${textProblems.map((problem) => `  - ${problem}`).join('\n')}`)
   const labelProblems = checkLabelProblems(registry.entries.map((entry) => entry.model), translations)
   if (labelProblems.length > 0) throw new Error(`The labels of the database checks ask for values the app cannot give:\n${labelProblems.map((problem) => `  - ${problem}`).join('\n')}`)
-  const forms = createFormsRuntime({ registry, templates: formModels, views: viewModels, limits: options.roles?.limits ?? [], check: { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions }, env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
+  const forms = createFormsRuntime({ registry, templates: formModels, sources: formSources, views: viewModels, limits: options.roles?.limits ?? [], check: { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions }, env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
   const systemPath = basePath.slice(0, basePath.lastIndexOf('/'))
   if (auth?.mcp && !reservedMcpPaths.includes(systemPath)) {
     const prefix = systemPath || basePath
@@ -808,7 +810,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     app.route(guestCallsPath(systemPath), guestRoutes({ calls: deps.calls, limiter: deps.limiter, addressOf, origins: auth.origins, onError, ...(upgradeWebSocket && { upgradeWebSocket }), report }))
     if (auth.organizations) app.route(guestCallsPath(systemPath, 'organization'), guarded((routes) => void routes.route('/', organizationGuestsRoute({ calls: deps.calls!, roleIn: organizationRole(auth) }))))
   }
-  if (forms) app.route(`${systemPath}/forms`, formRoutes(deps, forms))
+  if (forms) app.route(`${systemPath}/forms`, formRoutes(deps, forms, authenticate))
   const links = unsubscribe && unsubscribeLinks({ appUrl: unsubscribe.appUrl, path: unsubscribePath(systemPath), secret: unsubscribeSecret(secret) })
   if (links) app.route(unsubscribePath(systemPath), unsubscribeRoutes(links, (target) => recordUnsubscribe(db, target), locale))
   if (mailFeedback) app.route(mailFeedbackPath(systemPath), mailFeedbackApp(db, globalThis.process?.env ?? {}))

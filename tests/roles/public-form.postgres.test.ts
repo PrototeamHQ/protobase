@@ -2,13 +2,13 @@ import { sql, Kysely } from 'kysely'
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { defineRoles, f, formTemplate, resource, view } from '@protobase/schema'
+import { defineRoles, f, formSource, formTemplate, resource, view } from '@protobase/schema'
 import { FieldInput, Row, Show, defaultFormPage, formPage } from '@protobase/layout'
 import { Fragment } from '@protobase/layout/jsx-runtime'
 import { createAdmin, startJobs, type JobsRuntime } from '@protobase/server'
 import { captureSchemaSql } from '@protobase/server/internal/migrations'
 import { openPostgresDatabase, postgresTemplateReady, statementTimeoutMs, type PostgresDatabase } from '../../test-support/postgres-database'
-import { as, testAuthenticator } from '../../test-support/server'
+import { as, json, testAuthenticator } from '../../test-support/server'
 
 // Workers poll on real timers, which a busy machine stretches.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -28,9 +28,10 @@ const requests = resource('contact_requests')
 
 const products = resource('products').table('products').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id)
 
-const roles = defineRoles<'contact_requests' | 'products'>({
+const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
   admin: ['*'],
-  anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }],
+  desk: ['call_notes.create'],
+  anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
 
 const requestsView = view<typeof requests>('contact_requests')
@@ -51,6 +52,18 @@ const laidOut = formTemplate<typeof requests>('laid-out', {
   thanks: 'Thanks!',
 })
 
+// What the desk writes down while someone calls: a form for people who sign in, which visitors may not send though they may create notes
+const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json() }).primaryKey((r) => r.id)
+const questions = resource('call').table('call').fields({ id: f.integer().readOnly(), caller: f.text() }).primaryKey((r) => r.id)
+const callForm = formSource({
+  find: async (_, { name }) => name === 'call'
+    ? { title: 'A call', thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
+    : undefined,
+})
+// As an API key made for visitors signs in
+const withVisitorKey: typeof testAuthenticator = async (request) =>
+  request.headers.get('apikey') === 'visitors' ? { user: { id: '', roles: ['anonymous'] }, anonymous: true } : testAuthenticator(request)
+
 // A shop's contact form: visitors send requests they cannot read back, behind a rate limit and a bot check.
 describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through the API', () => {
   let pg: PostgresDatabase
@@ -65,10 +78,11 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     db = pg.db
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
+      create table call_notes (id integer generated always as identity primary key, answers jsonb not null);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = await createAdmin({ resources: [requests, products], views: [requestsView], formTemplates: [contact, laidOut], db, authenticate: testAuthenticator, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -155,6 +169,14 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     expect(meta.resources.map((model) => model.name)).toEqual(['products'])
     const admin = (await (await app.request('/api/meta', { headers: as(undefined, 'admin') })).json()) as { views: Array<Record<string, unknown>> }
     expect(admin.views.find((item) => item.resource === 'contact_requests')).toBeDefined()
+  })
+
+  it('takes a form for people who sign in from who may only create its record, and from no visitor', async () => {
+    const send = (headers: Record<string, string> = {}) => app.request('/api/forms/call', json({ values: { caller: 'Dee' } }, headers))
+    const kept = async () => (await sql`select answers from call_notes`.execute(db)).rows
+    expect([(await send()).status, (await send({ apikey: 'visitors' })).status, await kept()]).toEqual([401, 404, []])
+    expect((await send(as(undefined, 'desk'))).status).toBe(204)
+    expect(await kept()).toEqual([{ answers: { caller: 'Dee' } }])
   })
 
   it('keeps each submission in the history, made by a visitor', async () => {

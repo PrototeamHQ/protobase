@@ -19,7 +19,7 @@ const nobody: AuthSession = { ...signedIn, session: async () => undefined }
 
 const view = contactRequestsView.toModel()
 const { title, thanks, target } = contactTemplate.model
-const formOf = (tree: LayoutNode, fields = target.fields!): PublicForm => ({ name: 'contact', title: title!, thanks, fields, resource: contactRequests.toModel(), view: { ...view, createPage: tree as never } })
+const formOf = (tree: LayoutNode, fields = target.fields!): PublicForm => ({ name: 'contact', access: 'public', title: title!, thanks, fields, resource: contactRequests.toModel(), view: { ...view, createPage: tree as never } })
 const contact = formOf(defaultFormPage(target.fields!))
 
 const refusal = (status: number, slug: string, detail: string, errors?: ProblemError[]) =>
@@ -28,14 +28,14 @@ const refusal = (status: number, slug: string, detail: string, errors?: ProblemE
 // The requests the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const ContactForm = ({ form = contact, step, submitForm }: { form?: PublicForm; step?: string; submitForm?: () => Promise<void> }) => {
+const ContactForm = ({ form = contact, step, auth = nobody, openForm, submitForm }: { form?: PublicForm; step?: string; auth?: AuthSession; openForm?: () => Promise<PublicForm>; submitForm?: () => Promise<void> }) => {
   const [api] = useState(() => {
     saved.length = 0
     return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
   })
   return (
     <div className="h-screen">
-      <App client={api.client} auth={nobody} initialUrl={formPath({ name: 'contact', ...(step !== undefined && { step }) })} />
+      <App client={openForm ? { ...api.client, form: openForm } : api.client} auth={auth} initialUrl={formPath({ name: 'contact', ...(step !== undefined && { step }) })} />
     </div>
   )
 }
@@ -65,6 +65,75 @@ export const SendingChecks: StoryObj = {
     expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
     expect(canvas.queryByRole('button', { name: 'Send' })).toBeNull()
     expect(saved).toEqual([expect.objectContaining({ name: 'Ada', email: 'ada@example.com', topic: 'repair', message: 'My brakes squeak.' })])
+  },
+}
+
+const signInNeeded = async () => {
+  throw refusal(401, 'unauthorized', 'Sign in')
+}
+
+export const SignInFirst: StoryObj = { name: 'A form for people who sign in', render: () => <ContactForm form={{ ...contact, access: 'signed_in' }} openForm={signInNeeded} /> }
+
+export const SignInFirstChecks: StoryObj = {
+  ...SignInFirst,
+  name: 'A form for people who sign in (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('heading', { name: 'Sign in to fill in this form' })).toBeVisible()
+    // Signing in comes back to the form
+    expect(canvas.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/-/sign-in?next=%2F-%2Fforms%2Fcontact')
+  },
+}
+
+// The page opens every form without a token first, which a form for people who sign in turns down
+const onceSignedIn = () => {
+  let asked = 0
+  return () => (asked++ === 0 ? signInNeeded() : Promise.resolve({ ...contact, access: 'signed_in' as const }))
+}
+
+export const SignedInChecks: StoryObj = {
+  name: 'A form filled in by someone signed in (checks)',
+  tags: ['play', '!dev'],
+  render: () => <ContactForm form={{ ...contact, access: 'signed_in' }} auth={signedIn} openForm={onceSignedIn()} />,
+  play: async ({ canvasElement }) => {
+    const canvas = await fill(canvasElement)
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+    expect(saved).toEqual([expect.objectContaining({ name: 'Ada', topic: 'repair' })])
+  },
+}
+
+// An API behind a token, as the app serves a form for people who sign in, in place of the browser's own fetch
+const tokensSeen: string[] = []
+const behindToken = () => {
+  const real = window.fetch
+  tokensSeen.length = 0
+  window.fetch = async (input, init) => {
+    const request = new Request(input, init)
+    if (!new URL(request.url).pathname.startsWith('/api/forms/')) return real(input, init)
+    const token = request.headers.get('authorization') ?? 'none'
+    tokensSeen.push(`${request.method} ${token}`)
+    if (token !== 'Bearer story-token') return Response.json({ type: 'urn:protobase:problem:unauthorized', title: 'Unauthorized', status: 401, detail: 'Sign in' }, { status: 401, headers: { 'content-type': 'application/problem+json' } })
+    return request.method === 'GET' ? Response.json({ ...contact, access: 'signed_in' }) : new Response(null, { status: 204 })
+  }
+  return () => { window.fetch = real }
+}
+
+export const SentWithTokenChecks: StoryObj = {
+  name: 'A form read and sent with the token of who is signed in (checks)',
+  tags: ['play', '!dev'],
+  beforeEach: behindToken,
+  render: () => <div className="h-screen"><App baseUrl="/api/v1" auth={signedIn} initialUrl={formPath({ name: 'contact' })} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    // The first try, without a token, is not made again under what is filled in
+    for (const event of ['visibilitychange', 'focus', 'offline', 'online']) window.dispatchEvent(new Event(event))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(canvas.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
+    await fill(canvasElement)
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+    expect(tokensSeen).toEqual(['GET none', 'GET Bearer story-token', 'POST Bearer story-token'])
   },
 }
 

@@ -1,3 +1,4 @@
+import { formPath } from './form-address'
 import { encodeKey } from './keys'
 import type { AppAddress, CalendarView, FilterLayout, MapView, TimelineView } from './model'
 
@@ -147,6 +148,8 @@ export const appPath = (address: AppAddress, basePath = ''): string => {
       return `${basePath}/`
     case 'page':
       return `${basePath}${address.page === accountPageName ? accountPath : `/${encodeURIComponent(address.page)}`}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
+    case 'form':
+      return `${basePath}${formPath({ name: address.form })}`
     case 'create':
       return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${address.step ? `/${encodeURIComponent(address.step)}` : ''}${valuesQuery(address.values)}`
     case 'record':

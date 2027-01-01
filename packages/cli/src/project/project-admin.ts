@@ -18,7 +18,7 @@ import type { BundleUi } from '../serve/bundle-ui'
  * `blockingForeignKeys`). `report` is what the admin does with an unhandled error.
  */
 export const projectAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
-  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions, formTemplates } = configExports(project.config)
+  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions, formTemplates, formSources } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
     reporter?.report(error, request)
@@ -61,6 +61,7 @@ export const projectAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi,
     ...(project.derived && { derived: project.derived }),
     subscriptions,
     formTemplates,
+    formSources,
     ...(ui?.frames && { frames: ui.frames }),
     ...(project.serverPlugins && { serverPlugins: project.serverPlugins }),
     ...(upgradeWebSocket && { upgradeWebSocket }),

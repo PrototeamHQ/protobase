@@ -97,6 +97,20 @@
     },
     {
       "package": "@protobase/modules",
+      "id": "forms",
+      "description": "Forms the business defines itself, such as an inspection or a survey, each with its own questions. Every form filled in is kept with its answers, and found by its kind and by what was answered.",
+      "export": "forms",
+      "version": "0.14.2",
+      "protobase": "*",
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
       "id": "invoice_pdf",
       "description": "The PDF of an invoice, with a button to open it. financials() adds it with invoices; pass invoice_pdf: false to leave it out.",
       "export": "invoicePdf",

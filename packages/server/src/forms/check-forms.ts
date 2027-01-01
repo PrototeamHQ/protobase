@@ -1,14 +1,16 @@
 import { createFormNames, defaultFormPage, type LayoutNode } from '@protobase/layout'
-import { restrictModel, type FormTemplateModel, type ResourceModel, type ViewModel } from '@protobase/schema'
+import { restrictModel, type FormAccess, type FormTemplateModel, type SourcedForm, type ResourceModel, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { formFieldProblems, targetFields } from './check-form-fields'
 import { visitorTreeProblems, type FormTreeCheck } from './visitor-tree'
 
-/** A form template as the server serves it: the fields it asks for, in order, and the tree that lays them out. */
+/** A form as the server serves it: the fields it asks for, in order, and the tree that lays them out. */
 export type ServedForm = {
-  template: FormTemplateModel
+  template: Pick<FormTemplateModel, 'name' | 'title' | 'thanks' | 'perMinute'> & { access: FormAccess }
+  /** Which version of it this is, of a form from a source, where the record it makes, and the organization it is of. */
+  sourced?: Pick<SourcedForm, 'version' | 'creates' | 'tenant'>
   fields: string[]
-  /** The target resource, restricted to those fields. */
+  /** The target resource, restricted to those fields, or the questions of a form from a source. */
   model: ResourceModel
   /** The target's view, whose names and field hints the form shows. */
   view: ViewModel

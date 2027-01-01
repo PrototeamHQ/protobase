@@ -1,0 +1,23 @@
+import { l, view } from '@protobase/schema'
+import type { formSubmissions } from './data'
+
+export const formSubmissionsView = view<typeof formSubmissions>('form_submissions')
+  .title((r) => r.title)
+  .names({ singular: 'Filled-in form', plural: 'Filled-in forms' })
+  .icon('book-open')
+  // One is made by filling in its form, which the list of forms opens
+  .createOpens({ kind: 'list', resource: 'form_templates' })
+  .import(false)
+  .fields((r) => ({
+    template_id: r.template_id.label('Form'),
+    version_id: r.version_id.label('Version'),
+    search_text: r.search_text.label('Answers'),
+    submitted_by: r.submitted_by.label('Filled in by user ID').help('Empty for a visitor without an account.'),
+    submitted_at: r.submitted_at.label('Filled in'),
+  }))
+  .list((r) => ({ columns: [r.template_id, r.submitted_at, r.search_text, r.submitted_by], sort: [[r.submitted_at, 'desc']], search: [r.search_text] }))
+  .filters((r, w) => [w.facets(r.template_id), w.dateRange(r.submitted_at, { presets: ['7d', '30d', '90d', 'quarter', 'year'] })])
+  .layout((r) => [
+    l.section('Filled-in form', [r.template_id, r.submitted_at, r.submitted_by, r.version_id]),
+    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer'], sort: 'position' }),
+  ])

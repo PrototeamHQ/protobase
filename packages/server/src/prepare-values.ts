@@ -10,7 +10,7 @@ import { checkRules } from './validate-body'
 const unprocessable = (access: RequestAccess, operation: 'create' | 'update', issue: FieldIssue) => {
   const named = Object.hasOwn(access.readable.fields, issue.field) || writableFields(access, operation).includes(issue.field)
   const field = named ? issue.field : '_record'
-  return new HttpProblem(422, 'invalid-record', 'Unprocessable Content', `The record cannot be written: ${field}: ${issue.message}`, { errors: [{ field, code: 'invalid-value', message: issue.message }] })
+  return new HttpProblem(422, 'invalid-record', 'Unprocessable Content', `The record cannot be written: ${field}: ${issue.message}`, { errors: [{ field, code: 'invalid-value', message: issue.message, ...(named && issue.path && { path: [...issue.path] }) }] })
 }
 
 // The tenant and the author only the server sets, from the caller; a field the resource does not have is no value.

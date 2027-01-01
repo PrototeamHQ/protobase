@@ -493,11 +493,11 @@ describe('public forms', () => {
     expect(await client.form('contact')).toMatchObject({ name: 'contact', thanks: 'Thanks!' })
     expect(await client.formChallenge('contact')).toEqual(challenge)
     const proof = { challenge, solution: { counter: 7, derivedKey: 'ee' } }
-    expect(await client.submitForm('contact', { name: 'Ada' }, proof)).toBeUndefined()
+    expect(await client.submitForm('contact', { name: 'Ada' }, proof, '3')).toBeUndefined()
     expect(calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
       ['GET', '/api/forms/contact', undefined],
       ['GET', '/api/forms/contact:challenge', undefined],
-      ['POST', '/api/forms/contact', JSON.stringify({ values: { name: 'Ada' }, proof })],
+      ['POST', '/api/forms/contact', JSON.stringify({ values: { name: 'Ada' }, proof, version: '3' })],
     ])
   })
 

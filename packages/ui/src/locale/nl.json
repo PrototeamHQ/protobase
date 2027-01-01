@@ -2461,6 +2461,8 @@
     "setByDatabase": "Ingevuld door de database",
     "notSent": "Niet verzonden",
     "send": "Verzenden",
+    "signInFirst": "Log in om dit formulier in te vullen",
+    "signIn": "Inloggen",
     "checkTooLong": "De controle of je geen bot bent duurde te lang; verzend het formulier opnieuw"
   },
   "inline-child-table": {

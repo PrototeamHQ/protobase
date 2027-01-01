@@ -146,7 +146,7 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
  * as one batch when nothing needs its stored record (`oneBatchWrite`), as a read, then a write batch when what it
  * decides rests on that record alone (`readThenWrite`), otherwise `writeIn` in its own transaction;
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
- * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
+ * caller has already authenticated `session`; `form` is the form it was filled in on, whose record the sender need not read. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
 export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FilledForm): Promise<WriteResult> => {
   // In a transaction that is open already, whoever opened it runs the checks before it commits.

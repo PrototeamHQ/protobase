@@ -466,15 +466,11 @@ const Authenticated = ({ baseUrl, socketOrigin, client, sources, workspace, side
   )
 }
 
-// A public form needs no session: anyone opens it, signed in or not, and it sends without a token.
+// A form's page needs no session: anyone opens a public one, signed in or not, and it sends without a token.
 const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' | 'client'> & { children: ReactNode }) => {
   const address = useFormAddress()
   if (!address) return children
-  return (
-    <ApiProvider baseUrl={baseUrl} client={client}>
-      <PublicFormPage key={address.name} {...address} />
-    </ApiProvider>
-  )
+  return <PublicFormPage key={address.name} api={{ ...(baseUrl !== undefined && { baseUrl }), ...(client && { client }) }} {...address} />
 }
 
 // A guest link opens the guest's page, for someone with no account, and nothing else of the app.

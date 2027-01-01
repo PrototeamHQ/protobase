@@ -2461,6 +2461,8 @@
     "setByDatabase": "Set by the database",
     "notSent": "Not sent",
     "send": "Send",
+    "signInFirst": "Sign in to fill in this form",
+    "signIn": "Sign in",
     "checkTooLong": "The check that you are not a bot took too long; send the form again"
   },
   "inline-child-table": {
