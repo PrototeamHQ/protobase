@@ -297,6 +297,32 @@ describe('pruneView', () => {
     expect(pruneView(byCost, hidden.repairs!, hidden).nav).toEqual({})
   })
 
+  it('keeps a sidebar group filtered through related records unless the caller cannot read those', () => {
+    const joined = view<typeof repairs>('repairs').nav({ recent: { filter: 'NOT related(customerId, customer_repairs.customerId)', orderBy: 'number asc' } }).toModel()
+    expect(pruneView(joined, all.repairs, all).nav).toEqual(joined.nav)
+    const gone = without({}, ['customer_repairs'])
+    expect(pruneView(joined, gone.repairs!, gone).nav).toEqual({})
+    const hidden = without({ customer_repairs: ['customerId'] })
+    expect(pruneView(joined, hidden.repairs!, hidden).nav).toEqual({})
+  })
+
+  it('drops an opening filter the caller cannot read, and a named list with it', () => {
+    const joined = 'NOT related(customerId, customer_repairs.customerId)'
+    const filtered = (filter: string) =>
+      view<typeof repairs>('repairs')
+        .list((r) => ({ columns: [r.number], filter }))
+        .namedList('some', (v) => v.names({ singular: 'Repair', plural: 'Some' }).list((r) => ({ columns: [r.number], filter })))
+        .namedList('every', (v) => v.names({ singular: 'Repair', plural: 'Every' }).list((r) => ({ columns: [r.number] })))
+        .toModel()
+    for (const [filter, models] of [[joined, without({}, ['customer_repairs'])], [joined, without({ customer_repairs: ['customerId'] })], ['costPrice > 5', without({ repairs: ['costPrice'] })]] as const) {
+      const written = filtered(filter)
+      expect(pruneView(written, all.repairs, all)).toEqual(written)
+      const pruned = pruneView(written, models.repairs!, models)
+      expect(pruned.list).toEqual({ columns: ['number'] })
+      expect(pruned.lists!.map((named) => named.name)).toEqual(['every'])
+    }
+  })
+
   it('keeps a sidebar group whose status field is hidden, its records without dots', () => {
     const dotted = view<typeof repairs>('repairs').nav({ recent: { status: 'costPrice', tones: { 0: 'danger' }, pulse: ['0'], orderBy: 'number asc', limit: 5 } }).toModel()
     const hidden = without({ repairs: ['costPrice'] })

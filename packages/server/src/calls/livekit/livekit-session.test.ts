@@ -8,6 +8,8 @@ import {
   RequestResponse,
   RequestResponse_Reason,
   SessionDescription,
+  SubscribedQualityUpdate,
+  VideoQuality,
   SpeakersChanged,
   SpeakerInfo,
   TrackInfo,
@@ -106,6 +108,17 @@ describe('a member\'s LiveKit session through the relay', () => {
     fromLiveKit({ case: 'update', value: new ParticipantUpdate({ participants: [participant('PA_bob', 'bob', [], ParticipantInfo_State.DISCONNECTED)] }) })
     expect(requests.filter((request) => request.case === 'subscription').map((request) => (request.value as { trackSids: string[] }).trackSids)).toEqual([['TR_cam'], ['TR_mic']])
     expect(sent.at(-1)).toEqual({ type: 'tracks', tracks: [] })
+  })
+
+  it('passes enabled layers and an empty subscription to the publisher', async () => {
+    const { fromBrowser, fromLiveKit, sent } = await session()
+    await fromBrowser({ type: 'join' })
+    fromLiveKit(joinResponse())
+    const qualities = [{ quality: VideoQuality.LOW, enabled: true }, { quality: VideoQuality.HIGH, enabled: false }]
+    fromLiveKit({ case: 'subscribedQualityUpdate', value: new SubscribedQualityUpdate({ trackSid: 'cam', subscribedCodecs: [{ codec: 'vp8', qualities }] }) })
+    expect(sent.at(-1)).toEqual({ type: 'wanted', sid: 'cam', layers: ['low'] })
+    fromLiveKit({ case: 'subscribedQualityUpdate', value: new SubscribedQualityUpdate({ trackSid: 'cam', subscribedQualities: [] }) })
+    expect(sent.at(-1)).toEqual({ type: 'wanted', sid: 'cam', layers: [] })
   })
 
   it('names the speakers by their members', async () => {

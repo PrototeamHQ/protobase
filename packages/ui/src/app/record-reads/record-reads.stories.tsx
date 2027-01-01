@@ -14,15 +14,15 @@ const session = createStaticSession('story-token', { id: 'pip', email: 'pip@repa
 const tasks = resource('tasks').table('tasks').fields({ id: f.integer().readOnly(), title: f.text() }).primaryKey((r) => r.id).history().comments()
 const claims = resource('claims').table('claims').fields({ id: f.integer().readOnly(), task_id: f.relation('tasks'), who: f.text() }).primaryKey((r) => r.id)
 
-type Call = { method: string; resource: string; at: number }
+type Call = { method: string; resource: string }
 
-// The record's own read answers only once the page has started every read its sections make, or after a second,
-// so a section that waited for the record would never have started by then
+// The record's own read answers only once the page has started every read its sections make, so a section that waited for
+// the record would never draw
 const heldClient = (client: Client, calls: Call[]) => {
   let started: () => void
   const sectionsStarted = new Promise<void>((resolve) => (started = resolve))
   const log = (method: string, resource: unknown) => {
-    calls.push({ method, resource: String(resource), at: performance.now() })
+    calls.push({ method, resource: String(resource) })
     const methods = new Set(calls.map((call) => call.method))
     if (methods.has('search') && methods.has('history') && methods.has('comments')) started()
   }
@@ -30,7 +30,7 @@ const heldClient = (client: Client, calls: Call[]) => {
     ...client,
     get: async (...args: Parameters<Client['get']>) => {
       log('get', args[0])
-      await Promise.race([sectionsStarted, new Promise((resolve) => setTimeout(resolve, 1000))])
+      await sectionsStarted
       log('got', args[0])
       return client.get(...args)
     },
@@ -73,9 +73,13 @@ export const OneWaveChecks: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByText('Sam')).toBeTruthy()
-    const got = calls.find((call) => call.method === 'got')!
+    const order = calls.map((call) => call.method)
+    expect(order).toContain('got')
     // The claims, the history and the comments are asked for before the record answers
-    for (const method of ['search', 'history', 'comments']) expect(calls.find((call) => call.method === method)!.at).toBeLessThan(got.at)
+    for (const method of ['search', 'history', 'comments']) {
+      expect(order).toContain(method)
+      expect(order.indexOf(method)).toBeLessThan(order.indexOf('got'))
+    }
     // The claims section drew from the read the page started, reading nothing again
     expect(calls.filter((call) => call.method === 'search')).toHaveLength(1)
   },

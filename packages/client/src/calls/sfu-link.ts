@@ -1,10 +1,13 @@
+import { muteInput, replaceInput, type InputTrack } from './replace-input'
 import { PublishRefused } from './publish-refused'
 import type { CallCandidate, CallRemoteTrack, CallResume, CallServerMessage, CallTrackRequest, CallTrackSource, CallVideoLayer } from '@protobase/schema/internal'
-import { connectionOf } from './connection-stats'
+import { audioResends } from './audio-resends'
+import { monitorLine } from './connection-stats'
 import { createPeerConnection as newPeerConnection, type MediaLink, type MediaLinkInput, type PublishOptions } from './media-link'
+import { sendLayers } from './fit-video'
 import { negotiation } from './negotiation'
 
-type LocalTrack = { source: CallTrackSource; track: MediaStreamTrack; transceiver: RTCRtpTransceiver; sid?: string; simulcast: boolean }
+type LocalTrack = InputTrack & { cid: string; source: CallTrackSource; transceiver: RTCRtpTransceiver; sid?: string; simulcast: boolean }
 
 // Simulcast in a quarter, half and full size: what the media server forwards to each member depends on how they show it.
 const simulcastLayers = [
@@ -12,13 +15,19 @@ const simulcastLayers = [
   { rid: 'h', quality: 'medium', scale: 2, maxBitrate: 500_000 },
   { rid: 'f', quality: 'high', scale: 1, maxBitrate: 1_200_000 },
 ] as const
+// Small cameras may only encode two layers. Keep the full picture instead of losing it
+// when the browser drops the last of three encodings.
+const layersFor = (track: MediaStreamTrack) => {
+  const { width = 0, height = 0 } = track.getSettings()
+  return Math.max(width, height) >= 960 ? simulcastLayers : [simulcastLayers[0], simulcastLayers[2]]
+}
 const singleBitrate = 1_200_000
 
 const trackRequest = (source: CallTrackSource, track: MediaStreamTrack, simulcast: boolean): CallTrackRequest => {
   if (track.kind === 'audio') return { cid: track.id, kind: 'audio', source }
   const { width = 0, height = 0 } = track.getSettings()
   const layers: CallVideoLayer[] = simulcast
-    ? simulcastLayers.map((layer) => ({ quality: layer.quality, width: Math.round(width / layer.scale), height: Math.round(height / layer.scale), bitrate: layer.maxBitrate }))
+    ? layersFor(track).map((layer) => ({ quality: layer.quality, width: Math.round(width / layer.scale), height: Math.round(height / layer.scale), bitrate: layer.maxBitrate }))
     : []
   return { cid: track.id, kind: 'video', source, width, height, ...(simulcast && { layers }) }
 }
@@ -26,7 +35,7 @@ const trackRequest = (source: CallTrackSource, track: MediaStreamTrack, simulcas
 const sendEncodings = (track: MediaStreamTrack, simulcast: boolean): RTCRtpEncodingParameters[] | undefined => {
   if (track.kind === 'audio') return undefined
   if (!simulcast) return [{ maxBitrate: singleBitrate }]
-  return simulcastLayers.map((layer) => ({ rid: layer.rid, scaleResolutionDownBy: layer.scale, maxBitrate: layer.maxBitrate }))
+  return layersFor(track).map((layer) => ({ rid: layer.rid, scaleResolutionDownBy: layer.scale, maxBitrate: layer.maxBitrate }))
 }
 
 /**
@@ -34,7 +43,7 @@ const sendEncodings = (track: MediaStreamTrack, simulcast: boolean): RTCRtpEncod
  * and the server's answer maps each receiving section's `mid` to the track it carries. The link holds no media library;
  * everything it says goes through `send` to Protobase, which speaks to the media server.
  */
-export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
+export const sfuLink = ({ iceServers, sound = () => 'balanced', send, onTracks, onPathLost, onUnpublished, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
   const pc = createPeerConnection({ iceServers, bundlePolicy: 'max-bundle' })
   const local = new Map<CallTrackSource, LocalTrack>()
   // Candidates that arrive before the first answer wait for it.
@@ -48,13 +57,16 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
   const offers = negotiation(async () => {
     const offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
-    send({ type: 'offer', sdp: offer.sdp!, id: ++offerId })
+    // The relay negotiates Opus feedback on the first offer only.
+    send({ type: 'offer', sdp: audioResends(offer.sdp!, true), id: ++offerId })
   })
   // Chrome refuses an offer with nothing in it: a member who only listens waits for the server's `sections`. Messages
   // from the server only start an offer, since its answer is a later message.
   const offer = async () => {
     if (pc.getTransceivers().length > 0) await offers.request()
   }
+  const accepted = new Set<string>()
+  const line = monitorLine(pc, sound, offer, undefined, accepted)
   const negotiate = async () => {
     await offer()
     await offers.settled()
@@ -93,7 +105,8 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
       case 'answer': {
         if (message.id !== offerId) return
         mids = { ...mids, ...message.mids }
-        await pc.setRemoteDescription({ type: 'answer', sdp: message.sdp })
+        accepted.clear()
+        await pc.setRemoteDescription({ type: 'answer', sdp: audioResends(message.sdp, line.asking, accepted) })
         for (const candidate of early.splice(0)) await pc.addIceCandidate(candidate)
         emitTracks()
         await offers.answered()
@@ -120,6 +133,11 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
         onUnpublished(sending.source)
         return
       }
+      case 'wanted': {
+        const video = [...local.values()].find((track) => track.sid === message.sid)
+        if (video?.simulcast && 'layers' in message) await sendLayers(video.transceiver.sender, message.layers)
+        return
+      }
       case 'published':
         publishing?.resolve(message.tracks)
         return
@@ -135,7 +153,7 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
       const simulcast = track.kind === 'video' && Boolean(options.simulcast)
       const encodings = sendEncodings(track, simulcast)
       const transceiver = pc.addTransceiver(track, { direction: 'sendonly', ...(encodings && { sendEncodings: encodings }) })
-      return { source, track, transceiver, simulcast } satisfies LocalTrack
+      return { cid: track.id, source, track, transceiver, simulcast } satisfies LocalTrack
     })
     if (added.length === 0) return
     const answered = new Promise<{ cid: string; sid: string }[]>((resolve, reject) => (publishing = { resolve, reject }))
@@ -160,6 +178,10 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
       publishes = next.catch(() => {})
       return next
     },
+    replace: (source, track) => {
+      const input = local.get(source)
+      return replaceInput(input, track, input ? [input.transceiver.sender] : [])
+    },
     /** Stops sending the source's track; the track itself goes on until the app stops it. */
     unpublish: async (source: CallTrackSource) => {
       if (stopSending(source)) await negotiate()
@@ -167,7 +189,7 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
     mute: (source: CallTrackSource, muted: boolean) => {
       const sending = local.get(source)
       if (!sending?.sid) return
-      sending.track.enabled = !muted
+      muteInput(sending, muted)
       send({ type: 'mute', sid: sending.sid, muted })
     },
     restartIce,
@@ -178,7 +200,7 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
         offers.abandon()
       }
       if (!pc.localDescription || !pc.remoteDescription) return undefined
-      const tracks = [...local.values()].flatMap((track) => (track.sid ? [{ cid: track.track.id, sid: track.sid, kind: track.track.kind as 'audio' | 'video', source: track.source }] : []))
+      const tracks = [...local.values()].flatMap((track) => (track.sid ? [{ cid: track.cid, sid: track.sid, kind: track.track.kind as 'audio' | 'video', source: track.source }] : []))
       return { participant, offer: pc.localDescription.sdp, answer: pc.remoteDescription.sdp, tracks }
     },
     /** After a resume: offers what changed while the session was lost. */
@@ -189,7 +211,7 @@ export const sfuLink = ({ iceServers, send, onTracks, onPathLost, onUnpublished,
     },
     /** The tracks the member sends, by source, to publish again after a rejoin. */
     sending: () => new Map([...local.values()].map((track) => [track.source, { track: track.track, simulcast: track.simulcast }])),
-    connections: async () => [await connectionOf(pc)],
+    connections: async () => [await line.read()],
     close: () => {
       publishing?.reject(new Error('The call ended'))
       offers.reset()

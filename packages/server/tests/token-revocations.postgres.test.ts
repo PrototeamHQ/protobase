@@ -120,36 +120,49 @@ describe.skipIf(!ready)('tokens checked against the revocations', () => {
   })
 
   it('apply a revocation that a deadlock rolled back, by trying it again', async () => {
-    const { store, signIn } = await serve()
-    for (const email of ['ana@example.com', 'ana@example.com', 'bob@example.com', 'bob@example.com']) await signIn(email)
-    // Two sessions of each, by user id, so `first` is whose revision a batch raises first.
+    const { store, auth, signIn } = await serve()
+    await createUser(auth, { email: 'cas@example.com', password, name: 'Cas', role: 'sales' })
+    const users = (await sql<{ id: string; email: string }>`select id, email from "user" order by id`.execute(store.db)).rows
+    // By user id, the order a batch raises the revisions in; the holder and the batch each end a session of the first and the third.
+    for (const at of [0, 0, 1, 2, 2]) await signIn(users[at]!.email)
     const sessions = (await sql<{ id: string; user_id: string }>`select id, user_id from session order by user_id, id`.execute(store.db)).rows
-    const [first, second] = [...new Set(sessions.map(({ user_id }) => user_id))]
+    const [first, second, third] = users.map(({ id }) => id)
     const of = (user: string) => sessions.filter(({ user_id }) => user_id === user).map(({ id }) => id)
     const pool = store.pool()
     const holder = await pool.connect()
     const batch = await pool.connect()
+    const gate = await pool.connect()
+    const blocked = (count: number) => vi.waitFor(async () => expect((await pool.query('select count(*)::int as n from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0')).rows[0].n).toBe(count), { timeout: 10_000 })
     // Destroyed rather than returned, so a failure here leaves no open transaction to hold up the clone's cleanup.
     try {
+      // Postgres rolls back the session whose wait closes the circle, once it waited `deadlock_timeout`; the holder waits
+      // longer than the test, so that is always the batch.
+      await holder.query("set deadlock_timeout = '1min'")
       await holder.query('begin')
-      await holder.query('delete from session where id = $1', [of(second!)[0]])
-      // The batch raises both revisions in the order of the user ids: it takes the first and waits for the second.
+      await holder.query('delete from session where id = $1', [of(third!)[0]])
+      await gate.query('begin')
+      await gate.query('insert into token_revision (id, rev) values ($1, 1)', [second])
+      // The batch raises the first's revision and waits for the second's, which the gate holds; the holder waits for the first's.
       await batch.query('begin')
-      const waiting = batch.query('delete from session where id in ($1, $2)', [of(first!)[1], of(second!)[1]])
-      await vi.waitFor(async () => expect((await holder.query(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows[0].n).toBe(1))
-      // The holder now waits for the first, which the batch holds: Postgres rolls back the batch's raise, which tries
-      // again once the holder is through.
-      await holder.query('delete from session where id = $1', [of(first!)[0]])
+      const batched = batch.query('delete from session where id in ($1, $2, $3)', [of(first!)[1], of(second!)[0], of(third!)[1]])
+      await blocked(1)
+      const held = holder.query('delete from session where id = $1', [of(first!)[0]])
+      await blocked(2)
+      // Through the gate the batch waits for the third's, which the holder holds: its raise is rolled back, and tries again
+      // once the holder is through.
+      await gate.query('rollback')
+      await held
       await holder.query('commit')
-      await waiting
+      await batched
       await batch.query('commit')
     } finally {
       holder.release(true)
       batch.release(true)
+      gate.release(true)
     }
     const revisions = (await sql<{ rev: string }>`select rev from token_revision order by id`.execute(store.db)).rows.map(({ rev }) => Number(rev))
-    expect(revisions).toEqual([2, 2])
-    expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(4)
+    expect(revisions).toEqual([2, 1, 2])
+    expect(Number((await sql<{ n: string }>`select count(*) as n from token_revocation`.execute(store.db)).rows[0]!.n)).toBe(5)
   })
 
   it('revoke when the revision column has the name of a variable of the revoking function', async () => {

@@ -7,7 +7,7 @@ export const currencies = defineModule(
   {
     package: '@protobase/modules',
     id: 'currencies',
-    description: "The world's currencies by ISO code, which prices are in. Other modules need it.",
+    description: "The world's currencies by ISO code, which prices are in. Other modules need it; it comes with financials().",
     export: 'currencies',
     version: '0.14.2',
     protobase: '*',

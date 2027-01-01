@@ -29,6 +29,12 @@ describe('uncoveredColumns of a related() term', () => {
     expect(uncoveredColumns(messages, table(btree('channel_id', 'id')), { sort: [['id', 'asc']] }, { tenantValue: 1, parents: [term] })).toEqual([])
   })
 
+  it('pins no relation a NOT related() term reads, which still needs an index', () => {
+    const negated = { ...term, related: { model: messages, negated: true as const } }
+    expect(uncoveredColumns(messages, table(btree('id')), {}, { tenantValue: 1, parents: [negated] })[0]).toMatchObject({ field: 'channel_id', use: 'related' })
+    expect(uncoveredColumns(messages, table(btree('channel_id', 'id')), { sort: [['id', 'asc']] }, { tenantValue: 1, parents: [negated] })).toMatchObject([{ field: 'id', use: 'sort' }])
+  })
+
   it('needs the key it selects served, under what the subfilter pins', () => {
     const selects = messages.fields.channel_id!
     expect(uncoveredColumns(messages, table(btree('id')), { selects })[0]).toMatchObject({ field: 'channel_id', use: 'related' })

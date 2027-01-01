@@ -1,4 +1,4 @@
-import type { CallClientMessage, CallGuestLink, CallLeftReason, CallLobbyGuest, CallRosterMember, CallServerMessage, CallTrackSource } from '@protobase/schema/internal'
+import type { CallClientMessage, CallGuestLink, CallLeftReason, CallLobbyGuest, CallRosterMember, CallServerMessage, CallSound, CallTrackSource } from '@protobase/schema/internal'
 import type { CallConnection } from './connection-stats'
 import { guestRequests, type CallGuests } from './guest-requests'
 import type { CallTrack, MediaLink, MediaLinkInput, PublishOptions } from './media-link'
@@ -17,6 +17,8 @@ export type JoinCallOptions = {
    * page's origin, or an absolute `http(s)` or `ws(s)` URL. The browser sends its session cookie with it.
    */
   url: string
+  /** The receiving preference when the admitting function leaves it to the browser. Defaults to balanced. */
+  sound?: CallSound
   /** A guest's token from `guestLobby`, with the lobby's `socketUrl` as `url`: the guest joins as themselves, whom no cookie names. */
   guest?: string
   /** With a member who may invite: who waits in the call's lobby, and its guest links, whenever that changes. */
@@ -51,9 +53,11 @@ export type Call = {
   members: () => CallRosterMember[]
   /** Sends tracks under the sources they carry, such as `{ camera, microphone }`; rejects when the member may not. */
   publish: (tracks: Partial<Record<CallTrackSource, MediaStreamTrack>>, options?: PublishOptions) => Promise<void>
+  /** Switches a published input without renegotiating. The caller owns both tracks and stops the old one after success. */
+  replace: MediaLink['replace']
   unpublish: (source: CallTrackSource) => Promise<void>
   mute: (source: CallTrackSource, muted: boolean) => void
-  /** How large remote video tracks are shown, so the media server sends a layer that fits, or `hidden` for none. */
+  /** How large remote video tracks are shown, so each sender or relay can fit the video. Use `hidden` for none. */
   view: (sids: string[], size: { width: number; height: number } | 'hidden') => void
   /** New ICE credentials, such as after a network change; a failed connection restarts by itself. */
   restartIce: () => Promise<void>
@@ -91,6 +95,8 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   const maxRetries = options.maxRetries ?? 8
   const url = socketUrl(options.url)
 
+  let sound: CallSound
+  let sampling: ReturnType<typeof setInterval> | undefined
   let socket: WebSocket
   let link: MediaLink | undefined
   let participant = ''
@@ -120,6 +126,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   const end = (reason: CallLeftReason, error?: unknown) => {
     if (ended) return
     ended = true
+    clearInterval(sampling)
     globalThis.removeEventListener?.('online', online)
     link?.close()
     link = undefined
@@ -132,10 +139,19 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
   const newLink = (joined: Extract<CallServerMessage, { type: 'joined' }>) => {
     const input: MediaLinkInput = {
       iceServers: joined.iceServers,
+      sound: () => sound,
       onPathLost: reconnect,
       send,
       onTracks: (tracks) => {
         remote = tracks
+        if (ended || !tracks.some((track) => track.kind === 'audio')) {
+          clearInterval(sampling)
+          sampling = undefined
+        } else if (!sampling) {
+          sampling = setInterval(() => {
+            if (socket.readyState === WebSocketOf.OPEN && !restart) void link?.connections().catch(() => {})
+          }, 3000)
+        }
         options.onTracks?.(tracks)
       },
       onUnpublished: (source) => options.onUnpublished?.(source),
@@ -151,6 +167,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         link?.close()
         participant = message.participant
         member = message.member
+        sound = message.sound ?? options.sound ?? 'balanced'
         maySend = message.publish
         callId = message.call
         restart = false
@@ -168,6 +185,7 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         restart = false
         resumedSinceOpen = true
         failures = 0
+        sound = message.sound ?? options.sound ?? 'balanced'
         maySend = message.publish
         setState({ state: 'joined', maySend })
         await link?.resumed(shouldRestart, message.iceServers)
@@ -282,6 +300,10 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
     publish: async (tracks, publishOptions) => {
       if (!link) throw new Error('The call was left')
       await link.publish(tracks, publishOptions)
+    },
+    replace: async (source, track) => {
+      if (!link) throw new Error('The call was left')
+      await link.replace(source, track)
     },
     unpublish: async (source) => {
       await link?.unpublish(source)

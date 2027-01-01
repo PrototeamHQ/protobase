@@ -59,7 +59,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Kysely, PostgresDialect } from 'kysely'
 import pg from 'pg'
-import { appAuthOptions, createAuth, noInput, organizationsInput, storeNames } from '@protobase/server/internal'
+import { appAuthOptions, createAuth, latestModules, modelHash, noInput, organizationsInput, storeNames } from '@protobase/server/internal'
 import { recordInsert } from '../../../../packages/cli/src/migration/record/record-block'
 import { recordMigration } from '../../../../packages/cli/src/migration/snapshot/run-migration'
 import { protobaseVersion } from '../../../../packages/cli/src/version/version'
@@ -74,7 +74,9 @@ const target = { names: storeNames(auth), organizationsOn: Boolean(auth.organiza
 const modules = { limits: noInput, ...(process.env.TEST_SUPABASE_API === 'true' && { function_privileges: noInput }) }
 const { change } = await recordMigration({ projectDir: folder, dir, auth: target, modules, database: undefined, protobaseVersion, newId: randomUUID })
 const { next } = change!
-const record = { id: next.endsAt.id, number: null, name: \`protobase \${protobaseVersion}\`, protobaseVersion, model: { model: next.model, modelHash: next.modelHash, physical: next.physical }, decisions: next.decisions, additive: true, completed: true }
+// The ERP's database has the jobs schema, which the jobs of its modules need.
+const model = { ...next.model, modules: { ...next.model.modules, ...latestModules({ jobs: noInput }) } }
+const record = { id: next.endsAt.id, number: null, name: \`protobase \${protobaseVersion}\`, protobaseVersion, model: { model, modelHash: modelHash(model), physical: next.physical }, decisions: next.decisions, additive: true, completed: true }
 await pool.query([...change!.tables, ...change!.objects].map(({ text }) => text).join('\\n') + recordInsert(record, null))
 await rm(folder, { recursive: true, force: true })
 await pool.end()

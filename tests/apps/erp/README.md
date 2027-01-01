@@ -1,6 +1,6 @@
 # ERP example database
 
-Contacts and products come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: orders, invoices, stock, and its organizations and users.
+Contacts, products and invoices come from the official [modules](https://docs.protobase.net/modules/), listed in `protobase.config.ts`. `config/` and `db/migrations/` hold what this app adds: orders, stock, its organizations and users, and the order on an invoice.
 
 A real Postgres 18 database for the sample ERP: five schemas plus one legacy schema, seeded deterministically with Dutch, German and English companies, EUR prices and three years of history (up to 2026-10-06).
 
@@ -13,7 +13,7 @@ bun run --cwd tests/apps/erp db:seed --scale small       # small | medium | larg
 bun run --cwd tests/apps/erp test                        # the unit tests next to the config and the seed
 ```
 
-Other scripts: `db:seed:base` (organization 1, named with `--name`: what an app made from the ERP preset starts with), `db:reset` (drop, migrate, seed small), `typecheck`. `bun run db:down` in the repository root stops the container; the `pgdata` volume stays, remove it with `docker compose down -v`. The database tests are the repository's `bun run test:integration`.
+Other scripts: `db:seed:base` (organization 1 with its default tax rate, named with `--name`: what an app made from the ERP preset starts with), `db:reset` (drop, migrate, seed small), `typecheck`. `bun run db:down` in the repository root stops the container; the `pgdata` volume stays, remove it with `docker compose down -v`. The database tests are the repository's `bun run test:integration`.
 
 Connection string (port 55432 avoids a local Postgres on 5432):
 
@@ -27,7 +27,7 @@ Scripts read `DATABASE_URL` from the environment or from the git-ignored `.env` 
 
 | Schema | Tables |
 | --- | --- |
-| `core` | `organizations`, `users`, and from the modules `countries` (key: ISO code), `currencies` |
+| `core` | `organizations`, `users`, and from the modules `countries` (key: ISO code), `currencies`, `tax_rates`, `number_series` |
 | `crm` | `companies` (trigram index on `name`), `people`, `tags`, `company_tags` (join table with `added_by`, `added_at`) |
 | `catalog` | `categories` (`parent_id` tree with `position`), `products` (bigint identity, `jsonb attributes`, soft delete via `deleted_at`) |
 | `sales` | `orders` (uuid v7 key), `order_lines` (key `(order_id, line_no)`), `invoices` (enum `invoice_status`), `invoice_lines` (`position`, generated `line_total`) |

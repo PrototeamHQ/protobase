@@ -129,11 +129,18 @@ Imports `config/index.ts` and the views of `config/*/ui.ts`, as the config modul
               GET /seller?order_by=name asc (the seller list's order)
             fix: mark "name" .sortable() in data.ts, or sort the list by a sortable field
   ```
+- error: a view whose records [stand in for another resource's](/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view), such as a "My calls" resource whose rows open the call: list that resource with a filter instead
 - warning: a file field whose column no index looks files up in, so each [file cleanup](/reference/files/#deleting-files) reads every row of the table before it deletes a file. The fix is an index on the file without its query part, which a partial index cannot be, as soft-deleted rows still hold their files:
 
   ```
     warning photos: no index looks up the files of "photo", so each file cleanup reads every row of the table to check that none holds a file it deletes
             fix: create index on "photos" ((split_part("photo", '?', 1)));
+  ```
+- warning: more than one of the app's resources on one table, as one is then usually [a subset of the other](/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view). Only doctor reports it; the app still builds and starts:
+
+  ```
+    warning billing_profiles, billing_details: 2 resources on the table billing.billing_profiles, so the filters, actions and links of one do not apply to the records of another
+            fix: keep one resource and show each subset as a filtered view of it: https://docs.protobase.net/reference/ui-config/#a-subset-of-a-resource-is-a-filtered-view
   ```
 - warning: enum values differ
 
@@ -143,7 +150,7 @@ Without a connection string, `--env` or `DATABASE_URL`, doctor stops and names `
 
 | Check | Without a database | With one |
 | --- | --- | --- |
-| Relations to a resource the config does not declare, sorts by a field that is not `.sortable()` | yes | yes |
+| Relations to a resource the config does not declare, sorts by a field that is not `.sortable()`, more than one resource on one table | yes | yes |
 | The triggers, `capture()`, outbox and history table of resources with events, history or live updates | from `db/migrations/*.sql`, for each resource whose table a migration creates | from the record of migrations |
 | The sign-in store `protobase.snapshot.json` records against the config's, as [`migration check`](#migration) compares them | yes | from the store itself |
 | The server's build of the app, such as an owner field that must hold sign-in's user ids | yes | yes |

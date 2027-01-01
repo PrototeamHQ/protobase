@@ -132,8 +132,8 @@ export const sendPastDueInvoice = async (base: string, token: string, databaseUr
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} })
   const [company] = await sql`insert into crm.companies (organization_id, name, country_code, city) values (1, 'Late Payer', 'NL', 'Utrecht') returning id`
   const [invoice] = await sql`
-    insert into sales.invoices (organization_id, number, company_id, issued_at, due_at, subtotal, vat, total)
-    values (1, ${`INV-${randomBytes(3).toString('hex')}`}, ${company!.id}, '2020-01-01', '2020-01-31', 0, 0, 0) returning id`
+    insert into sales.invoices (organization_id, number, company_id, issued_at, due_at, currency_code, subtotal, vat, total)
+    values (1, ${`INV-${randomBytes(3).toString('hex')}`}, ${company!.id}, '2020-01-01', '2020-01-31', 'EUR', 0, 0, 0) returning id`
   await sql.end()
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
   const record = `${base}/api/v1/invoices/${invoice!.id}`

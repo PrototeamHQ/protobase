@@ -24,13 +24,20 @@ export type Scope = { tenantValue?: string | number; tenantValues?: readonly (st
  * model, key and the caller's scope on it; without `parent` the caller reads no parent, so only a null `field` is seen.
  * With `related` it is a `related()` term of the caller's filter instead: a null `field` is not seen, `filter`, checked
  * against `model`, the resource as the caller sees it, narrows what is read, and `page` keeps to one page of it. A
- * parent's `items` says its `key` is a JSON list of keys, read as that Postgres type.
+ * `negated` one keeps the other rows instead, those with a null `field` among them. In a list across tenants, `across`
+ * holds the term as the caller reads it in each, their own included, for the rows of that tenant alone. A parent's `items` says its `key` is a JSON list of keys, read as that Postgres type.
  */
 export type ParentRead = {
   field: FieldModel
   parent?: { model: ResourceModel; key: FieldModel; items?: KeyItemType; scope: Scope }
-  related?: { model: ResourceModel; filter?: CheckedFilter; page?: RelatedPage }
+  related?: { model: ResourceModel; filter?: CheckedFilter; page?: RelatedPage; negated?: true; across?: RelatedAcross }
 }
+
+/** A `related()` term in each tenant a list reads: the listed model's `tenant` field, and the read for each value of it. */
+export type RelatedAcross = { tenant: FieldModel; reads: ReadonlyArray<{ value: string | number; read: ParentRead }> }
+
+/** The reads a parent or a `related()` term is made of: one for each tenant in a list across them, else itself. */
+export const readsOf = (read: ParentRead): readonly ParentRead[] => read.related?.across?.reads.map((there) => there.read) ?? [read]
 
 /** The Postgres types a JSON list's keys are read as. */
 export type KeyItemType = 'integer' | 'bigint' | 'uuid' | 'text'

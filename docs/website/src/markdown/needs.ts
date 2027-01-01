@@ -27,6 +27,10 @@ export const needs: Need[] = [
     need: 'Filters and a chart above a list',
     features: [{ name: '.filters()', page: `${ui}#filters-and-the-chart` }, { name: '.chart()', page: `${ui}#charts-graphs-records-per-day-or-week-or-per-value-above-a-list` }],
   },
+  {
+    need: 'A subset of a resource, such as "My calls", as a filtered list of it, never a resource of its own',
+    features: [{ name: '.namedList()', page: `${ui}#a-subset-of-a-resource-is-a-filtered-view` }],
+  },
   { need: 'A list as cards, a map, a board, a calendar or a timeline', features: [{ name: 'd.cards(), d.map(), d.board(), d.calendar(), d.timeline()', page: `${ui}#list-displays` }] },
   {
     need: 'Import from and export to Excel and CSV, on every list already',

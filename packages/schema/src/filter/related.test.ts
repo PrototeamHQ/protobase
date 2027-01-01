@@ -128,12 +128,19 @@ describe('relatedErrors', () => {
     expect(codes(nest(maxRelatedDepth + 1))).toEqual(['too-deep'])
   })
 
-  it('refuses a term under NOT or OR, and in a group under them', () => {
-    expect(codes(`NOT ${term()}`)).toEqual(['unsupported-traversal'])
+  it('takes a term under one NOT at the top, of the filter and of a subfilter', () => {
+    expect(codes(`NOT ${term()} AND x = 1`)).toEqual([])
+    expect(codes(term(`, (NOT ${term()})`))).toEqual([])
+    expect(splitRelated(parsed(`x = 1 AND NOT ${term()} AND ${term()}`)).terms.map(({ negated }) => negated)).toEqual([true, undefined])
+  })
+
+  it('refuses a term under OR, and in a group under NOT or OR', () => {
+    expect(codes(`NOT (x = 1 AND ${term()})`)).toEqual(['unsupported-traversal'])
+    expect(codes(`NOT (NOT ${term()})`)).toEqual(['unsupported-traversal'])
+    expect(codes(`x = 1 OR NOT ${term()}`)).toEqual(['unsupported-traversal'])
     expect(codes(`x = 1 OR ${term()}`)).toEqual(['unsupported-traversal'])
     expect(codes(`x = 1 OR (y = 1 AND ${term()})`)).toEqual(['unsupported-traversal'])
     expect(codes(term(`, (x = 1 OR ${term()})`))).toEqual(['unsupported-traversal'])
-    expect(codes(term(`, (NOT ${term()})`))).toEqual(['unsupported-traversal'])
   })
 })
 

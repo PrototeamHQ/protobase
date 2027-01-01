@@ -173,6 +173,13 @@ describe('navFromMeta', () => {
     expect(groups.flatMap((group) => group.items.map((item) => [item.id, item.recent]))).toEqual([['orders', { state: 'loading' }]])
   })
 
+  it('attaches recent records to a named list apart from its view\'s own', () => {
+    const calls = { resource: 'calls', fields: {}, filters: [], layout: [], actions: [], lists: [{ name: 'mine', names: { singular: 'My call', plural: 'My calls' }, filters: [] }] } as unknown as ViewModel
+    const meta = { etag: '"x"', appName: 'Protobase', permissions: {}, resources: { calls: model('calls', 'public') }, views: { calls }, pages: {} }
+    const groups = navFromMeta(meta, '', { 'calls/mine': { state: 'loading' } })
+    expect(groups.flatMap((group) => group.items.map((item) => [item.id, item.label, item.recent]))).toEqual([['calls', 'Calls', undefined], ['calls/mine', 'My calls', { state: 'loading' }]])
+  })
+
   it('links an entry to its create form for a caller who may create, as nav.create asks', () => {
     const permissions = (create: boolean) => ({ create, update: true, delete: true, conditional: [] })
     const view = (resource: string, nav: object, extra = {}) => ({ resource, names: { singular: 'Message', plural: 'Messages' }, fields: {}, filters: [], layout: [], actions: [], nav, ...extra }) as unknown as ViewModel

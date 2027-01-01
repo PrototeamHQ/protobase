@@ -234,7 +234,7 @@ export class ViewBuilder<R extends {
    * Another list of this resource, with its own sidebar entry and address (`/<resource>?list=<name>`). `build` gets a
    * fresh view and sets its `names` (the sidebar entry, required), `nav`, `help`, `list`, `filters` and `chart`, none of
    * which come from the view's own list. Its records open at the resource's own address. Throws on a name that does not
-   * fit an address or repeats, on anything else set, on `nav.recent`, and in `toModel` when the view has `listOf` or
+   * fit an address or repeats, on anything else set, and in `toModel` when the view has `listOf` or
    * `searchesOf`. See [More than one list](docs/website/src/content/docs/reference/ui-config.mdx#more-than-one-list).
    */
   namedList(name: string, build: (v: ViewBuilder<R>) => ViewBuilder<R>) {
@@ -246,7 +246,6 @@ export class ViewBuilder<R extends {
     const extra = Object.keys(state).filter((key) => !namedListParts.has(key) && state[key as keyof ViewModel] !== start.state[key as keyof ViewModel])
     if (extra.length > 0) throw new Error(`${where} sets ${extra.join(', ')}; a named list takes names, nav, help, list, filters and chart`)
     if (!state.names) throw new Error(`${where} needs .names(...), its sidebar entry`)
-    if (state.nav?.recent) throw new Error(`${where}: recent records are the view's own, not a named list's`)
     const named: NamedListModel = {
       name,
       names: state.names,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { etagToSend, keepSaved, queueSave, type RecordSaves } from './record-saves'
 
 describe("a record's saves", () => {
@@ -50,14 +50,20 @@ describe("a record's saves", () => {
 
   it('leaves an error nobody takes to the page, as a failure of the app must show somewhere', async () => {
     const unhandled: unknown[] = []
-    const heard = (reason: unknown) => void unhandled.push(reason)
-    process.on('unhandledRejection', heard)
+    const reported = new Promise<void>((resolve) => {
+      const heard = (reason: unknown) => {
+        unhandled.push(reason)
+        resolve()
+      }
+      process.on('unhandledRejection', heard)
+      onTestFinished(() => void process.off('unhandledRejection', heard))
+    })
     const saves: RecordSaves = { chain: Promise.resolve() }
     const error = new TypeError('x is undefined')
     void queueSave(saves, () => Promise.reject(error))
     expect(await queueSave(saves, async () => 'saved')).toBe('saved')
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    process.off('unhandledRejection', heard)
+    // The runtime says when it reports one: it may be later than the next timer
+    await reported
     expect(unhandled).toEqual([error])
   })
 })

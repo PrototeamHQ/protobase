@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
-import { withLookups } from '@protobase/schema/internal'
 import { checkViewQueries } from '@protobase/server/internal/project'
 import { projectResources } from '../config/project-parts'
 import { loadSourceConfig } from '../config/source-config'
@@ -34,7 +33,7 @@ export const loadDoctorProject = async (configDir: string, projectDir: string) =
 /** Problems in a view's queries, included with doctor's other findings. */
 export const viewIssues = (models: ResourceModel[], views: ViewModel[]): Issue[] => {
   try {
-    checkViewQueries(models.map(withLookups), views)
+    checkViewQueries(models, views)
     return []
   } catch (error) {
     if (!(error instanceof Error)) throw error

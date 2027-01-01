@@ -1,9 +1,9 @@
 import { keyQuery, type ParentRead } from '@protobase/query'
-import { parseFilter, checkFilter, type FieldPath, type FilterError, type FilterExpr, type RelatedFilter, type ResourceModel } from '@protobase/schema'
-import { relatedErrors, relatedTarget, splitRelated } from '@protobase/schema/internal'
+import { parseFilter, checkFilter, type FieldPath, type FilterError, type FilterExpr, type ReaderValues, type RelatedFilter, type ResourceModel } from '@protobase/schema'
+import { relatedErrors, relatedTarget, splitRelated, type RelatedTerm } from '@protobase/schema/internal'
 import { filterProblem } from './filter-input'
 import { HttpProblem } from './problem'
-import { readScope } from './read-scope'
+import { relatedAcross, termsOf } from './related-across'
 import { readerOf } from './reader-values'
 import { keyItemType, termPage } from './related-term-page'
 import { ownScope, requestAccess, trusted, type RequestAccess } from './request-access'
@@ -36,9 +36,9 @@ export const listAccess = async (access: RequestAccess, resource: string) => {
   return via?.resolved.operations.list ? via : undefined
 }
 
-// A term as one more read of the scope: the caller's list of the resource, in their own organization, on the page it
-// names, and nothing else. A JSON `key` lists keys of the resource `field` points at, so only `field` names it.
-const relatedRead = async (access: RequestAccess, model: ResourceModel, term: RelatedFilter): Promise<ParentRead> => {
+// A term as one more read of the scope: the caller's list of the resource, in the organization of `access`, on the page
+// it names, and nothing else. A JSON `key` lists keys of the resource `field` points at, so only `field` names it.
+const relatedRead = async (access: RequestAccess, model: ResourceModel, term: RelatedTerm, reader: ReaderValues): Promise<ParentRead> => {
   const via = await listAccess(access, term.resource)
   if (!via) throw unknownTarget(term)
   const field = checkedField(model, term.field, term.span)
@@ -49,45 +49,52 @@ const relatedRead = async (access: RequestAccess, model: ResourceModel, term: Re
   const list = key.field.type === 'json'
   const items = list && target !== undefined ? keyItemType(access.deps.registry.find(target)) : undefined
   if (target === undefined || (list ? !items : target !== relatedTarget(via.model, key.field))) throw unknownTarget(term)
-  const { filter, parents } = await checkedTerms(via, via.model, term.filter)
+  const { filter, parents } = await checkedTerms(via, via.model, term.filter, reader)
   const own = ownScope(via)
   const scope = { ...own, parents: [...(own.parents ?? []), ...parents] }
   const page = termPage(via.model, term, filter, scope)
   return {
     field: access.full.fields[field.field.name]!,
     parent: { model: via.full, key: via.full.fields[key.field.name]!, ...(items && { items }), scope },
-    related: { model: via.model, ...(filter && { filter }), ...(page && { page }) },
+    related: { model: via.model, ...(filter && { filter }), ...(page && { page }), ...(term.negated && { negated: term.negated }) },
   }
 }
 
-// A filter without its `related()` terms, checked, and those terms as reads, each in turn so a refusal is always the first's.
-const checkedTerms = async (access: RequestAccess, model: ResourceModel, ast: FilterExpr | undefined) => {
+// Each term as a read under `access`, in turn so a refusal is always the first's.
+const relatedReads = async (access: RequestAccess, model: ResourceModel, terms: RelatedTerm[], reader: ReaderValues) => {
+  const reads: ParentRead[] = []
+  for (const term of terms) reads.push(await relatedRead(access, model, term, reader))
+  return reads
+}
+
+// A filter without its `related()` terms, checked, and those terms as reads. `reader` fills in each `@user.<name>`, the
+// same in every organization the terms are read in.
+const checkedTerms = async (access: RequestAccess, model: ResourceModel, ast: FilterExpr | undefined, reader: ReaderValues) => {
   if (!ast) return { filter: undefined, parents: [] }
   const { terms, rest } = splitRelated(ast)
-  const checked = rest && checkFilter(model, rest, { reader: readerOf(access.session) })
+  const checked = rest && checkFilter(model, rest, { reader })
   if (checked && !checked.ok) throw filterProblem('filter', checked.errors)
-  const parents: ParentRead[] = []
-  for (const term of terms) parents.push(await relatedRead(access, model, term))
-  return { filter: checked?.filter, parents }
+  return { filter: checked?.filter, parents: await relatedReads(access, model, terms, reader) }
 }
 
 /**
  * The caller's filter of a list-style read, checked against `model`, and the scope the read runs in. Each `related()`
- * term ANDed at the top of it becomes one more read of that scope, so it may do only what the caller could do in two
- * steps: list the resource with the subfilter, then filter on the keys. It reads the session's own organization, so a
- * list across organizations falls back to that one too. `within` is what the server narrows the read by, such as the
- * record a list stands under, read the same way but kept apart from the caller's own limits and from what a facet drops.
- * Each `@user.<name>` in either is filled in from the session.
+ * term ANDed at the top of it, or its NOT, becomes one more read of that scope, so it may do only what the caller could
+ * do in two steps: list the resource with the subfilter, then filter on the keys. In a list across organizations each
+ * term reads every one of them under the caller's access there (`relatedAcross`). `within` is what the server narrows
+ * the read by, such as the record a list stands under, read the same way but kept apart from the caller's own limits and
+ * from what a facet drops. Each `@user.<name>` in either is filled in from the session.
  */
 export const readFilter = async (access: RequestAccess, model: ResourceModel, full: ResourceModel, source?: string, maxLength?: number, within?: FilterExpr) => {
   const parsed = source?.trim() ? parseFilter(source, maxLength ? { maxLength } : {}) : undefined
   if (parsed && !parsed.ok) throw filterProblem('filter', parsed.errors)
   const shape = parsed?.ast ? relatedErrors(parsed.ast) : []
   if (shape.length > 0) throw filterProblem('filter', shape)
-  const { filter, parents } = await checkedTerms(access, model, parsed?.ast)
+  const reader = readerOf(access.session)
+  const { filter, parents } = await checkedTerms(access, model, parsed?.ast, reader)
   // An internal key query names the indexed primary key even when public filters cannot.
-  const kept = await checkedTerms(access, within && keyQuery(within) ? trusted(model) : model, within)
-  const terms = [...parents, ...kept.parents]
-  const base = terms.length === 0 ? await readScope(access, full) : ownScope(access, full)
-  return { filter, scope: { ...base, ...(terms.length > 0 && { parents: [...(base.parents ?? []), ...terms] }), ...(kept.filter && { within: kept.filter }) } }
+  const kept = await checkedTerms(access, within && keyQuery(within) ? trusted(model) : model, within, reader)
+  const terms = [parsed?.ast, within].flatMap(termsOf)
+  const scope = await relatedAcross(access, full, [...parents, ...kept.parents], { terms, readIn: (there) => relatedReads(there, there.model, terms, reader) })
+  return { filter, scope: { ...scope, ...(kept.filter && { within: kept.filter }) } }
 }

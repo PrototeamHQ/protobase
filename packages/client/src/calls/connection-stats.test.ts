@@ -17,6 +17,14 @@ describe('statsOf', () => {
     expect(statsOf([{ type: 'candidate-pair', id: 'p', selected: true, currentRoundTripTime: 0.1 }])).toEqual({ roundTripMs: 100 })
   })
 
+  it('does not use a previous fast path while two paths are nominated', () => {
+    const old = { type: 'candidate-pair', id: 'old', state: 'succeeded', nominated: true, currentRoundTripTime: 0.04 }
+    const slow = { ...old, id: 'slow', currentRoundTripTime: 0.15 }
+    expect(statsOf([old, slow])).toEqual({})
+    expect(statsOf([old, { ...slow, selected: true }])).toEqual({ roundTripMs: 150 })
+    expect(statsOf([slow])).toEqual({ roundTripMs: 150 })
+  })
+
   it('says nothing it was not told', () => {
     expect(statsOf([{ type: 'candidate-pair', id: 'p' }])).toEqual({})
   })
