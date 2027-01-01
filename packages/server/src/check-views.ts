@@ -19,6 +19,7 @@ import { createActionErrors } from './view-create-action'
 import { updateNowErrors } from './view-update-now'
 import { iconFormatErrors } from './view-icon-format'
 import { relationChoicesErrors } from './view-relation-choices'
+import { scanErrors } from './view-scan'
 import { fileSiblingsErrors } from './view-file-siblings'
 import { standInErrors } from './view-stand-in'
 
@@ -337,7 +338,7 @@ export const viewProblems = (view: ViewModel, model: ResourceModel, { models, vi
   const cardActions = conversation?.cards ? relatedActionErrors(conversation.cards, views).map((error) => `cards: ${error}`) : []
   const page = conversation ? [...conversationPageErrors(conversation, view.resource, models), ...cardActions].map((error) => `record conversation of ${conversation.resource}: ${error}`) : []
   const comments = model.comments ? [] : layoutItems(view.layout).flatMap((item) => (item.kind === 'comments' ? [`comments "${item.title}" needs .comments() on resource "${view.resource}"`] : []))
-  return [...sensitiveErrors(view, model), ...readerTitleErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
+  return [...sensitiveErrors(view, model), ...readerTitleErrors(view, model), ...unknownFieldErrors(view, model), ...valueLabelErrors(view, model), ...valueDescriptionErrors(view, model), ...valueColorErrors(view, model), ...waitingValueErrors(view, model), ...textHintErrors(view, model), ...markupErrors(view), ...linkTextErrors(view, model), ...notOnCreateErrors(view, model), ...numberHintErrors(view, model), ...listEditErrors(view, model), ...widgetErrors(view, model), ...related, ...conditionErrors(view, models), ...tabAddressErrors(view), ...photos, ...favorites, ...listOf, ...searches, ...maps, ...history, ...comments, ...conversations, ...page, ...boards, ...calendars, ...chart, ...linkErrors(view, model, models, pageNames, createPages), ...opensErrors(view, model, models, pageNames, createPages), ...aiActionErrors(view, model), ...createActionErrors(view, model, models), ...updateNowErrors(view, model), ...iconFormatErrors(view, model), ...relationChoicesErrors(view, model, models), ...scanErrors(view, model, models), ...fileSiblingsErrors(view, model), ...actionWhenErrors(view, model), ...inputErrors(view, model, models), ...createErrors(view, pageNames)]
 }
 
 /**

@@ -66,6 +66,11 @@ export type InputProps = InputBase & {
   patterns?: Array<{ match: string; text: string }>
   /** `trimmed-lowercase` checks the answer trimmed and lowercased, as the call will take it, without changing what is typed. */
   checkAs?: 'trimmed-lowercase'
+  /**
+   * Adds a button that opens the camera and reads a barcode or QR code into it. With `type` `multiline` each code goes on
+   * a line of its own under what is there, and the camera stays open for the next one; otherwise the code takes its place.
+   */
+  scan?: boolean
   /** With `required`, what it says when left empty, such as "Choose an address", in place of Protobase's. */
   requiredText?: string
   /** Shows its first problem in place of its help as it is typed, an empty answer's too, such as "Choose an address". */

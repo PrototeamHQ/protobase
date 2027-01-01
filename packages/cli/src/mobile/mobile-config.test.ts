@@ -22,6 +22,11 @@ describe('checkMobileConfig', () => {
     }
   })
 
+  it('takes what the camera is used for, and refuses an empty one', () => {
+    expect(checkMobileConfig({ appId: 'com.example.shop', camera: 'Scans codes' })).toEqual({ appId: 'com.example.shop', camera: 'Scans codes' })
+    for (const camera of ['', ' ', true]) expect(() => checkMobileConfig({ appId: 'com.example.shop', camera }), String(camera)).toThrow('mobile.camera must say what the app uses the camera for')
+  })
+
   it('takes the splash section, checked', () => {
     expect(checkMobileConfig({ appId: 'com.example.shop', splash: { image: 'splash.png' } })).toEqual({ appId: 'com.example.shop', splash: { image: 'splash.png' } })
     expect(() => checkMobileConfig({ appId: 'com.example.shop', splash: { background: 7 } })).toThrow('mobile.splash.background must be a colour')

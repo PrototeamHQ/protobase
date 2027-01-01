@@ -26,6 +26,8 @@ export const CellFieldEditor = ({ field, hints, resource, stored, onSave, close 
   const [draft, setDraft] = useState(() => toFieldDraft(field, stored))
   const ref = useRef<HTMLDivElement>(null)
   const finished = useRef(false)
+  // A cell saves as the focus leaves it, which the camera's dialog takes
+  const { scan: _, ...cellHints } = hints ?? {}
   const instant = !hints?.widget && (field.type === 'boolean' || field.type === 'enum')
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export const CellFieldEditor = ({ field, hints, resource, stored, onSave, close 
 
   return (
     <div ref={ref} className="w-full min-w-0" onKeyDown={onKeyDown} onBlur={onBlur}>
-      <FieldEditor field={field} hints={hints} value={draft} stored={stored} resource={resource} onChange={onChange} />
+      <FieldEditor field={field} hints={cellHints} value={draft} stored={stored} resource={resource} onChange={onChange} />
     </div>
   )
 }

@@ -98,7 +98,7 @@ export const prepare = async ({ projectDir, platform, api, extensions, live, rel
   const config = { appId: mobile.appId, appName, fingerprint, plugins, allowances, apiOrigin: url.origin, platform, ...(release && { release }), ...(push && { push }), ...(apnsEnvironment && { apnsEnvironment }) }
   await writeCapacitorConfig(ws, capacitorConfig({ ...config, ...(liveUpdate.settings && { liveUpdate: liveUpdate.settings }) }))
   const cap = capacitorRunner(ws, env, run)
-  await generatePlatform(ws, platform, { ...allowances, splash, ...(ownSplash && { splashImage: ownSplash }), ...(icon && { icon }), ...(push && platform === 'android' && { googleServicesFrom: projectDir }), ...(apnsEnvironment && { apnsEnvironment }) }, cap)
+  await generatePlatform(ws, platform, { ...allowances, splash, ...(ownSplash && { splashImage: ownSplash }), ...(icon && { icon }), ...(push && platform === 'android' && { googleServicesFrom: projectDir }), ...(apnsEnvironment && { apnsEnvironment }), ...(mobile.camera !== undefined && { camera: mobile.camera }) }, cap)
   if (platform === 'android') {
     await guardLiveUpdate(ws)
     await checkProtobasePlugin(ws)

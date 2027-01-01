@@ -30,6 +30,8 @@ export default defineConfig({
 - The modules have no roles of their own. Your app's [roles](/reference/access/#capabilities) grant `companies.read`, `invoices.*` and so on.
 - A sent invoice becomes overdue after its due date, through the app's [jobs](/reference/jobs/).
 
+The product on a line, and on a [stock move](#stock), can be picked by [scanning a code](/reference/ui-config/#scanning-a-code) that holds its SKU.
+
 ### From quote to order to invoice
 
 With `quotes` and `orders` on, an accepted quote has **Create order**. With `orders` and `invoices` on, an order past draft has **Create invoice**, which asks for the issue and due date. Each opens the record it made, and the record page lists what came from it.
@@ -109,13 +111,12 @@ modules: [contacts(), currencies(), products(), equipment()]
 ```
 
 - Each piece of equipment stands at a company and has a make, with its address, model, serial number, install date and the last day of its warranty when you know them. It can name the product it was sold as.
+- The serial number can be [scanned](/reference/ui-config/#scanning-a-code) from the barcode on the type plate, and the product from a code that holds its SKU.
 - **Photo of the serial number** opens the camera on a phone. **Add a photo** on the page of the equipment adds more.
 - **Add a job** says what was done and when: installed, serviced or repaired, with a description and the number of the work order or invoice. Each keeps who recorded it.
 - Search finds equipment by make, model or part of the serial number. A make has each serial number once, so the same equipment is not entered twice.
 - The pages of a company and a product list their equipment.
 
 Jobs and photos follow their equipment. To show customers what is installed at their company, limit `equipment.read` as for [their invoices](#show-customers-their-own-quotes-orders-and-invoices) and grant `equipment_jobs.read` and `equipment_photos.read`.
-
-<gap>A serial number cannot be scanned from its barcode because a scan button on a record's form is not implemented.</gap>
 
 [App modules](/reference/app-modules/#select-and-configure) explains how to add one, set its options and customize it.

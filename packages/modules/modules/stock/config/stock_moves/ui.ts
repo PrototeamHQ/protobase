@@ -5,7 +5,7 @@ export const stockMovesView = view<typeof stockMoves>('stock_moves')
   .names({ singular: 'Stock move', plural: 'Stock moves' })
   .fields((r) => ({
     moved_at: r.moved_at.label('Moved at').format('absolute'),
-    product_id: r.product_id.label('Product'),
+    product_id: r.product_id.label('Product').scan({ by: 'sku' }),
     kind: r.kind.label('Type').help('A receipt adds stock and an issue removes it. A transfer is two moves: one out of a location, one into another.').format('badge')
       .valueLabels({ receipt: 'Receipt', issue: 'Issue', transfer: 'Transfer', adjustment: 'Adjustment' })
       .valueColors({ receipt: 'green', issue: 'blue', transfer: 'violet', adjustment: 'amber' }),

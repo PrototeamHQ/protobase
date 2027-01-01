@@ -97,7 +97,7 @@ export default defineConfig({ backgroundColor: '#ffffff' })
 
 ## mobile
 
-- **Type:** `{ appId: string; plugins?: Record<string, string>; publicKey?: string; icon?: string; splash?: { image?: string; background?: string; dark?: { image?: string; background?: string } } }`
+- **Type:** `{ appId: string; plugins?: Record<string, string>; publicKey?: string; icon?: string; splash?: { image?: string; background?: string; dark?: { image?: string; background?: string } }; camera?: string }`
 
 The app's iOS and Android build: with it, `protobase ios` and `protobase android` build the app with Capacitor, and the API also allows the app's Capacitor origins (`capacitor://localhost`, `https://localhost`) for [CORS](/reference/config/api/#cors). See [A mobile app](/guides/mobile-app/).
 
@@ -106,6 +106,7 @@ The app's iOS and Android build: with it, `protobase ios` and `protobase android
 - `publicKey`: the public key, PEM, of the RSA key `protobase build` signs the app's [releases](/reference/cli/#mobile-releases) with, from [`protobase mobile keys`](/reference/cli/#mobile-keys): with it the Android and iOS app update themselves. Anything but an RSA public key of at least 2048 bits stops the build.
 - `icon`: the app's [home-screen icon](/guides/mobile-app/#the-icon), a path from the project's folder to a square PNG of at least 1024 × 1024 pixels or a square SVG, from which `protobase ios` and `protobase android` make every iOS and Android icon. Without it the app shows Protobase's icon.
 - `splash`: the app's own [splash screen](/guides/mobile-app/#the-splash-screen), an `image` centred on a `background` colour, with `dark` values for dark mode, each optional. Without it the app opens on its icon over its theme background.
+- `camera`: what the app uses [the camera](/guides/mobile-app/#the-camera) for, such as `'Scans the codes on your parts'`, which iOS shows as it asks the person. Without it the app's pages cannot use the camera.
 
 ```ts
 export default defineConfig({

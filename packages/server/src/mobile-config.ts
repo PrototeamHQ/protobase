@@ -20,6 +20,11 @@ export type MobileConfig = {
   icon?: string
   /** The app's own splash screen, in place of its icon on its theme background. */
   splash?: MobileSplash
+  /**
+   * Lets the app's pages use the camera, such as to scan a code, and says why, such as `'Scans the codes on your parts'`:
+   * iOS shows it as the app first asks. Without it the camera stays closed to them.
+   */
+  camera?: string
 }
 
 /**

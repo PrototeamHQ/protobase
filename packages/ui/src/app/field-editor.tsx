@@ -13,6 +13,8 @@ import { ShownValue } from './pages/field-value'
 import { AppLink } from './use-app-address'
 import { enumLabel, type AppAddress, type FieldModel, type FieldViewModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { RelationPicker } from './relation-picker'
+import { RelationScan } from './relation-scan'
+import { WithScan } from '../scan/with-scan'
 import type { FormValue } from './relation-choices'
 import { SensitiveField } from './sensitive-field'
 import { sensitiveMark } from './session-recording/recording-options'
@@ -94,19 +96,19 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
   if (field.type === 'file') return <FileField field={field} hints={hints} resource={resource ?? ''} record={record} value={value} locked={locked || !resource} invalid={invalid} onChange={onChange} />
   if (field.sensitive) return <SensitiveField field={field} hints={hints} value={value} reveal={reveal} locked={locked || field.readOnly} invalid={invalid} placeholder={placeholder} onChange={onChange} />
   if (field.type === 'relation' && relationPicker && !field.readOnly && !locked) {
-    const picker = (
-      <RelationPicker
-        target={relationPicker.target}
-        view={relationPicker.view}
-        value={String(value)}
-        label={relationLabel}
-        invalid={invalid}
-        choices={hints?.choices}
-        can={field.relation?.picks?.can}
-        form={relationPicker.form}
-        onChange={(next, label) => onChange({ key: next, label })}
-      />
-    )
+    const records = {
+      target: relationPicker.target,
+      view: relationPicker.view,
+      value: String(value),
+      label: relationLabel,
+      invalid,
+      choices: hints?.choices,
+      can: field.relation?.picks?.can,
+      form: relationPicker.form,
+      onChange: (next: string, label: string) => onChange({ key: next, label }),
+    }
+    const by = hints?.scan?.by
+    const picker = by === undefined ? <RelationPicker {...records} /> : <RelationScan {...records} by={by} />
     if (!relationTo) return picker
     return (
       <div className="flex items-center gap-1">
@@ -147,19 +149,24 @@ const BuiltInEditor = ({ field, hints, value, stored, relationLabel, relationTo,
       </Select>
     )
   }
-  if (multiline) return <Textarea invalid={invalid} placeholder={placeholder} value={String(value)} onChange={(event) => onChange(event.target.value)} />
   return (
-    <Input
-      invalid={invalid}
-      leading={hints?.prefix ? <span>{hints.prefix}</span> : undefined}
-      trailing={hints?.suffix ? <span>{hints.suffix.trim()}</span> : undefined}
-      placeholder={placeholder}
-      className={cn(numeric.has(field.type) && 'text-right tabular-nums')}
-      {...numericInputProps(field.type)}
-      {...contactInputProps(field.type === 'text' ? contactFormat(hints) : undefined)}
-      value={String(value)}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <WithScan on={hints?.scan !== undefined && field.type === 'text'} lines={multiline} value={value} onScan={onChange}>
+      {multiline ? (
+        <Textarea invalid={invalid} placeholder={placeholder} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+      ) : (
+        <Input
+          invalid={invalid}
+          leading={hints?.prefix ? <span>{hints.prefix}</span> : undefined}
+          trailing={hints?.suffix ? <span>{hints.suffix.trim()}</span> : undefined}
+          placeholder={placeholder}
+          className={cn(numeric.has(field.type) && 'text-right tabular-nums')}
+          {...numericInputProps(field.type)}
+          {...contactInputProps(field.type === 'text' ? contactFormat(hints) : undefined)}
+          value={String(value)}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </WithScan>
   )
 }
 

@@ -1,11 +1,8 @@
 import type { CallTrackSource } from '@protobase/client/calls'
+import { mediaRefusal } from '../lib/media-refusal'
 
 /** The member's microphone and camera as the browser gives them, and why one is missing: blocked, or none found. */
 export type Devices = { microphone?: MediaStreamTrack; camera?: MediaStreamTrack; blocked: { microphone: boolean; camera: boolean }; none: boolean }
-
-// What `getUserMedia` rejects with for a device the person or the browser keeps from the page, or that is not there.
-const blockedNames = new Set(['NotAllowedError', 'SecurityError'])
-const missingNames = new Set(['NotFoundError', 'NotReadableError', 'OverconstrainedError'])
 
 type Kind = 'audio' | 'video'
 
@@ -15,10 +12,7 @@ const one = async (media: MediaDevices, kind: Kind): Promise<{ track?: MediaStre
     const stream = await media.getUserMedia({ [kind]: true })
     return { track: stream.getTracks()[0]!, blocked: false }
   } catch (error) {
-    if (!(error instanceof DOMException)) throw error
-    if (blockedNames.has(error.name)) return { blocked: true }
-    if (missingNames.has(error.name)) return { blocked: false }
-    throw error
+    return { blocked: mediaRefusal(error) === 'blocked' }
   }
 }
 
@@ -31,7 +25,7 @@ export const openDevices = async (media: MediaDevices = navigator.mediaDevices):
     const stream = await media.getUserMedia({ audio: true, video: true })
     return { microphone: stream.getAudioTracks()[0], camera: stream.getVideoTracks()[0], blocked: { microphone: false, camera: false }, none: false }
   } catch (error) {
-    if (!(error instanceof DOMException) || !(blockedNames.has(error.name) || missingNames.has(error.name))) throw error
+    mediaRefusal(error)
   }
   const [audio, video] = [await one(media, 'audio'), await one(media, 'video')]
   return {
