@@ -1,5 +1,6 @@
 import { byRole, f, resource, where } from '@protobase/schema'
-import { checkSubmission } from './check-submission'
+import type { AboutResource } from '../about-records'
+import { checkSubmissionIn } from './check-submission'
 
 type Written = { status: string; locked: boolean; submitted_by: string | null }
 
@@ -9,7 +10,7 @@ const isOwnDraft = (me: unknown, row: Written) => row.status === 'draft' && row.
  * forms.submissions: a form somebody filled in. Every form of one kind is this resource filtered by its template. A draft
  * is only its maker's. Once sent, it is changed by the roles that update it, and by nobody when it was signed.
  */
-export const formSubmissions = resource('form_submissions')
+export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('form_submissions')
   .table('forms.submissions')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
@@ -41,4 +42,4 @@ export const formSubmissions = resource('form_submissions')
     delete: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
       .or(byRole('delete').and((_, row: Written) => row.status === 'submitted')),
   })
-  .prepare(checkSubmission)
+  .prepare(checkSubmissionIn(about))

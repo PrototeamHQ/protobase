@@ -1,5 +1,8 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { openPostgresDatabase, postgresTemplateReady } from '../../test-support/postgres-database'
 import { largeTable, seqScansOf } from '../../test-support/query-plans'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
@@ -56,5 +59,26 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
 
   it.each(['form_templates?order_by=name', 'form_submissions?order_by=submitted_at desc', `form_answers?filter=${encodeURIComponent('submission_id = 7')}&order_by=position`])('opens the list %s', async (list) => {
     expect((await books(list)).status).toBe(200)
+  })
+})
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('the update that puts forms on records', () => {
+  it('keeps what was sent before as it was, beside what is sent about a record', async () => {
+    const { db, exec } = await openPostgresDatabase('empty')
+    const migrate = async (file: string) => exec(await readFile(path.join(import.meta.dirname, '../../packages/modules/modules/forms/migrations', file), 'utf8'))
+    const send = (columns: string, values: string) => exec(`insert into forms.submissions (organization_id, template_id, version_id, title, answers${columns}) values ('main', 1, 1, 'Visit', '{"notes":"Fine"}'${values})`)
+    await migrate('001_forms.sql')
+    await migrate('002_file_answers.sql')
+    await exec(`insert into forms.templates (organization_id, slug, name, thanks) values ('main', 'visit', 'Visit', 'Thanks');
+      insert into forms.versions (organization_id, template_id, number, questions) values ('main', 1, 1, '[{"key":"notes","label":"Notes","type":"text"}]')`)
+    await send('', '')
+    await migrate('003_about_records.sql')
+    await send(', about', `, '[{"resource":"jobs","key":"7"}]'`)
+
+    const { rows } = await sql`select s.about, s.has_about, l.resource, l.record_key, (select answer from forms.answers where submission_id = s.id) as answer from forms.submissions s left join forms.links l on l.submission_id = s.id order by s.id`.execute(db)
+    expect(rows).toEqual([
+      { about: [], has_about: false, resource: null, record_key: null, answer: 'Fine' },
+      { about: [{ resource: 'jobs', key: '7' }], has_about: true, resource: 'jobs', record_key: '7', answer: 'Fine' },
+    ])
   })
 })

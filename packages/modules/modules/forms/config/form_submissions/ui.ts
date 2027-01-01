@@ -1,7 +1,7 @@
 import { l, view } from '@protobase/schema'
-import type { formSubmissions } from './data'
+import type { formSubmissionsIn } from './data'
 
-export const formSubmissionsView = view<typeof formSubmissions>('form_submissions')
+export const formSubmissionsView = view<ReturnType<typeof formSubmissionsIn>>('form_submissions')
   .title((r) => r.title)
   .names({ singular: 'Filled-in form', plural: 'Filled-in forms' })
   .icon('book-open')

@@ -3,6 +3,7 @@ import { FieldIssue, type PrepareContext } from '@protobase/schema'
 import { checkAbout } from '../../form/about'
 import { checkAnswers } from '../../form/check-answers'
 import type { Question } from '../../form/question'
+import { isAboutNow, type AboutResource } from '../about-records'
 import { answersAsSent, takeFiles } from '../../form/take-files'
 
 type Submission = { template_id: string | number; version_id: string | number; title: string; answers: unknown; about: unknown; status: string; submitted_at: unknown; locked: boolean }
@@ -11,7 +12,7 @@ type Submission = { template_id: string | number; version_id: string | number; t
  * Files a submission under the template of the version it fills in, its answers checked against the questions asked. A
  * draft may leave some open. One sent with a signature is locked.
  */
-export const checkSubmission = async <Row extends Partial<Submission>>(values: Row, { before, tenant, trx, takeFile, canRead }: PrepareContext<any>): Promise<Row> => {
+export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row extends Partial<Submission>>(values: Row, { before, tenant, trx, takeFile, canRead }: PrepareContext<any>): Promise<Row> => {
   if (before && values.answers === undefined && values.status === undefined) return values
   const { version_id, status } = { ...before, ...values } as Submission
   if (before?.status === 'submitted' && status === 'draft') throw new FieldIssue('status', 'A form that was sent is no draft again')
@@ -19,8 +20,8 @@ export const checkSubmission = async <Row extends Partial<Submission>>(values: R
     select v.template_id, t.slug, t.name, v.questions, t.archived, t.about from forms.versions v join forms.templates t on t.id = v.template_id
     where v.id = ${version_id} and v.organization_id = ${tenant}`.execute(trx)
   if (!version) throw new FieldIssue('version_id', 'There is no such form')
-  // One begun before it was archived is still finished
-  if (version.archived && !before) throw new FieldIssue('version_id', 'This form is no longer filled in')
+  // One begun before it was archived is still finished, and one that was sent is still corrected once its resource has no forms
+  if ((version.archived && !before) || (before?.status !== 'submitted' && !isAboutNow(about, version.about))) throw new FieldIssue('version_id', 'This form is no longer filled in')
   const stored = (before?.answers ?? {}) as Record<string, unknown>
   const given = values.answers ?? answersAsSent(version.questions, stored)
   const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, given, { draft: status === 'draft' }), { stored, takeFile })
