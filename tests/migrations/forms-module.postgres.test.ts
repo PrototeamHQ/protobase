@@ -8,7 +8,7 @@ const seed = `
   insert into forms.templates (organization_id, slug, name) select 'main', 'form-' || g, 'Form ' || g from generate_series(1, 20) g;
   insert into forms.versions (organization_id, template_id, number, status, questions, published_at) select 'main', id, 1, 'published', '[]', now() from forms.templates;
   insert into forms.submissions (organization_id, template_id, version_id, submitted_at, search_text)
-    select 'main', v.template_id, v.id, timestamptz '2027-01-01' - g * interval '5 minutes', 'serial ' || md5(g::text) from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20;
+    select 'main', v.template_id, v.id, timestamptz '2027-01-01' - g * interval '5 minutes', 'serial ' || md5(g::text) from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
   insert into forms.answers (organization_id, submission_id, template_id, question, number_value) select 'main', id, template_id, 'co_ppm', (id / 20) % 100 from forms.submissions;
   insert into forms.answers (organization_id, submission_id, template_id, question, choice_value) select 'main', id, template_id, 'result', case when (id / 20) % 50 = 0 then 'fail' else 'pass' end from forms.submissions;
   insert into forms.answers (organization_id, submission_id, template_id, question, boolean_value) select 'main', id, template_id, 'safe', (id / 20) % 50 <> 0 from forms.submissions;
@@ -31,7 +31,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the forms module on Po
     ['one kind', 'template_id = 4', 1000],
     ['a number in a range', `template_id = 4 AND ${answered('co_ppm', 'number_value > 97')}`, 20],
     ['a choice', `template_id = 4 AND ${answered('result', 'choice_value = "fail"')}`, 20],
-    ['part of a text', `template_id = 4 AND ${answered('serial', 'text_value : "*abcd*"')}`, undefined],
+    ['part of a text', `template_id = 4 AND ${answered('serial', 'regex(text_value, "abcd")')}`, undefined],
     ['three answers at once', `template_id = 4 AND ${answered('co_ppm', 'number_value < 1')} AND ${answered('result', 'choice_value = "fail"')} AND ${answered('safe', 'boolean_value = false')}`, 10],
   ])('finds submissions by %s from an index', async (_, filter, found) => {
     app.statements.forget()
