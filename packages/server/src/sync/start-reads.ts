@@ -29,7 +29,8 @@ const checkKeyIndex = async (db: Db, { name, entry, remote, sync }: Synced) => {
 /**
  * Starts the resource's reads the first time: the poll starts at the source's own clock, before the first page of
  * everything is asked for, so what changes while everything is read is the poll's. A map that changed has the poll
- * start over from the first change there ever was, as only the poll writes over records that are here.
+ * start over from the first change there ever was, as only the poll writes over records that are here. What waited for a
+ * related record goes, as the old map looked it up, and comes back as the new one does.
  */
 export const prepareReads = async ({ db, client, signal }: Reading, synced: Synced) => {
   const { name, sync } = synced
@@ -41,8 +42,9 @@ export const prepareReads = async ({ db, client, signal }: Reading, synced: Sync
   await db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
     await sql`update "sync"."resources" set "shape" = ${shape} where "resource" = ${name}`.execute(trx)
-    if (first) await sql`update "sync"."reads" set "since" = ${first.at} where "resource" = ${name} and "since" is null`.execute(trx)
-    else await sql`update "sync"."reads" set "since" = 'epoch', "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "started_at" = null where "resource" = ${name} and "read" = 'changed'`.execute(trx)
+    if (first) return void (await sql`update "sync"."reads" set "since" = ${first.at} where "resource" = ${name} and "since" is null`.execute(trx))
+    await sql`delete from "sync"."unmatched" where "resource" = ${name}`.execute(trx)
+    await sql`update "sync"."reads" set "since" = 'epoch', "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "started_at" = null where "resource" = ${name} and "read" = 'changed'`.execute(trx)
   })
 }
 

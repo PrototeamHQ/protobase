@@ -57,6 +57,8 @@ const refusal = async (trx: Db, write: () => Promise<void>) => {
   } catch (error) {
     if (!refuses(error)) throw error
     await sql`rollback to savepoint sync_write`.execute(trx)
+    // Going back to one keeps it, and a page of refused rows would pile them up.
+    await sql`release savepoint sync_write`.execute(trx)
     return error.message
   }
   await sql`release savepoint sync_write`.execute(trx)
