@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FieldIssue } from '@protobase/schema'
+import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { questionKey, slugOf } from './modules/forms/form/names'
@@ -119,5 +120,12 @@ describe('the form as it is drawn', () => {
       ['co_ppm', 'decimal', false], ['result', 'enum', true], ['safe', 'boolean', true], ['day', 'date', true], ['notes', 'text', true],
     ])
     expect(view.fields).toMatchObject({ co_ppm: { label: 'CO (ppm)', help: 'As the meter shows it' }, result: { valueLabels: { Pass: 'Pass', Fail: 'Fail' } }, notes: { multiline: true } })
+  })
+})
+
+describe('the page of a filled-in form', () => {
+  it('shows its answers once, with a column for files only where it has any', () => {
+    const answers = formSubmissionsView.toModel().layout.flatMap((item) => (item.kind === 'related' && item.title === 'Answers' ? [[item.when, item.columns]] : []))
+    expect(answers).toEqual([['has_files = false', ['label', 'answer']], ['has_files = true', ['label', 'answer', 'file']]])
   })
 })

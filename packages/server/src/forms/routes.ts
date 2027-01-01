@@ -127,7 +127,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   // The raw file is the body, so the version comes in the address
   app.post('/:target{[^/:]+:upload}', async (c) => {
     const version = c.req.query('version')
-    const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }) })
+    const resource = readRecordText(c.req.query('about') ?? '')?.resource
+    const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }), ...(resource !== undefined && { about: resource }) })
     return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw, { changes: true }), c.req.raw), 201)
   })
 
@@ -145,7 +146,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
       await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => saveSubmission(deps, saved, { ifMatch: c.req.header('if-match') ?? null, values, draft }))
       return draft ? c.json({ submission }) : c.body(null, 204)
     }
-    const { form } = await find(c.req.param('target'), { ...(typeof version === 'string' && { version }) })
+    const { form } = await find(c.req.param('target'), { ...(typeof version === 'string' && { version }), ...(record && { about: record.resource }) })
     const session = await senderOf(form, c.req.raw)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)

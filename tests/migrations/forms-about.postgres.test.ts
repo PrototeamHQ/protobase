@@ -8,7 +8,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   let app: Served
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
-    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, clerk: ['form_submissions.create'] })
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, clerk: ['form_submissions.create'], technician: ['form_submissions.create', { 'companies.read': { filter: 'city = "Delft"' } }] })
     books = await app.as('books')
     return () => app.stop()
   }, setupTimeoutMs)
@@ -18,7 +18,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
     return answer.body
   }
-  const ask = async (address: string, as: 'books' | 'kim', body?: object) => {
+  const ask = async (address: string, as: 'books' | 'kim' | 'tim', body?: object) => {
     const response = await app.request(`/api/forms${address}`, { as, ...(body && { body }) })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
   }
@@ -60,18 +60,31 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   })
 
   it('is about records of its own resource only, and a form of its own about none', async () => {
-    const { body: { items: [company] } } = await books('companies')
-    expect((await ask('/inspection?about=tags/1', 'books')).status).toBe(404)
-    expect((await ask('/inspection', 'books', { values: {}, about: 'tags/1' })).body.detail).toContain('This form is about a record of companies')
-    expect((await ask(`/van-check?about=companies/${company.id}`, 'books')).status).toBe(404)
-    expect((await ask('/van-check', 'books', { values: {}, about: `companies/${company.id}` })).status).toBe(400)
+    await published('Survey', 'companies')
+    await published('Tool check')
+    const company = await made('companies', { name: 'Garage', country_code: 'NL', city: 'Utrecht' })
+    expect((await ask('/survey?about=tags/1', 'books')).status).toBe(404)
+    expect((await ask('/survey', 'books', { values: {}, about: 'tags/1' })).status).toBe(404)
+    const { body: { version } } = await ask('/survey', 'books')
+    expect((await books('form_submissions', { version_id: version, answers: {}, about: [{ resource: 'tags', key: '1' }] })).body.detail).toContain('This form is about a record of companies')
+    for (const body of [undefined, { values: {}, about: `companies/${company.id}` }]) expect((await ask(`/tool-check${body ? '' : `?about=companies/${company.id}`}`, 'books', body)).status).toBe(404)
+  })
+
+  it('is not for a record its sender may not read, among those of a resource they read', async () => {
+    await published('Visit', 'companies')
+    const [near, far] = [await made('companies', { name: 'Near', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Far', country_code: 'NL', city: 'Breda' })]
+    const send = (key: string) => ask('/visit', 'tim', { values: { notes: 'Fine' }, about: `companies/${key}` })
+    expect((await send(near.id)).status).toBe(204)
+    const refused = await send(far.id)
+    expect([refused.status, refused.body.detail]).toEqual([422, expect.stringContaining('There is no such record')])
+    expect([(await ask(`/visit?about=companies/${near.id}`, 'tim')).status, (await ask(`/visit?about=companies/${far.id}`, 'tim')).status]).toEqual([200, 404])
   })
 
   it('is for people who sign in, as a visitor reads no record', async () => {
     const refused = { status: 422, body: { errors: [{ field: 'about', message: 'Only people who sign in can fill in a form about a record' }] } }
     expect(await books('form_templates', { name: 'Open', about: 'companies', access: 'public' })).toMatchObject(refused)
-    const { body: { items: [inspection] } } = await books(`form_templates?filter=${encodeURIComponent('slug = "inspection"')}`)
-    expect(await books(`form_templates/${inspection.id}`, { access: 'public' }, 'PATCH')).toMatchObject(refused)
+    const closed = await published('Closed', 'companies')
+    expect(await books(`form_templates/${closed.id}`, { access: 'public' }, 'PATCH')).toMatchObject(refused)
   })
 
   it('has its button and its list on the page of the record', async () => {
