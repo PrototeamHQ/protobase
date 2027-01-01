@@ -11,6 +11,7 @@ import { acceptedTags } from '../locale/request-locale'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
+import { uploadAnswer } from './upload-answer'
 
 const refusedProof = {
   invalid: 'The check that you are not a bot failed; send the form again',
@@ -25,7 +26,8 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  * bot check, and `POST .../<name>` with `{ values, proof, version }` creates the form's record. A public form asks for no
  * sign-in: it is sent as the anonymous role, limited to the form's fields, after the rate limit and the check. A form for
  * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
- * the form does not read the record back.
+ * the form does not read the record back. `POST .../<name>:upload?field=<question>` takes a file for a question of a form
+ * for people who sign in.
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
@@ -52,9 +54,13 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return session
   }
 
-  const checkSender = async (form: ServedForm, session: Session) => {
+  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request) => {
+    const session = await senderOf(form, request)
     if (form.template.access === 'public') return
-    requireOperation(await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session), 'create')
+    const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
+    requireOperation(access, 'create')
+    return access
   }
 
   const checkVisitor = async ({ template }: ServedForm, request: Request, proof: unknown) => {
@@ -69,11 +75,17 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
-    await checkSender(form, await senderOf(form, c.req.raw))
-    if (form.template.access !== 'public') c.header('Cache-Control', 'private, no-store')
+    const access = await senderAccess(form, c.req.raw)
+    if (access) c.header('Cache-Control', 'private, no-store')
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
     return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
+  })
+
+  // The raw file is the body, so the version comes in the address
+  app.post('/:target{[^/:]+:upload}', async (c) => {
+    const { form } = await find(c.req.param('target'), c.req.query('version'))
+    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
   })
 
   app.post('/:target', async (c) => {

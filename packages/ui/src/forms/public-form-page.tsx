@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { isApiError, type PublicForm } from '@protobase/client'
+import { useMemo, useState, type ReactNode } from 'react'
+import { isApiError, type Client, type PublicForm } from '@protobase/client'
 import { AuthLayout } from '../auth/auth-layout'
 import { useSignInAddress } from '../auth/use-sign-in-address'
 import { useAuth } from '../auth/auth-provider'
-import { ApiProvider, useClient, type ApiProviderProps } from '../data/api-provider'
+import { ApiProvider, ClientProvider, useClient, type ApiProviderProps } from '../data/api-provider'
 import { keys } from '../data/query-keys'
 import { humanize } from '../live/naming'
 import { buttonClass } from '../primitives/button'
@@ -81,6 +81,11 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   const [sent, setSent] = useState(false)
   const send = async (values: Record<string, unknown>) =>
     client.submitForm(form.name, values, form.access === 'public' ? await proveHuman(client, form.name) : undefined, form.version)
+  // A file answer is uploaded to the form, which need not be a resource of the app
+  const formClient = useMemo((): Client => ({
+    ...client,
+    upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }) }),
+  }), [client, form])
   return (
     <AuthLayout title={title} size="md">
       {sent ? (
@@ -89,9 +94,11 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
         </p>
       ) : (
         <ToastProvider>
-          <FormMeta form={form}>
-            <FormRenderer form={form} {...(step !== undefined && { step })} send={send} onSent={() => setSent(true)} />
-          </FormMeta>
+          <ClientProvider client={formClient} resourceClient={() => undefined}>
+            <FormMeta form={form}>
+              <FormRenderer form={form} {...(step !== undefined && { step })} send={send} onSent={() => setSent(true)} />
+            </FormMeta>
+          </ClientProvider>
         </ToastProvider>
       )}
     </AuthLayout>

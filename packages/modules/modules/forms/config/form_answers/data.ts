@@ -17,6 +17,7 @@ export const formAnswers = resource('form_answers')
     number_value: f.decimal({ precision: 20, scale: 6 }).readOnly().optional().filterable(),
     boolean_value: f.boolean().readOnly().optional().filterable(),
     date_value: f.date().readOnly().optional().filterable(),
+    file: f.file().readOnly().optional(),
     submitted_at: f.timestamp().readOnly(),
   })
   .primaryKey((r) => r.id)

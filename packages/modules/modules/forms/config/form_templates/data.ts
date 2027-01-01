@@ -1,5 +1,8 @@
+import { sql } from 'kysely'
 import { f, FieldIssue, resource } from '@protobase/schema'
 import { slugOf } from '../../form/names'
+import { publicProblem } from '../../form/public-problem'
+import type { Question } from '../../form/question'
 
 /** forms.templates: a kind of form the business defines, such as a CO reading, which every submission of it is found by. Unique: (slug) */
 export const formTemplates = resource('form_templates')
@@ -19,7 +22,12 @@ export const formTemplates = resource('form_templates')
   .search((r) => [r.name])
   .tenant((r) => r.organization_id)
   .history()
-  .prepare((values, { operation }) => {
+  .prepare(async (values, { operation, before, tenant, trx }) => {
+    if (operation === 'update' && values.access === 'public') {
+      const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} and organization_id = ${tenant} order by number desc limit 1`.execute(trx)
+      const problem = publicProblem(live?.questions ?? [])
+      if (problem) throw new FieldIssue('access', problem)
+    }
     if (operation !== 'create' || values.slug) return values
     const slug = slugOf(values.name!)
     if (slug === '') throw new FieldIssue('slug', 'Give the form an address of letters and digits')
