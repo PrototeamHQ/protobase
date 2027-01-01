@@ -3,21 +3,22 @@ import { readRecordText, type FormAsked } from '@protobase/schema'
 import { recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
-import { notFound } from '../problem'
 import { readableRecord } from '../readable-record'
 import { requestAccess } from '../request-access'
 import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
 import type { FormsRuntime } from './runtime'
 
+/** A record someone may read, with what to call it. */
+export type FormSubject = NonNullable<Awaited<ReturnType<typeof findAbout>>>
+
 type FormPlaces = Pick<FormsRuntime, 'forms' | 'sources'>
 
-/** The record `text` names, `<resource>/<key>`, with what to call it, for someone who may read it. */
-export const recordAbout = async (deps: Deps, session: Session, text: string) => {
+/** The record `text` names, `<resource>/<key>`, with what to call it, for someone who may read it; `undefined` for anyone else. */
+export const findAbout = async (deps: Deps, session: Session, text: string) => {
   const address = readRecordText(text)
   const found = address && (await readableRecord(deps.db, deps, session, address))
-  if (!found) throw notFound('There is no such record')
-  return { ...address, label: recordLabel(found.access, deps.views, decodeKeyText(found.access.entry, address.key), found.record) }
+  return found && { ...address, label: recordLabel(found.access, deps.views, decodeKeyText(found.access.entry, address.key), found.record) }
 }
 
 // Whether another form opens at the name one of source `index` is listed under: a template of the config, or a form of an
@@ -29,11 +30,10 @@ const isTaken = async (trx: Kysely<any>, { forms, sources }: FormPlaces, index: 
 }
 
 /**
- * The forms of the database this person may fill in: those about records of the resource of `about`, or those about none.
+ * The forms of the database this person may fill in: those about `record`, one they may read, or those about none.
  * One whose name opens another form is left out, so each entry opens the form it names.
  */
-export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, session: Session, about: string | undefined) => {
-  const record = about === undefined ? undefined : await recordAbout(deps, session, about)
+export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, session: Session, record: FormSubject | undefined) => {
   const asked = { ...(session.tenant !== undefined && { tenant: session.tenant }), ...(record && { about: record.resource }) }
   const listed = await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
     const found = []

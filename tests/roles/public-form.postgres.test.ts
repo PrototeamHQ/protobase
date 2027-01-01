@@ -65,8 +65,8 @@ const visitForm = formSource({
   find: async (_, { name, about }) => name === 'visit' && (about === 'products' || about === 'contact_requests')
     ? { title: `A visit about ${about}`, thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
     : undefined,
-  // Two of these open as another form: the config's, and the source's asked before this one
-  list: async () => ['visit', 'contact', 'call'].map((name) => ({ name, title: `Listed ${name}`, creates: 'call_notes' })),
+  // Two of these open as another form: the config's, and the source's asked before this one. As `find`, it has none about no record
+  list: async (_, { about }) => (about === undefined ? ['contact', 'call'] : ['visit', 'contact', 'call']).map((name) => ({ name, title: `Listed ${name}`, creates: 'call_notes' })),
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -128,25 +128,40 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     expect(rows).toEqual([{ answers: { caller: 'Dee' }, about: [{ resource: 'products', key: String(pump!.id) }] }])
   })
 
-  it('is about no record its sender cannot read, also for a source that does not check it', async () => {
+  // Each route that takes a record, with what it answers for one its sender may read and for any other. The form's question
+  // takes no file, which the upload says once the record passed
+  const aboutRoutes: Array<[string, number, number, (about: string, headers: Record<string, string>) => Promise<Response>]> = [
+    ['the list of forms', 200, 404, async (about, headers) => app.request(`/api/forms?about=${about}`, { headers })],
+    ['the form', 200, 404, async (about, headers) => app.request(`/api/forms/visit?about=${about}`, { headers })],
+    ['an upload', 400, 404, async (about, headers) => app.request(`/api/forms/visit:upload?field=caller&about=${about}`, { method: 'POST', body: 'x', headers })],
+    ['a submission', 204, 422, async (about, headers) => app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, about }, headers))],
+  ]
+  it.each(aboutRoutes)('%s is about no record its sender cannot read, also for a source that does not check it', async (_, taken, refused, ask) => {
     await sql`insert into products (name) values ('Shown pump'), ('Secret pump')`.execute(db)
-    const { rows } = await sql<{ id: number }>`select id from products where name in ('Shown pump', 'Secret pump') order by name desc`.execute(db)
-    const [shown, secret] = rows.map(({ id }) => id)
-    const send = async (about: string) => {
-      const response = await app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, about }, as(undefined, 'desk')))
-      return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
+    const { rows } = await sql<{ id: number }>`select id from products where name in ('Shown pump', 'Secret pump') order by name desc, id desc`.execute(db)
+    const [shown, secret] = [rows[0]!.id, rows.at(-1)!.id]
+    const answer = async (about: string) => {
+      const response = await ask(about, as(undefined, 'desk'))
+      return { status: response.status, body: await response.text() }
     }
-    expect((await send(`products/${shown}`)).status).toBe(204)
-    const refused = await send(`products/${secret}`)
-    expect(refused).toMatchObject({ status: 422, body: { errors: [{ field: 'about', message: 'There is no such record' }] } })
-    for (const key of ['999999', 'abc']) expect(await send(`products/${key}`), key).toEqual(refused)
-    expect((await sql`delete from call_notes returning about`.execute(db)).rows).toEqual([{ about: [{ resource: 'products', key: String(shown) }] }])
+    expect((await answer(`products/${shown}`)).status).toBe(taken)
+    const unread = await answer(`products/${secret}`)
+    expect([unread.status, unread.body]).toEqual([refused, expect.stringContaining('There is no such record')])
+    // One that is not there, and a key of none, answer the same, so nobody learns which there are
+    for (const key of ['999999', 'abc']) expect(await answer(`products/${key}`), key).toEqual(unread)
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from products`.execute(db)
   })
 
-  it('lists a form only where its name opens it', async () => {
+  it('lists a form only where its name opens it, and opens each it lists', async () => {
     const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Listed pump') returning id`.execute(db)
-    const listed = async (query = '') => ((await (await app.request(`/api/forms${query}`, { headers: as(undefined, 'admin') })).json()) as { forms: unknown }).forms
-    expect(await listed()).toEqual([{ name: 'visit', title: 'Listed visit' }])
+    const headers = as(undefined, 'admin')
+    const listed = async (query = '') => {
+      const { forms } = (await (await app.request(`/api/forms${query}`, { headers })).json()) as { forms: Array<{ name: string }> }
+      for (const { name } of forms) expect((await app.request(`/api/forms/${name}${query}`, { headers })).status, name).toBe(200)
+      return forms
+    }
+    expect(await listed()).toEqual([])
     expect(await listed(`?about=products/${pump!.id}`)).toEqual([{ name: 'visit', title: 'Listed visit' }])
   })
 
