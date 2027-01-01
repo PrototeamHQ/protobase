@@ -40,12 +40,13 @@ export const useLinesDraft = (target: LinesTarget | undefined, stored: Line[]) =
     return state.order !== undefined && kept.some((id, index) => id !== before[index]) ? kept : undefined
   }, [byId, state])
 
-  /** The value a line's field editor holds: what was typed, else the stored value as the editor takes it. */
+  /** The value a line's field editor holds: what was typed, else the stored value as the editor takes it. A new line holds the key of its record, which its pickers' choices may read. */
   const value = (id: string, name: string) => {
     const typed = state.edits[id]
     if (typed && name in typed) return typed[name]
     const field = target?.model.fields[name]
-    const current = byId.get(id)?.[name]
+    const line = byId.get(id)
+    const current = !line && name === target?.link.field ? target.link.value : line?.[name]
     if (!field) return current
     return ['boolean', 'file'].includes(field.type) ? current : toFieldDraft(field, current)
   }
