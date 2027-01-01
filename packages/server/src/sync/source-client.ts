@@ -1,6 +1,7 @@
 import type { SyncAsk, SyncQuery, SyncRequest, SyncSource } from '@protobase/schema'
 import { parseExactJson } from '@protobase/schema/internal'
 import { parseDuration } from '../files/duration'
+import { isSecureUrl } from '../secure-url'
 import { retryAfterMs } from '../webhooks/retry-schedule'
 import { withQuery } from './query-string'
 import { kindOf, SourceError } from './source-error'
@@ -20,14 +21,21 @@ const parsed = (text: string, what: string) => {
   }
 }
 
+// Every path is under it, so each request goes to this host and no other.
+const baseOf = ({ name, url }: SyncSource) => {
+  if (!URL.canParse(url) || !isSecureUrl(new URL(url))) throw new Error(`Sync source "${name}": its url must be https, as requests carry its credentials and records; plain http is only for this machine, such as http://localhost:3000`)
+  return url.replace(/\/$/, '')
+}
+
 export const sourceClient = (source: SyncSource) => {
+  const base = baseOf(source)
   const timeoutMs = parseDuration(source.timeout ?? '30 seconds', `Sync source "${source.name}" timeout`)
 
   const send = async ({ method, path, body, headers }: SyncRequest, query: SyncQuery, signal: AbortSignal): Promise<Answer> => {
     const what = `${method} ${path}`
-    const own = await source.headers?.()
     const answered = async () => {
-      const response = await fetch(withQuery(`${source.url.replace(/\/$/, '')}/${path.replace(/^\//, '')}`, query), {
+      const own = await source.headers?.()
+      const response = await fetch(withQuery(`${base}/${path.replace(/^\//, '')}`, query), {
         method,
         headers: { accept: 'application/json', ...(body !== undefined && { 'content-type': 'application/json' }), ...own, ...headers },
         ...(body !== undefined && { body: JSON.stringify(body) }),

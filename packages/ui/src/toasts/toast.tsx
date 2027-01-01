@@ -19,8 +19,8 @@ export type ToastAction = { label: string; onClick: () => void } | { label: stri
 /** `actions`: more than one answer, such as a ring's Decline and Accept, in that order, after `action`. */
 export type ToastProps = { state: ToastState; title: string; description?: string; action?: ToastAction; actions?: ToastAction[]; onDismiss?: () => void }
 
-// The negative margin takes the padding of the hover background back, so the label lines up with the title.
-const actionClass = '-my-0.5 rounded px-1.5 py-0.5 font-medium text-primary-text hover:bg-primary-soft'
+// The negative margin takes the padding of the hover background back, so the label lines up with the text beside or above it.
+const actionClass = '-mx-1.5 -my-0.5 rounded px-1.5 py-0.5 font-medium text-primary-text hover:bg-primary-soft'
 
 const Action = ({ action }: { action: ToastAction }) => {
   if ('onClick' in action) {
@@ -55,28 +55,41 @@ const icons = {
   call: <PhoneIncoming className="size-4 animate-pulse text-success" />,
 }
 
-export const Toast = ({ state, title, description, action, actions = [], onDismiss }: ToastProps) => (
-  <div
-    role={state === 'error' || state === 'call' ? 'alert' : 'status'}
-    className={cn(
-      'flex w-full max-w-80 items-start gap-3 rounded-lg border bg-background p-3 shadow-pop [animation:pb-slide-in_160ms_ease-out]',
-      state === 'warning' && 'border-warning/40',
-      state === 'error' && 'border-danger/40',
-    )}
-  >
-    <span className="mt-0.5">{icons[state]}</span>
-    <div className="min-w-0 flex-1">
-      <p className="font-medium text-foreground">{title}</p>
-      {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+/**
+ * A message with its buttons under the text, so long labels never squeeze it; one button stands beside the text while
+ * both fit on a line.
+ */
+export const Toast = ({ state, title, description, action, actions = [], onDismiss }: ToastProps) => {
+  const buttons = [...(action ? [action] : []), ...actions]
+  return (
+    <div
+      role={state === 'error' || state === 'call' ? 'alert' : 'status'}
+      className={cn(
+        'flex w-full max-w-80 items-start gap-3 rounded-lg border bg-background p-3 shadow-pop [animation:pb-slide-in_160ms_ease-out]',
+        state === 'warning' && 'border-warning/40',
+        state === 'error' && 'border-danger/40',
+      )}
+    >
+      <span className="mt-0.5">{icons[state]}</span>
+      {/* The text's basis is its width on one line, so the button wraps under it as soon as the text would have to */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="min-w-0 max-w-full grow">
+          <p className="font-medium text-foreground">{title}</p>
+          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+        </div>
+        {buttons.length > 0 && (
+          <div className={cn('flex flex-wrap gap-x-5 gap-y-1', buttons.length > 1 && 'basis-full')}>
+            {buttons.map((each) => (
+              <Action key={each.label} action={each} />
+            ))}
+          </div>
+        )}
+      </div>
+      {onDismiss && (
+        <button type="button" aria-label={text('dismiss')} onClick={onDismiss} className="inline-flex items-center justify-center rounded p-0.5 text-faint-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-9">
+          <X className="size-3.5" />
+        </button>
+      )}
     </div>
-    {action && <Action action={action} />}
-    {actions.map((each) => (
-      <Action key={each.label} action={each} />
-    ))}
-    {onDismiss && (
-      <button type="button" aria-label={text('dismiss')} onClick={onDismiss} className="inline-flex items-center justify-center rounded p-0.5 text-faint-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-9">
-        <X className="size-3.5" />
-      </button>
-    )}
-  </div>
-)
+  )
+}

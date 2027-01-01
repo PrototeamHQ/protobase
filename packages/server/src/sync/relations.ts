@@ -4,37 +4,44 @@ import { tableSql } from '../changes/capture-sql'
 import type { Registry } from '../registry'
 import type { MappedRow } from './map-row'
 import { field, type Synced } from './synced'
+import { writeEach, type Problem } from './write-rows'
 
-/** A relation whose record is not here, or whose value several records hold. */
-export type Unmatched = { remote_key: string; field: string; value: string; several: boolean }
-
-// The keys of the records whose `column` holds each value, one query for all of them.
-const findKeys = async (db: Db, registry: Registry, resource: string, matchBy: string, values: readonly unknown[]) => {
+// The keys of the records whose `matchBy` holds each value, one query for all of them. The values become ones of the
+// column they are compared with, so its index serves and a uuid in capitals or braces is the one it is.
+const findKeys = async (db: Db, registry: Registry, resource: string, matchBy: string, values: readonly string[]) => {
   const target = registry.find(resource)!
-  const column = sql.id(field(target, matchBy).column)
-  const { rows } = await sql<{ value: string; key: unknown }>`select ${column}::text as value, ${sql.id(field(target, target.model.primaryKey[0]!).column)} as key from ${sql.raw(tableSql(target.model))} where ${column} = any(${[...new Set(values)]})`.execute(db)
+  const table = sql.raw(tableSql(target.model))
+  const { column } = field(target, matchBy)
+  const { rows } = await sql<{ value: string; key: unknown }>`select g."value", t.${sql.id(field(target, target.model.primaryKey[0]!).column)} as key from unnest(${[...new Set(values)]}::text[]) as g("value")
+    cross join lateral jsonb_populate_record(null::${table}, jsonb_build_object(${column}::text, g."value")) as v
+    join ${table} t on t.${sql.id(column)} = v.${sql.id(column)}`.execute(db)
   const found = new Map<string, unknown[]>()
   for (const { value, key } of rows) found.set(value, [...(found.get(value) ?? []), key])
   return found
 }
 
-/** Puts the related records' keys into the rows, and says which it did not find; those stay empty, never guessed. */
-export const matchRelations = async (db: Db, synced: Synced, registry: Registry, rows: readonly MappedRow[]): Promise<Unmatched[]> => {
-  const unmatched: Unmatched[] = []
+const findRelations = async (db: Db, synced: Synced, registry: Registry, rows: readonly MappedRow[]) => {
+  for (const row of rows) row.unmatched = []
   for (const [name, rule] of Object.entries(synced.sync.map)) {
     if (typeof rule !== 'object' || rule.matchBy === undefined) continue
-    const wanted = rows.flatMap((row) => row.lookups.filter((lookup) => lookup.field === name).map((lookup) => ({ row, value: lookup.value })))
+    const wanted = rows.flatMap((row) => row.lookups.filter((lookup) => lookup.field === name).map((lookup) => ({ row, value: String(lookup.value) })))
     if (wanted.length === 0) continue
     const own = field(synced.entry, name)
     const found = await findKeys(db, registry, own.relation!.resource, rule.matchBy, wanted.map((one) => one.value))
     for (const { row, value } of wanted) {
-      const keys = found.get(String(value)) ?? []
+      const keys = found.get(value) ?? []
       row.values[own.column] = keys.length === 1 ? keys[0] : null
-      if (keys.length !== 1) unmatched.push({ remote_key: row.key, field: name, value: String(value), several: keys.length > 1 })
+      if (keys.length !== 1) row.unmatched.push({ field: name, value, several: keys.length > 1 })
     }
   }
-  return unmatched
 }
+
+/**
+ * Puts the related records' keys into the rows, and what it did not find in their `unmatched`; those stay empty, never
+ * guessed. Gives the rows with a value the field it is looked up in cannot hold.
+ */
+export const matchRelations = (trx: Db, synced: Synced, registry: Registry, rows: readonly MappedRow[]): Promise<Problem[]> =>
+  writeEach(trx, rows.filter((row) => row.lookups.length > 0), (some) => findRelations(trx, synced, registry, some))
 
 /** Fills the relations that waited for a record that has come since: one statement for each relation. */
 export const matchWaiting = async (trx: Db, synced: Synced, registry: Registry) => {

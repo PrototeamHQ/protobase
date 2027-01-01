@@ -73,7 +73,7 @@ const pinned: Record<string, string> = {
   'derived 1': 'ce48df951c75a615',
   'derived 2': 'dc47fa8bd9597e86',
   'effects 1': 'dd51958469eedb45',
-  'sync 1': '7f27d83eb52e0504',
+  'sync 1': '823f783d95e46ba9',
   'sync 2': 'e7c3928c81902446',
   'user_tables 1': '11c037437f43c712',
   'unsubscribes 1': 'e4eaab53ba7582c7',

@@ -61,3 +61,53 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('chat threads on Postgr
     }
   })
 })
+
+describe.skipIf(!(await postgresTemplateReady('empty')))('chat attachments on Postgres', () => {
+  it('keeps a file on a message without text when two writers delete different files', async () => {
+    const database = await openPostgresDatabase('empty')
+    await database.exec(await readFile(migration, 'utf8'))
+    await database.exec(`
+      insert into public.channels (organization_id, name, author_id) values ('main', 'General', 'writer');
+      insert into public.messages (organization_id, channel_id, author_id, mentions)
+      values ('main', 1, 'writer', '[]');
+      insert into public.attachments (organization_id, message_id, author_id, file)
+      values ('main', 1, 'writer', '/files/a'), ('main', 1, 'writer', '/files/b');
+    `)
+    const pool = database.pool()
+    const first = await pool.connect()
+    const second = await pool.connect()
+    try {
+      const { rows: [writer] } = await first.query<{ pid: number }>('select pg_backend_pid() as pid')
+      const { rows: [waiting] } = await second.query<{ pid: number }>('select pg_backend_pid() as pid')
+      await first.query('begin isolation level read committed')
+      await second.query('begin isolation level read committed')
+      await first.query('delete from public.attachments where id = 1')
+      await second.query('delete from public.attachments where id = 2')
+      await first.query('set constraints all immediate')
+      let completed = false
+      const outcome = second.query('set constraints all immediate')
+        .then(() => null, (error: unknown) => error)
+        .finally(() => { completed = true })
+      // Let the second check reach Postgres before the first deletion commits. Without the parent lock it can finish.
+      await vi.waitFor(async () => {
+        const { rows: [lock] } = await pool.query<{ blockers: number[] }>('select pg_blocking_pids($1) as blockers', [waiting!.pid])
+        expect(completed || lock?.blockers.includes(writer!.pid)).toBe(true)
+      }, { timeout: 5000 })
+      await first.query('commit')
+      const failure = await outcome
+      if (failure === null) await second.query('commit')
+
+      const { rows } = await pool.query('select id from public.attachments where message_id = 1 order by id')
+      expect(rows).toEqual([{ id: 2 }])
+      expect(failure).toMatchObject({ code: '23514', message: 'A message holds text, files or both' })
+    } finally {
+      try {
+        await first.query('rollback')
+        await second.query('rollback')
+      } finally {
+        first.release()
+        second.release()
+      }
+    }
+  })
+})

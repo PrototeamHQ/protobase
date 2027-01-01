@@ -29,7 +29,7 @@ const problem = (id: ConvertProblem['id'], values: ConvertProblem['values'] = {}
 const quoted = (cell: SheetCell) => `“${cellText(cell)}”`
 
 const toNumberText = (cell: SheetCell, options: ConvertOptions) => {
-  if (typeof cell === 'number') return String(cell)
+  if (typeof cell === 'number') return Number.isFinite(cell) ? String(cell) : undefined
   if (typeof cell === 'string') return parseNumberText(cell, options.decimal)
   return undefined
 }
@@ -113,7 +113,11 @@ const withFraction = (at: Date, fraction = '') => at.toISOString().replace(/\.\d
 const timestampValue = (cell: SheetCell, options: ConvertOptions): Converted => {
   const at = wallTimeOf(cell, options)
   if (!at) return notDate(cell, options)
-  if (at.zone) return ok(withFraction(new Date(`${at.date}T${at.time}${at.zone === 'Z' ? 'Z' : at.zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`), at.fraction))
+  if (at.zone) {
+    const zoned = new Date(`${at.date}T${at.time}${at.zone === 'Z' ? 'Z' : at.zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`)
+    // No zone is as far off as +99:99.
+    return Number.isNaN(zoned.getTime()) ? notDate(cell, options) : ok(withFraction(zoned, at.fraction))
+  }
   const [year, month, day] = at.date.split('-').map(Number)
   const [hours, minutes, seconds] = (at.time ?? '00:00:00').split(':').map(Number)
   const time = options.zone === 'UTC' ? new Date(Date.UTC(year!, month! - 1, day!, hours, minutes, seconds)) : new Date(year!, month! - 1, day!, hours, minutes, seconds)
@@ -136,6 +140,9 @@ const textValue = (cell: SheetCell, options: ConvertOptions): Converted =>
 
 // A JSON file's value as it is: a nested object or array, or a string, number or boolean
 const jsonValue = (cell: SheetCell): Converted => (isSheetJson(cell) ? ok(cell.json) : ok(cell))
+
+/** Whether a cell can fill the field: a file and a mail sender are made in the app, never read from a cell. */
+export const canConvert = ({ type }: FieldModel) => type !== 'file' && type !== 'mail_sender'
 
 /**
  * The value a cell gives a field, as the API takes it, or the problem that keeps it from being one: never a guess, and an
