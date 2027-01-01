@@ -13,7 +13,7 @@ const seed = `
   insert into forms.versions (organization_id, template_id, number, questions) select 'main', id, 1,
     '[{"key":"co_ppm","label":"CO","type":"number"},{"key":"result","label":"Result","type":"choice","choices":["pass","fail"]},{"key":"safe","label":"Safe","type":"yes_no"},{"key":"serial","label":"Serial","type":"text"}]' from forms.templates;
   insert into forms.submissions (organization_id, template_id, version_id, title, submitted_at, about, answers)
-    select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes', jsonb_build_array(jsonb_build_object('resource', 'tags', 'key', (g / 20)::text)),
+    select 'main', v.template_id, v.id, 'Form', timestamptz '2027-01-01' - g * interval '5 minutes', jsonb_build_array(jsonb_build_object('resource', 'tags', 'key', (g / 20 + 1)::text)),
       jsonb_build_object('co_ppm', ((g / 20) % 100)::text, 'result', case when (g / 20) % 50 = 0 then 'fail' else 'pass' end, 'safe', (g / 20) % 50 <> 0, 'serial', md5(g::text))
     from generate_series(1, 20000) g join forms.versions v on v.template_id = 1 + g % 20 order by g;
   insert into crm.tags (organization_id, name, color) select 'main', 'Tag ' || g, 'red' from generate_series(1, 20000) g;
