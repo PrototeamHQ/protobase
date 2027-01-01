@@ -12,20 +12,26 @@ import { insertRows, updateRows, writeEach, type Problem } from './write-rows'
 const keysOf = ({ remote, table }: Synced, keys: readonly string[]) =>
   sql`(select v.${sql.id(remote)} from jsonb_populate_recordset(null::${table}, ${JSON.stringify(keys.map((key) => ({ [remote]: key })))}::jsonb) v)`
 
-// A page's rows by id, the last of one listed twice, with those that do not fit their fields apart.
+// A page's rows by id, those that do not fit their fields apart, and `ids`, all of these that the id's column can hold. Of a
+// record listed twice the last counts, whether it fits or not.
 const mapped = async (trx: Db, synced: Synced, registry: Registry, given: readonly SyncRow[]) => {
   const ones = given.map((row) => mapRow(synced, registry, row))
-  const { keys, problems } = await sourceKeys(trx, synced, ones.map((one) => ('row' in one ? one.row.key : one.key)).filter((key) => key !== ''))
+  const { keys, problems: unfit } = await sourceKeys(trx, synced, ones.map((one) => ('row' in one ? one.row.key : one.key)).filter((key) => key !== ''))
   const good = new Map<string, MappedRow>()
+  const bad = new Map(unfit.map((one) => [one.remote_key, one.problem]))
   for (const one of ones) {
     if ('problem' in one) {
-      problems.push({ remote_key: keys.get(one.key) ?? one.key, problem: one.problem })
+      const key = keys.get(one.key) ?? one.key
+      good.delete(key)
+      bad.set(key, one.problem)
       continue
     }
     const key = keys.get(one.row.key)
-    if (key !== undefined) good.set(key, { ...one.row, key })
+    if (key === undefined) continue
+    bad.delete(key)
+    good.set(key, { ...one.row, key })
   }
-  return { rows: [...good.values()], problems }
+  return { rows: [...good.values()], problems: [...bad].map(([remote_key, problem]) => ({ remote_key, problem })), ids: [...new Set(keys.values())] }
 }
 
 const without = (rows: readonly MappedRow[], problems: readonly Problem[]) => {
@@ -76,17 +82,17 @@ export const takeChanged = async (trx: Db, synced: Synced, registry: Registry, g
 
 /** Takes a page of everything: only records that are neither here nor deleted, since the poll brings what changed. */
 export const takeNew = async (trx: Db, synced: Synced, registry: Registry, given: readonly SyncRow[]) => {
-  const { rows, problems } = await mapped(trx, synced, registry, given)
-  const keys = rows.map((row) => row.key)
-  await markSeen(trx, synced, [...keys, ...problems.map((one) => one.remote_key)])
-  const { rows: known } = await sql<{ key: string }>`select t.${sql.id(synced.remote)}::text as key from ${synced.table} t where t.${sql.id(synced.remote)} in ${keysOf(synced, keys)}
-    union select "remote_key" from "sync"."tombstones" where "resource" = ${synced.name} and "remote_key" = any(${keys})`.execute(trx)
+  const { rows, problems, ids } = await mapped(trx, synced, registry, given)
+  await markSeen(trx, synced, [...rows.map((row) => row.key), ...problems.map((one) => one.remote_key)])
+  const { rows: known } = await sql<{ key: string }>`select t.${sql.id(synced.remote)}::text as key from ${synced.table} t where t.${sql.id(synced.remote)} in ${keysOf(synced, ids)}
+    union select "remote_key" from "sync"."tombstones" where "resource" = ${synced.name} and "remote_key" = any(${ids})`.execute(trx)
   const skip = new Set(known.map((one) => one.key))
   const fresh = rows.filter((row) => !skip.has(row.key))
-  if (fresh.length === 0 && problems.length === 0) return
+  const unread = problems.filter((one) => !skip.has(one.remote_key))
+  if (fresh.length === 0 && unread.length === 0) return
   const unfit = await matchRelations(trx, synced, registry, fresh)
   const refused = await writeEach(trx, without(fresh, unfit), (some) => insertRows(trx, synced, some))
-  await keepNotes(trx, synced, [...fresh.map((row) => row.key), ...problems.map((one) => one.remote_key)], fresh, [...problems, ...unfit, ...refused])
+  await keepNotes(trx, synced, [...fresh.map((row) => row.key), ...unread.map((one) => one.remote_key)], fresh, [...unread, ...unfit, ...refused])
 }
 
 /** Deletes records the source deleted, and remembers their ids, so a page read before that brings none back. */
