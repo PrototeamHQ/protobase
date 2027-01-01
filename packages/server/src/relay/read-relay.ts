@@ -6,6 +6,7 @@ import { appPeopleComment, appPeopleTriggersFound, type AppPeopleTables } from '
 import { accessTokenFunctionComment, accessTokenTriggersFound, type AccessTokenTables } from './access-tokens-sql'
 import { memberFunctionComment, memberTriggersFound, type MemberTable } from './organization-members-sql'
 import { argsOf, membersVersion, realtimeMembersTable, realtimeSchema, rowTrigger, truncateTrigger, type ListedTable } from './realtime-members-sql'
+import { readLiveMembers } from './member-revocations-sql'
 import { sessionsCurrent, sessionsVersion } from './sessions-sql'
 
 // A trigger's arguments are kept as bytes, each ended by a zero byte.
@@ -152,14 +153,17 @@ export const readRelay = (members: ResourceReplaceable, organization: ResourceRe
   const organizationEntries = await readOrganization(db, organization, input)
   const tokenEntries = await readAccessTokens(db, accessTokens, input)
   const peopleEntries = await readAppPeople(db, appPeople, input)
+  const live = input.names.revisions && await readLiveMembers(db, input)
+  const revised = input.names.revisions && (await sql`select from pg_attribute where attrelid = to_regclass(${input.names.revisions}) and attname = 'live_rev' and not attisdropped`.execute(db)).rows.length
   const resources = {
+    ...(live && { live_members: live }),
     ...(Object.keys(entries).length > 0 && { [members.name]: entries }),
     ...(Object.keys(organizationEntries).length > 0 && { [organization.name]: organizationEntries }),
     ...(Object.keys(peopleEntries).length > 0 && { [appPeople.name]: peopleEntries }),
     ...(Object.keys(tokenEntries).length > 0 && { [accessTokens.name]: tokenEntries }),
   }
   return {
-    lastStep: state!.table ? 1 : 0,
+    lastStep: revised && state!.table ? 2 : state!.table ? 1 : 0,
     replaceables: { ...(sessions && { sessions: sessionsVersion }), ...(version !== undefined && { members: membersVersion }) },
     names: input.names,
     ...(Object.keys(resources).length > 0 && { resources }),

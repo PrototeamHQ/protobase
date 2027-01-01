@@ -138,7 +138,10 @@ describe('reading a config', () => {
         return { ...data, jobs: Object.fromEntries(Object.entries(jobs).map(([name, { declaration }]) => [name, declaration])), writeHooks: writeHooks.map(({ name }) => name) }
       }
       const json = await described(dir)
-      expect(json).toEqual(await described(path.join(root, 'tests/apps/erp')))
+      // JSON cannot hold the ERP's modules, which are code.
+      const erpConfig = path.join(root, 'tests/apps/erp/protobase.config.ts')
+      await write({ 'typescript/protobase.config.ts': `import erp from ${JSON.stringify(erpConfig)}\nconst { modules, ...config } = erp\nexport default config\n` })
+      expect(json).toEqual(await described(path.join(dir, 'typescript')))
       expect(json).toMatchObject({ url: 'https://erp.example.com', secret: 'secret', auth: { trustedOrigins: ['https://a.example', 'https://b.example'] } })
     } finally {
       for (const key of Object.keys(env)) if (!(key in before)) delete process.env[key]

@@ -324,7 +324,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     }
   })
 
-  it('9: an access rule, a role or a view cannot hold it', async () => {
+  it('9: an access rule or a view cannot hold it', async () => {
     const ruled = resource('labels').table('labels').fields({ id: f.integer().readOnly().filterable() }).primaryKey((r) => r.id).access({ read: () => 'related(id, tickets.id)' })
     const refused: unknown[] = []
     const served = await createAdmin({ resources: [ruled], db: database.db, authenticate, options: { onUnhandledError: (error) => refused.push(error) } })
@@ -332,8 +332,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('related() under access
     expect(String(refused[0])).toContain('related()')
     const inView = view<typeof tickets>('tickets').list((r) => ({ columns: [r.title], filter: 'related(project_id, projects.id)' }))
     expect(() => checkViewQueries([tickets.toModel()], [inView.toModel()])).toThrow('related()')
-    const inRole = defineRoles<'tickets'>({ member: [{ 'tickets.read': { filter: 'related(project_id, projects.id)' } }] })
-    await expect(createAdmin({ resources: everything, db: database.db, authenticate, options: { roles: inRole } })).rejects.toThrow('related()')
+  })
+
+  it("9b: a role's filter holds it, and the server refuses to start on one whose field does not exist", async () => {
+    const withFilter = (filter: string) => createAdmin({ resources: everything, db: database.db, authenticate, options: { roles: defineRoles<'tickets'>({ member: [{ 'tickets.read': { filter } }] }) } })
+    await expect(withFilter('related(project_id, projects.id)')).resolves.toHaveProperty('fetch', expect.any(Function))
+    await expect(withFilter('related(project_id, projects.no_such_field)')).rejects.toThrow('no_such_field')
   })
 
   it('10: a row the outer row filter hides stays out of rows, counts and facets', async () => {

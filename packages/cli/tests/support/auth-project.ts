@@ -33,13 +33,15 @@ export const generateUserId: AuthHooks['generateUserId'] = async ({ db }) =>
   (await sql<{ id: string }>\`select nextval(\${\`\${process.env.TEST_AUTH_SCHEMA}.user_ids\`}::regclass)::text as id\`.execute(db)).rows[0]!.id
 `
 
-const configFile = (url: boolean, supabaseApi: boolean) => `export default ({ env }: { env: Record<string, string | undefined> }) => ({
+const configFile = (url: boolean, supabaseApi: boolean) => `import erp from '../protobase.config'
+export default ({ env }: { env: Record<string, string | undefined> }) => ({
   ${url ? "url: 'http://localhost:1'," : ''}
   ${supabaseApi ? 'supabaseApi: true,' : ''}
   secret: '${secret}',
   auth: { schema: env.TEST_AUTH_SCHEMA },
   authenticate: { tenant: 1 },
   documents: { renderers: ['@protobase/documents/server'] },
+  modules: erp.modules,
 })
 `
 
@@ -81,8 +83,8 @@ process.exit(0)
 
 /**
  * A throwaway project inside tests/apps/erp (so it resolves the same packages) with its own Better Auth store, in a
- * schema of the database at `databaseUrl` that `dispose` drops. Its config/ re-exports the ERP's resources and roles,
- * which its bottom bar names, and auth/hooks.ts takes user ids from a sequence of its own. With `url: false` its config
+ * schema of the database at `databaseUrl` that `dispose` drops. It selects the ERP's modules, and its config/ re-exports
+ * the ERP's resources and roles, which its bottom bar names, and auth/hooks.ts takes user ids from a sequence of its own. With `url: false` its config
  * sets no `url`, as a project whose `.env` leaves PROTOBASE_URL unset; with `supabaseApi: true` it serves the
  * Supabase-compatible API, and its record of migrations has the functions' privileges that needs.
  */

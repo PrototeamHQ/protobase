@@ -16,7 +16,7 @@ Leave out `**/*.sql.json`: generated recordings that CI replays.
 
 Library code serves any app. Check every changed file, the last as carefully as the first, for:
 
-- App- or demo-specific names, fields, labels, screens, components or files, such as invoices, products or customers. They belong in `tests/apps/`; test fakes and stories are fine in test and story files that production code does not import.
+- App- or demo-specific names, fields, labels, screens, components or files, such as invoices, products or customers, outside the ready-made modules in `packages/modules/modules/`. They belong in `tests/apps/`; test fakes and stories are fine in test and story files that production code does not import.
 - Behaviour that guesses an app's schema from field or resource names, such as a field called `email` being the login. The app declares it instead, with a relation option, a config key or a field type.
 - Hard-coded field names, magic values and special cases only one app needs.
 - A branch for one app where an extension point fits: declared config, a relation, a field type, a hook, a slot or a plugin.

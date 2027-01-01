@@ -313,6 +313,8 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
 
     const bob = await connect((await signIn('bob@example.com')).token)
     expect(await bob.join('conversations/1')).toBe('ok')
+    const held = await request('/api/relay/ticket', { token: (await signIn('carol@example.com')).token })
+    const { ticket, url } = await held.json() as { ticket: string; url: string }
     const removed = await pg.db.transaction().execute(async (trx) => {
       const { rows } = await sql<{ id: number }>`insert into messages (conversation_id, body) values (1, 'While removing a member') returning id`.execute(trx)
       await sql`delete from conversation_members where conversation_id = 1 and user_id = ${people.carol}`.execute(trx)
@@ -322,12 +324,24 @@ describe.skipIf(!(await postgresTemplateReady('auth')))('the realtime relay with
     await vi.waitFor(() => expect(carol.frames.some((frame) => frame[2] === 'conversations/1' && frame[3] === 'phx_close')).toBe(true))
     await vi.waitFor(() => expect(bob.notices()).toContainEqual({ kind: 'create', resource: 'messages', key: removed, channel: 'conversations/1' }))
     expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
+    const delayed = await relaySocket(url, ticket)
+    sockets.push(delayed)
+    // The unused ticket still carries its old grants. The delayed recheck closes that socket's channel.
+    expect(await delayed.join('conversations/1')).toBe('ok')
     await sql`insert into messages (conversation_id, body) values (1, 'After you left')`.execute(pg.db)
     await drained()
     await sql`insert into messages (conversation_id, body) values (1, 'Once more')`.execute(pg.db)
     await drained()
     await vi.waitFor(() => expect(bob.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(3))
     expect(carol.notices().filter((notice) => notice.resource === 'messages')).toHaveLength(1)
+    await vi.waitFor(() => expect(delayed.notices()).toEqual(bob.notices().filter((notice) => notice.resource === 'messages').slice(1)))
+    // Advance the scheduled job, without waiting a minute on the test clock.
+    const rechecks = await sql`update jobs.job set start_after = now() where name = 'relay.people-recheck'
+      and data ? 'removals' and state < 'active' and start_after > now() returning data->'removals' as removals`.execute(pg.db)
+    expect(rechecks.rows).toContainEqual({ removals: [{ kind: 'remove', channel: 'conversations/1', users: [people.carol] }] })
+    await drained()
+    await vi.waitFor(() => expect(delayed.frames.some((frame) => frame[2] === 'conversations/1' && frame[3] === 'phx_close')).toBe(true))
+    expect(await delayed.join('conversations/1')).toBe('error')
   })
 
   it('keeps a valid private grant when a removal from the original queue finishes later', async () => {

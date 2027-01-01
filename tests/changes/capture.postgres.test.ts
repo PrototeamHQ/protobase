@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Kysely, sql } from 'kysely'
 import postgres from 'postgres'
 import { afterAll, describe, expect, it } from 'vitest'
+import { readOutbox, readOutboxBatch } from '../../packages/server/src/changes/outbox'
 import { connectServer, databaseUrl, serverReachable } from '../../scripts/test-db/templates'
 import { PostgresJsDialect } from '../examples/erp/kysely-postgres-js'
 import { captureScenarios, dispatchJobs, raised, type TestDatabase } from './capture-scenarios'
@@ -33,6 +34,21 @@ afterAll(async () => {
 
 describe.skipIf(!reachable)('change capture on Postgres', () => {
   captureScenarios(() => freshDatabase())
+
+  it('dispatches 9 before 10, both when selecting a batch and when fetching its rows', async () => {
+    const owner = await freshDatabase()
+    try {
+      await owner.exec(`truncate changes.outbox;
+        alter table changes.outbox alter column id restart with 9;
+        insert into sales.orders (total) values (9), (10);`)
+      const batch = (limit: number) => readOutboxBatch(owner.db, 'changes', [], limit, 10_000)
+      expect((await readOutbox(owner.db, 'changes', [], 2)).map((row) => row.id)).toEqual(['9', '10'])
+      expect((await batch(1)).rows.map((row) => row.id)).toEqual(['9'])
+      expect((await batch(2)).rows.map((row) => row.id)).toEqual(['9', '10'])
+    } finally {
+      await owner.close()
+    }
+  })
 
   // On the database the scenarios left migrated.
   it('captures the writes of a role without rights on the changes schema, as another service writes', async () => {

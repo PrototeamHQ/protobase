@@ -2,11 +2,9 @@ import { sql } from 'kysely'
 import { SignJWT } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
 import { jwtAuthenticator, createAdmin } from '@protobase/server'
-import { configExports } from '@protobase/server/config-exports'
 import documentRenderer from '@protobase/documents/server'
-import * as config from '../../apps/erp/config'
-import { roles } from '../../apps/erp/config/roles'
 import { createDb } from '../../apps/erp/db/kysely'
+import { erp } from './composed'
 import { databaseReachable } from './reachable'
 
 const reachable = await databaseReachable()
@@ -15,7 +13,7 @@ afterAll(async () => { await db.destroy() })
 
 const secret = new TextEncoder().encode('batch-test-secret-batch-test-secret-1234')
 const token = await new SignJWT({ roles: ['admin'], tenant: 1 }).setProtectedHeader({ alg: 'HS256' }).setSubject('5').setExpirationTime('15m').sign(secret)
-const { resources, views, documents } = configExports(config)
+const { resources, views, documents, roles } = erp
 const app = await createAdmin({ resources, views, documents, documentRenderers: [documentRenderer], db, authenticate: jwtAuthenticator({ keys: async () => secret, algorithms: ['HS256'] }), options: { roles } })
 
 const send = async (path: string, init: { method?: string; body?: unknown } = {}) => {
@@ -47,7 +45,7 @@ const restoreBySql = (invoice: string, original: Awaited<ReturnType<typeof snaps
 
 describe.skipIf(!reachable)('POST /api/v1:batchWrite against the real invoice tables', async () => {
   const picked = reachable
-    ? (await sql<{ invoice_id: string }>`select invoice_id::text from sales.invoice_lines where organization_id = 1 group by invoice_id having count(*) >= 3 limit 1`.execute(db)).rows[0]
+    ? (await sql<{ invoice_id: string }>`select invoice_id::text from sales.invoice_lines where organization_id = '1' group by invoice_id having count(*) >= 3 limit 1`.execute(db)).rows[0]
     : undefined
   const invoice = picked?.invoice_id ?? '0'
 

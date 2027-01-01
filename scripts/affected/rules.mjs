@@ -66,6 +66,8 @@ export const edges = [
   // The test of the runtime's migrate-release builds a bundle with the CLI and starts the serve runtime on it.
   { from: ['tests/migrations/app-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: cliModuleFiles },
   { from: ['tests/migrations/chat-module.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/migrations/business-modules.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs'], loads: ['packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
+  { from: ['tests/examples/erp/composed.ts'], loads: ['tests/apps/erp/protobase.config.ts', 'tests/apps/erp/config/index.ts', 'packages/modules/**/config/**/*.ts', 'packages/modules/index.ts'] },
   { from: ['tests/migrations/chat-module-integrity.postgres.test.ts'], reads: ['packages/modules/**/migrations/*.sql'] },
   { from: ['tests/migrations/migrate-release.postgres.test.ts'], starts: ['packages/cli/bin/protobase-source.mjs', 'packages/cli/src/serve/main.ts'], loads: cliModuleFiles },
   // The test that each command exits once done starts the CLI's sources through its own runner, in the ERP.
@@ -213,6 +215,9 @@ export const postgresSuite = [
   'packages/cli/src/migration/rotate-live-access.ts',
   // A personal access token's change feed, ended by the triggers its revoke or ban fires.
   'packages/server/src/relay/{access-tokens-sql,session-revocations-sql}.ts',
+  // Live queries and notices after a channel or organization membership changes.
+  'packages/server/src/relay/{member-revocations-sql,organization-*,members-sql,change-commands,relay-jobs,relay-targets,relay-models,relay-module}.ts',
+  'packages/server/src/changes/outbox.ts',
   'packages/server/src/rest/live/**',
   'packages/cli/src/dev/realtime-release.json',
   'test-support/changes-binary.ts',

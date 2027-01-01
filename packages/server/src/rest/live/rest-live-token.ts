@@ -3,7 +3,7 @@ import type { Caller } from '../../api-keys/resolve-caller'
 import type { ChangeCondition } from '../../live/token/change-condition'
 import { liveTokenSeconds } from '../../live/token/live-subject'
 import type { LiveSubject } from '../../live/token/live-token'
-import type { LiveTokens } from '../../live/token/live-tokens'
+import type { LiveTokens, SealRows } from '../../live/token/live-tokens'
 import type { Entry } from '../../registry'
 import type { Filter } from '../parse-filter'
 import { filterCondition } from './filter-condition'
@@ -24,7 +24,7 @@ export type LiveColumns = { key: string[]; columns: Record<string, string> }
  * What a read's token is minted from, read as the app before the caller's settings apply; or why there is none, with
  * the table's columns once they were read.
  */
-export type LivePlan = { entry: Entry; subject: LiveSubject; fields: string[]; columns: Awaited<ReturnType<typeof tableSecurity>>['columns']; rowSecurity: boolean; policies: Classified[]; shape: LiveColumns } | { unavailable: LiveUnavailable; shape?: LiveColumns }
+export type LivePlan = { entry: Entry; fields: string[]; columns: Awaited<ReturnType<typeof tableSecurity>>['columns']; rowSecurity: boolean; policies: Classified[]; shape: LiveColumns } | { unavailable: LiveUnavailable; shape?: LiveColumns }
 
 const tableName = (entry: Entry) => `public.${entry.model.table.name}`
 const regclassName = (entry: Entry) => `"public"."${entry.model.table.name.replaceAll('"', '""')}"`
@@ -46,7 +46,7 @@ export const callerSubject = async (liveTokens: LiveTokens, caller: Caller, tabl
  * every one of the key among them, and the table's read policies for that role, each of class A. The first policy of
  * class B or C, in name order, is why there is no token.
  */
-export const planLive = async (trx: Db, entry: Entry, subject: LiveSubject, role: string): Promise<LivePlan> => {
+export const planLive = async (trx: Db, entry: Entry, role: string): Promise<LivePlan> => {
   const table = tableName(entry)
   const security = await tableSecurity(trx, regclassName(entry), role)
   const fields = [...security.columns].filter(([, column]) => column.selectable).map(([name]) => name)
@@ -59,7 +59,7 @@ export const planLive = async (trx: Db, entry: Entry, subject: LiveSubject, role
     if (classified.class !== 'A') return { unavailable: policyUnavailable(table, policy.name, classified.class, classified.reason), shape }
     policies.push({ name: policy.name, permissive: policy.permissive, term: classified.term })
   }
-  return { entry, subject, fields, columns: security.columns, rowSecurity: security.rowSecurity, policies, shape }
+  return { entry, fields, columns: security.columns, rowSecurity: security.rowSecurity, policies, shape }
 }
 
 // A condition no row meets: its key's first column both null and not.
@@ -72,7 +72,7 @@ const refusal = (built: Built) => (typeof built === 'object' && 'refused' in bui
  * caller values evaluated as the caller, the rows Postgres would let them see as one condition, the read's filters
  * added to it. Why there is none when a policy or filter has no form, or the token cannot be sealed.
  */
-export const mintLive = async (trx: Db, plan: Exclude<LivePlan, { unavailable: LiveUnavailable }>, filters: readonly Filter[], liveTokens: LiveTokens): Promise<{ token: string } | { unavailable: LiveUnavailable }> => {
+export const mintLive = async (trx: Db, plan: Exclude<LivePlan, { unavailable: LiveUnavailable }>, filters: readonly Filter[], seal: SealRows | undefined): Promise<{ token: string } | { unavailable: LiveUnavailable }> => {
   const table = tableName(plan.entry)
   const values = await callerValues(trx, plan.policies.flatMap((policy) => constantsOf(policy.term)))
   const built = plan.policies.map((policy) => ({ policy, condition: policyCondition(policy.term, values, plan.columns) }))
@@ -83,7 +83,7 @@ export const mintLive = async (trx: Db, plan: Exclude<LivePlan, { unavailable: L
   if (refusal(filtered)) return { unavailable: filterUnavailable(table, refusal(filtered)!) }
   const where = joined([rows, filtered], 'and') as ChangeCondition | boolean
   const key = plan.entry.model.fields[plan.entry.model.primaryKey[0]!]!.column
-  const token = await liveTokens.sealRows(trx, plan.subject, { resource: plan.entry.model.table.name, ...(where !== true && { where: where === false ? nothing(key) : where }), fields: plan.fields })
+  const token = await seal?.({ resource: plan.entry.model.table.name, ...(where !== true && { where: where === false ? nothing(key) : where }), fields: plan.fields })
   if (token) return { token }
   return { unavailable: callerUnavailable(table, 'the app gives no live token now: the changes service has not made changes.revocations, the app’s migrate had not recorded the live tokens’ access id when the server started, or the token would be longer than 3,000 bytes', 'Run the changes service’s --migrate and the app’s migrate, then start the server again, or follow fewer rows with a narrower filter.') }
 }

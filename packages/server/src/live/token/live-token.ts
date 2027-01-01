@@ -5,7 +5,7 @@ import type { ChangeCondition } from './change-condition'
  * Who a live token is for: a signed-in person in their sign-in session, which ends it, or a visitor, bound to nothing.
  * `expiresAt` is when it stops being taken.
  */
-export type LiveSubject = { user: string; session: string; expiresAt: Date } | { anonymous: true; expiresAt: Date }
+export type LiveSubject = { user: string; session: string; expiresAt: Date; organization?: string } | { anonymous: true; expiresAt: Date }
 
 /**
  * What a live token holds besides its subject: `subs`, each table read with `where`, the read's filter on the row alone

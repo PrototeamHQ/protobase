@@ -9,4 +9,21 @@ Look here before you build resources for a feature. A module brings its own tabl
 
 <ModuleList />
 
+## Contacts and products
+
+A business app selects contacts and products in one line:
+
+```ts
+import { contacts, currencies, products } from '@protobase/modules'
+
+export default defineConfig({
+  modules: [contacts(), currencies(), products()],
+})
+```
+
+`contacts()` also works by itself. `products()` needs `currencies()`, since a product has a price in one. Doctor names a module that is missing.
+
+- The migrations bring the countries and currencies of the world by their ISO codes.
+- The modules have no roles of their own. Your app's [roles](/reference/access/#capabilities) grant `companies.read`, `products.*` and so on.
+
 [App modules](/reference/app-modules/#select-and-configure) explains how to add one, set its options and customize it.

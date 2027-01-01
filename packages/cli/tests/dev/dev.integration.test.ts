@@ -117,6 +117,19 @@ describe.skipIf(!reachable || !hasApp)('protobase dev in a project with real aut
     expect(second.stderr).toContain(`Port ${port} is in use by another server on 127.0.0.1, which would answer http://localhost:${port} instead`)
   })
 
+  it('refuses a busy port before it reads the config, which can take seconds', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'protobase-dev-busy-'))
+    await writeFile(path.join(dir, 'protobase.config.ts'), "throw new Error('the config was read')\n")
+    try {
+      const refused = await run([bin, 'dev', '--port', String(port)], dir, { DATABASE_URL: url })
+      expect(refused.status).toBe(1)
+      expect(refused.stderr).toContain(`Port ${port} is in use by another server`)
+      expect(refused.stderr).not.toContain('the config was read')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('has token print only a JWT on stdout for an existing user', () => {
     expect(issued.status).toBe(0)
     expect(issued.stdout).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+\n$/)

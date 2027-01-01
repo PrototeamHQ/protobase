@@ -88,6 +88,7 @@ export const relayQuery = ({ relay, topic, token, onRows, onStale, onRefused = o
     },
     // Back after a drop: changes went by unheard.
     onResync: stale,
+    onJoined: stale,
     // The person's access changed: the token keeps the access it was sealed with.
     onPublished: ({ channel, event }) => {
       if (channel === peopleTopic && event === peopleEvents.refresh) stale()

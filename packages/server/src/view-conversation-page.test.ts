@@ -117,6 +117,29 @@ describe('pruneConversationPage', () => {
     expect(pruned).toMatchObject({ call: 'call' })
   })
 
+  it('checks tool calls and cards beside mentions, and leaves out those a caller cannot read', () => {
+    const calls = resource('tool_calls')
+      .table('tool_calls')
+      .fields({ id: f.integer().readOnly(), channel_id: f.relation('channels').filterable(), tool: f.text(), called_at: f.timestamp().sortable(), state: f.text(), output: f.json().optional() })
+      .primaryKey((r) => r.id)
+      .toModel()
+    const suggestions = resource('suggestions').table('suggestions').fields({ id: f.integer().readOnly(), message_id: f.relation('messages').filterable(), detail: f.text() }).primaryKey((r) => r.id).toModel()
+    const options = {
+      ...page,
+      calls: { resource: 'tool_calls', field: 'channel_id', name: 'tool', time: 'called_at', status: 'state', result: 'output' },
+      cards: { resource: 'suggestions', field: 'message_id', fields: ['detail'], actions: ['confirm'] },
+    }
+    const all = { ...models, tool_calls: calls, suggestions }
+    expect(conversationPageErrors(options, 'channels', all)).toEqual([])
+    expect(conversationPageErrors({ ...options, calls: { ...options.calls, field: 'tool' }, cards: { ...options.cards, field: 'id' } }, 'channels', all)).toEqual([
+      'calls: field: "tool" on tool_calls is not filterable',
+      'cards: field: "id" on suggestions is not filterable',
+    ])
+    expect(pruneConversationPage(options, 'channels', all)).toEqual(options)
+    expect(pruneConversationPage(options, 'channels', { ...all, tool_calls: without(calls, 'output') })?.calls).not.toHaveProperty('result')
+    expect(pruneConversationPage(options, 'channels', { ...models, tool_calls: without(calls, 'state') })).toEqual(page)
+  })
+
   it('is gone for a caller who cannot read a thread field, so replies never show among the messages', () => {
     const threaded = { ...messages, fields: { ...messages.fields, thread_id: { ...messages.fields.channel_id!, relation: { resource: 'messages', columns: ['thread_id'] } }, reply_count: messages.fields.id! } }
     const options = { ...page, thread: { field: 'thread_id', count: 'reply_count', last: 'sent_at' } }

@@ -142,8 +142,9 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    // The packages' build output and build configs, which are not package code.
-    exclude: { path: ['^packages/[^/]+/dist/', '^packages/[^/]+/tsdown\\.config\\.ts$'] },
+    // The packages' build output and build configs, which are not package code, and the git-ignored types the CLI writes
+    // into an app, which name its modules' files by path.
+    exclude: { path: ['^packages/[^/]+/dist/', '^tests/apps/[^/]+/\\.protobase/', '^packages/[^/]+/tsdown\\.config\\.ts$'] },
     tsConfig: { fileName: 'tsconfig.json' },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
