@@ -1,0 +1,8 @@
+export { equipment } from './equipment/data'
+export { equipmentView } from './equipment/ui'
+export { equipmentJobs } from './equipment_jobs/data'
+export { equipmentJobsView } from './equipment_jobs/ui'
+export { equipmentPhotos } from './equipment_photos/data'
+export { equipmentPhotosView } from './equipment_photos/ui'
+export { companyEquipment } from './companies/equipment'
+export { productEquipment } from './products/equipment'

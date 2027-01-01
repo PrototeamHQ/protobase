@@ -39,4 +39,5 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [A customer's own quotes, orders and invoices](/modules/#show-customers-their-own-quotes-orders-and-invoices): Let a contact of a company sign in and read that company's quotes, orders and invoices, without drafts or anyone else's.
 - [Stock](/modules/#stock): Keep how many of each product lie at each location of your warehouses, counted from every move in, out and between them.
 - [Staff](/modules/#staff): Keep a list of the people who work for you, with their job, department, manager and account.
+- [Equipment](/modules/#equipment): Keep what is installed at each customer by serial number, with its warranty, photos and every job done on it.
 - [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, list columns, buttons and related lists to a resource from an app or another module.
