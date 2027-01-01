@@ -21,6 +21,7 @@ let db: Kysely<any>
 beforeAll(async () => {
   const pg = await openSnapshotDb('auth')
   await pg.exec('create table tickets (id integer primary key, organization_id integer not null, title text not null, iban text not null)')
+  await pg.exec('create index on tickets (organization_id)')
   await pg.exec(modulesSql({ assistant: noInput }))
   await pg.exec(`insert into "user" (id, name, email, email_verified, role) values ('mallory', 'Mallory', 'mallory@example.com', true, 'user')`)
   db = new Kysely({ dialect: pg.dialect })
