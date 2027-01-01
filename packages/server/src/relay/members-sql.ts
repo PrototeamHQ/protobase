@@ -57,6 +57,11 @@ export const channelMemberPage = (members: MembersModel, key: unknown, after: st
     group by ${user} order by ${user} limit ${limit}`
 }
 
+/** Everyone a members resource puts in these channels of `resource`, using its channel index. */
+export const channelMembers = (resource: string, members: MembersModel, keys: readonly string[]) =>
+  sql`select distinct ${resource}::text as resource, ${column(members, members.field)}::text as channel, ${column(members, members.user)}::text as "user"
+    from ${sql.raw(tableSql(members.model))} where ${column(members, members.field)} = any(${keys}) and ${column(members, members.user)} is not null and ${live(members)}`
+
 const listedMembershipsOf = (resources: readonly string[], users: readonly string[], keys?: readonly string[]) =>
   sql`select resource, channel_key as channel, user_id as "user" from ${sql.raw(realtimeMembersTable)} where user_id = any(${users}::text[]) and resource = any(${resources}::text[])
     ${keys ? sql`and channel_key = any(${keys}::text[])` : sql``}`

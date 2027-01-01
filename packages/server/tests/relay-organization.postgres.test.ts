@@ -7,6 +7,7 @@ import { departuresAt, departuresOf, pruneDepartures, settleDepartures } from '.
 import { memberships } from '../src/relay/members-sql'
 import { organizationAudience, organizationMemberships, presenceOrganizations } from '../src/relay/organization-audience'
 import { membersPerSend, memberTableSql, relaySendGroup, relaySendJob } from '../src/relay/organization-members-sql'
+import { organizationTransfers } from '../src/relay/organization-transfers'
 import { organizationMoves, type MemberPair } from '../src/relay/organization-moves'
 import { organizationCommands } from '../src/relay/organization-grants'
 import { departedChannels } from '../src/relay/organization-channels-sql'
@@ -211,6 +212,27 @@ describe.skipIf(!ready)('channels that reach their whole organization', () => {
     expect(await settled(readByLeave)).toEqual(new Map([['a', ['gus']]]))
     // The last leave's move settles it, and with no change left to dispatch, it goes.
     expect(await settled(await departuresAt(pg.db, left))).toEqual(new Map())
+  })
+
+  it('read who a channel that moved to another organization names, from its list or its members table, and who of them is in that one', async () => {
+    await pg.exec(`create table teams (id integer primary key, organization_id text not null);
+      create table seats (id integer primary key, team_id integer not null, user_id text not null, left_at timestamptz);
+      insert into teams values (1, 'b'); insert into seats values (1, 1, 'ann', null), (2, 1, 'carl', null), (3, 1, 'gone', now()), (4, 2, 'other', null)`)
+    const teams = resource('teams').table('teams').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).live().toModel()
+    const seats = resource('seats').table('seats').fields({ id: f.integer(), team_id: f.relation('teams'), user_id: f.text(), left_at: f.timestamp().optional() }).primaryKey((r) => r.id).softDelete((r) => r.left_at).live().toModel()
+    const moving = relayModels({ channels: { channels: { members: { field: 'member_ids' } }, teams: { members: { resource: 'seats', channel: 'team_id', user: 'user_id' } } } }, [workspaceChannelsModel(), teams, seats])
+    const batch = [
+      change('channels', 'update', { before: { id: 2, organization_id: 'a', member_ids: ['ann', 'carl'] }, after: { id: 2, organization_id: 'b', member_ids: ['ann', 'carl'] } }),
+      change('teams', 'update', { before: { id: 1, organization_id: 'a' }, after: { id: 1, organization_id: 'b' } }),
+    ]
+    const transfers = await organizationTransfers(pg.db, moving, store, batch)
+    const commands = changeCommands(moving, batch, new Set(), undefined, undefined, false, transfers)
+    expect(commands.map((command) => `${command.kind === 'publish' ? command.event : command.kind} ${command.channel} ${command.users?.join(',') ?? ''}`.trim())).toEqual([
+      'add channels/2 carl', 'joined people carl', 'remove channels/2 ann', 'change channels/2',
+      'add teams/1 carl', 'joined people carl', 'remove teams/1 ann', 'change teams/1',
+    ])
+    const edited = change('teams', 'update', { before: { id: 1, organization_id: 'b' }, after: { id: 1, organization_id: 'b' } })
+    expect(await organizationTransfers(pg.db, moving, store, [edited])).toEqual({ joined: new Map(), members: new Map() })
   })
 
   it("find the channels someone left on a table whose columns share the names of the people the query reads", async () => {

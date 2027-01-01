@@ -49,6 +49,17 @@ describe('changeCommands of a channel whose record reaches its organization when
     expect(shape(changeCommands(models, [renamed], none, organizations))).toEqual(['change'])
   })
 
+  it('keeps of the people a private channel lists only those in the organization it moved to, the others leaving before its notice', () => {
+    const transfers = { joined: new Map([['ann', ['o1']], ['bob', ['o1', 'o2']], ['carl', ['o2']]]), members: new Map() }
+    const move = (before: string[] | null, after: string[] | null, to: string | null = 'o2') => shape(changeCommands(models, [change('channels', 'update', {
+      before: { id: 1, organization_id: 'o1', member_ids: before }, after: { id: 1, organization_id: to, member_ids: after },
+    })], none, organizations, new Map(), false, transfers))
+    expect(move(['ann', 'bob', 'carl'], ['ann', 'bob', 'carl'])).toEqual(['add bob,carl', 'joined bob,carl', 'remove ann', 'change'])
+    expect(move(['ann', 'bob'], ['ann', 'bob'], null)).toEqual(['remove ann,bob', 'change'])
+    expect(move(null, ['ann', 'carl'])).toEqual(['add carl', 'joined carl', 'change', 'remove ann,bob'])
+    expect(move(['ann'], null)).toEqual(['add carl', 'joined carl', 'add carl', 'joined carl', 'remove ann', 'change'])
+  })
+
   it('takes the organization out of a soft-deleted public channel', () => {
     const deleted = change('channels', 'delete', { before: { id: 1, organization_id: 'o1', member_ids: null }, after: { id: 1, organization_id: 'o1', member_ids: null, deleted_at: '2026-11-26' } })
     expect(shape(changeCommands(models, [deleted], none, organizations))).toEqual(['change', 'remove ann,bob'])

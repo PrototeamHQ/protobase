@@ -16,6 +16,7 @@ import { coMembers, currentChannelGrants } from './members-sql'
 import { organizationAudience, presenceOrganizations } from './organization-audience'
 import { organizationCommands } from './organization-grants'
 import { organizationMembersOf } from './organization-members'
+import { organizationTransfers } from './organization-transfers'
 import { organizationMoves, type MemberPair } from './organization-moves'
 import { peopleCommands } from './people-commands'
 import type { PresenceModel } from './presence-model'
@@ -108,7 +109,8 @@ export const relayRuntime = (options: RealtimeRelaySettings, auth: AdminAuth | u
     }
     const people = presencePeople(models, batch)
     const present = { coMembers: await coMembers(trx, models, people), organizations: await presenceOrganizations(trx, models, organizations, people) }
-    await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left), ...presenceCommands(models, batch, present)])
+    const transfers = organizations && await organizationTransfers(trx, models, organizations, batch)
+    await jobs.queue(trx, [...changeCommands(models, batch, open, reached, left, false, transfers), ...presenceCommands(models, batch, present)])
     if (organizations) await pruneDepartures(trx, changes)
   }
 
