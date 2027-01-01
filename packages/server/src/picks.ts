@@ -1,7 +1,8 @@
-import { checkFilter, createWhere, type ResourceModel } from '@protobase/schema'
+import { checkFilter, createWhere, type FieldModel, type ResourceModel } from '@protobase/schema'
 import { actionProblem } from '@protobase/schema/internal'
 import { batchEachQuery, listQuery, maxLimit, type Db } from '@protobase/query'
 import type { Deps } from './deps'
+import { isOver, sameTable } from './encryption/shared-columns'
 import { readingAccess, readScope } from './read-scope'
 import type { Entry } from './registry'
 import type { RequestAccess } from './request-access'
@@ -56,12 +57,24 @@ export const picksProblem = (target: ResourceModel | undefined, { resource, can 
   return actionProblem(target, can)
 }
 
-/** Refuses at startup a relation whose `.picks()` names what no role can be allowed on the records it picks. */
+// Another field that writes the relation's column, of any resource over the table, takes the records its picks leave out.
+const unpicked = (models: readonly ResourceModel[], model: ResourceModel, { name, column, relation }: FieldModel) =>
+  models.filter((other) => sameTable(model, other)).flatMap((other) =>
+    Object.values(other.fields)
+      .filter((field) => !(other === model && field.name === name) && !field.readOnly && [column, ...relation!.columns].some((over) => isOver(field, over)))
+      .filter((field) => field.relation?.resource !== relation!.resource || field.relation.picks?.can !== relation!.picks!.can)
+      .map((field) => `"${field.name}" of "${other.name}" writes its column too: give it the same .picks(), make it .readOnly(), or leave it out`))[0]
+
+/**
+ * Refuses at startup a relation whose `.picks()` names what no role can be allowed on the records it picks, or whose
+ * column another field writes without them.
+ */
 export const checkRelationPicks = (models: readonly ResourceModel[]) => {
   for (const model of models) {
-    for (const { name, relation } of Object.values(model.fields)) {
+    for (const field of Object.values(model.fields)) {
+      const { name, relation } = field
       if (!relation?.picks) continue
-      const problem = picksProblem(models.find((target) => target.name === relation.resource), { resource: relation.resource, can: relation.picks.can })
+      const problem = picksProblem(models.find((target) => target.name === relation.resource), { resource: relation.resource, can: relation.picks.can }) ?? unpicked(models, model, field)
       if (problem) throw new Error(`The field "${name}" of "${model.name}" has .picks(), but ${problem}`)
     }
   }

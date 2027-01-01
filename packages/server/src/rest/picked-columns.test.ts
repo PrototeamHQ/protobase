@@ -13,4 +13,10 @@ describe('refusePickedWrite', () => {
     expect(() => refusePickedWrite(table, ['note', 'room_id'])).toThrow("Column 'room_id' of 'bookings' takes only the records the caller may pick")
     expect(() => refusePickedWrite(table, ['id', 'note'])).not.toThrow()
   })
+
+  it('refuses the columns a relation stores its key in, also when they are not its own', () => {
+    const room = bookings.fields.room!
+    const visits = { ...bookings, fields: { ...bookings.fields, room: { ...room, relation: { ...room.relation!, columns: ['room_fk'] } } } }
+    expect(() => refusePickedWrite(guardedTable(visits, [visits]), ['room_fk'])).toThrow("Column 'room_fk' of 'bookings'")
+  })
 })
