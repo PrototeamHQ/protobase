@@ -4,6 +4,7 @@ import { FieldView, layoutItems, ref, viewActions, ViewBuilder, withLookups } fr
 import { builtInReaders, goErrors, viewProblems } from '@protobase/server/internal/project'
 
 type Parts = Pick<ViewModel, 'fields' | 'actions' | 'layout'>
+type Editing = { parts: Parts; columns?: string[]; actionNames: Map<string, string>; titles: Map<string, string> }
 export type DeclaredView = { source: { toModel(): ViewModel }; model: ViewModel; label: string }
 
 const readPart = <T>(build: () => T[], part: string, report: (problem: string) => void): T[] => {
@@ -41,7 +42,7 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
     entries.push(view)
     defaultViews.set(view.model.resource, entries)
   }
-  const editing = new Map<DeclaredView, { parts: Parts; actionNames: Map<string, string>; titles: Map<string, string> }>()
+  const editing = new Map<DeclaredView, Editing>()
   const additions: Array<{ target: DeclaredView; original: ResourceModel; parts: Parts; label: string }> = []
 
   return {
@@ -56,7 +57,8 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
       }
       const target = matches[0]!
       const { model } = target
-      const state = editing.get(target) ?? {
+      const state: Editing = editing.get(target) ?? {
+        columns: model.list && [...model.list.columns],
         parts: { fields: { ...model.fields }, actions: [...model.actions], layout: [...model.layout] },
         actionNames: new Map(model.actions.map((action) => [action.name, target.label])),
         titles: new Map(layoutItems(model.layout).flatMap((item) =>
@@ -82,6 +84,15 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
         }
         return [[field.name, field.props] as const]
       }))
+      const columns = readPart(() => extension.columns === undefined ? [] : extension.columns(ref), 'columns', report).flatMap((field) => {
+        if (field && Object.hasOwn(extension.fields ?? {}, field.name)) return [field.name]
+        report(`column "${field?.name}" must name a field added here`)
+        return []
+      })
+      const before = extension.columnsBefore === undefined ? state.columns?.length : state.columns?.indexOf(extension.columnsBefore)
+      if (columns.length && !state.columns) report(`view of "${resource}" has no list to add columns to`)
+      else if (before === -1) report(`columnsBefore names "${extension.columnsBefore}", which is no column of the list of "${resource}"`)
+      else state.columns?.splice(before!, 0, ...columns)
       const parts = {
         fields,
         actions: withoutDuplicates(actions, state.actionNames, (action) => action.name, 'action', label, report),
@@ -99,10 +110,11 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
       runtimeContributions: boolean
     }, report: (label: string, problem: string) => void) {
       const replacements = new Map<unknown, ViewBuilder<{ readonly $fields: unknown }>>()
-      for (const [{ source, model }, { parts }] of editing) {
+      for (const [{ source, model }, { parts, columns }] of editing) {
         replacements.set(source, new ViewBuilder({
           ...model,
           ...parts,
+          ...(model.list && columns && { list: { ...model.list, columns } }),
           ...(parts.layout.length && model.layout.length === 0 && { defaultLayout: true }),
         }))
       }

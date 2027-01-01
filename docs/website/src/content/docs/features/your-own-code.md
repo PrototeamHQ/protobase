@@ -35,4 +35,4 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Conditional app settings](/reference/app-modules/#conditional-app-settings): Require settings only when the app's configuration makes them necessary.
 - [Kept module settings](/reference/app-modules/#keep-settings-across-updates): Keep each installation's module defaults when updating and opt into new defaults in the app config.
 - [Contacts and products](/modules/#contacts-and-products): Add companies with their people and tags, and a product catalog in a tree of categories, to an app, each as a module of its own.
-- [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, buttons and related lists to a resource from an app or another module.
+- [Extend a resource](/reference/app-modules/#extend-a-resource): Add fields, list columns, buttons and related lists to a resource from an app or another module.
