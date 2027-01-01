@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { formSource } from '@protobase/schema'
+import { formSource, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
 import { askedOf, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
@@ -43,14 +43,14 @@ export const storedForms = formSource({
         and exists (select from forms.versions where template_id = t.id)
       order by t.name`.execute(db)
     // Those begun about any record when asked about none, so nobody has to remember what one was about
-    const { rows: drafts } = await sql<{ name: string; title: string; key: string; saved_at: Date }>`
-      select t.slug as name, s.title, s.id::text as key, s.updated_at as saved_at
+    const { rows: drafts } = await sql<{ name: string; title: string; key: string; saved_at: Date; about: RecordAddress[] }>`
+      select t.slug as name, s.title, s.id::text as key, s.updated_at as saved_at, s.about
       from forms.submissions s join forms.templates t on t.id = s.template_id
       where s.organization_id = ${tenant} and s.submitted_by = ${user} and s.status = 'draft'
         ${about === undefined ? sql`` : sql`and exists (select from forms.links where submission_id = s.id and resource = ${about} and record_key = ${key})`}
       order by s.updated_at desc`.execute(db)
     return [
-      ...drafts.map(({ key, saved_at, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString() } })),
+      ...drafts.map(({ key, saved_at, about: records, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records } })),
       ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
     ]
   },

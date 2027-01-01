@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
@@ -8,9 +11,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
   let app: Served
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
-    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, clerk: ['form_submissions.create'], technician: ['form_submissions.create', { 'companies.read': { filter: 'city = "Delft"' } }] })
+    const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-about-'))
+    vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
+    app = await serve(`currencies(), contacts(), forms({ about: [{ resource: 'companies', label: 'Company' }] })`, { ...rolesWithoutCompanies, clerk: ['form_submissions.create'], technician: ['form_submissions.create', 'form_submissions.read', 'form_answers.read', { 'companies.read': { filter: 'city = "Delft"' } }] })
     books = await app.as('books')
-    return () => app.stop()
+    return async () => {
+      await app.stop()
+      vi.unstubAllEnvs()
+      await rm(uploads, { recursive: true, force: true })
+    }
   }, setupTimeoutMs)
 
   const made = async (route: string, body: object) => {
@@ -22,9 +31,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const response = await app.request(`/api/forms${address}`, { as, ...(body && { body }) })
     return { status: response.status, body: response.status === 204 ? undefined : await response.json() }
   }
-  const published = async (name: string, about?: string) => {
+  const published = async (name: string, about?: string, more: object[] = []) => {
     const template = await made('form_templates', { name, ...(about && { about }) })
     await made('form_questions', { template_id: template.id, position: 1, label: 'Notes', type: 'text' })
+    for (const [index, question] of more.entries()) await made('form_questions', { template_id: template.id, position: index + 2, ...question })
     expect((await books(`form_templates/${template.id}:create`, { action: 'publish' })).status).toBe(201)
     return template
   }
@@ -78,6 +88,49 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     const refused = await send(far.id)
     expect([refused.status, refused.body.detail]).toEqual([422, expect.stringContaining('There is no such record')])
     expect([(await ask(`/visit?about=companies/${near.id}`, 'tim')).status, (await ask(`/visit?about=companies/${far.id}`, 'tim')).status]).toEqual([200, 404])
+  })
+
+  it('takes no file about a record its sender may not read', async () => {
+    await published('Photo visit', 'companies', [{ label: 'Boiler', type: 'photo' }])
+    const [near, far] = [await made('companies', { name: 'Near', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Far', country_code: 'NL', city: 'Breda' })]
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+    const upload = async (key: string) => (await app.request(`/api/forms/photo-visit:upload?field=boiler&name=a.png&about=companies/${key}`, { as: 'tim', raw: png, type: 'image/png' })).status
+    expect([await upload(near.id), await upload(far.id), await upload('999999'), await upload('abc')]).toEqual([201, 404, 404, 404])
+  })
+
+  it('is gone on with only while its maker may read its record, whichever way', async () => {
+    await published('Boiler visit', 'companies', [{ label: 'Boiler', type: 'photo' }, { label: 'Customer', type: 'signature' }])
+    const company = await made('companies', { name: 'Moves', country_code: 'NL', city: 'Delft' })
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
+    const begun = await ask('/boiler-visit', 'tim', { values: {}, about: `companies/${company.id}`, draft: true })
+    const at = `/boiler-visit?submission=${begun.body.submission}`
+    const upload = (question: string) => app.request(`/api/forms/boiler-visit:upload?field=${question}&name=a.png&submission=${begun.body.submission}`, { as: 'tim', raw: png, type: 'image/png' })
+    const save = (values: object, draft: boolean) => app.request(`/api/forms${at}`, { as: 'tim', headers: { 'if-match': '*' }, body: { values, draft } })
+    const customer = ((await (await upload('customer')).json()) as { value: string }).value
+    // Each way to go on with it, signing it last, as it is locked then
+    const ways: Array<[string, number, () => Promise<number>]> = [
+      ['opened', 200, async () => (await ask(at, 'tim')).status],
+      ['given a photo', 201, async () => (await upload('boiler')).status],
+      ['saved', 200, async () => (await save({ notes: 'Busy' }, true)).status],
+      ['signed', 204, async () => (await save({ customer }, false)).status],
+    ]
+    const drafts = async () => (await ask('', 'tim')).body.forms.filter(({ name }: { name: string }) => name === 'boiler-visit').length
+    const move = async (city: string) => expect((await books(`companies/${company.id}`, { city }, 'PATCH')).status).toBe(200)
+    expect(await drafts()).toBe(1)
+    await move('Breda')
+    expect(await drafts()).toBe(0)
+    for (const [way, , go] of ways) expect(await go(), way).toBe(404)
+    await move('Delft')
+    for (const [way, done, go] of ways) expect(await go(), way).toBe(done)
+  })
+
+  it('opens each form it lists', async () => {
+    const company = await made('companies', { name: 'Listed', country_code: 'NL', city: 'Delft' })
+    for (const query of ['', `?about=companies/${company.id}`]) {
+      const { forms } = (await ask(query, 'books')).body
+      expect(forms.length).toBeGreaterThan(0)
+      for (const { name } of forms) expect((await ask(`/${name}${query}`, 'books')).status, name).toBe(200)
+    }
   })
 
   it('is for people who sign in, as a visitor reads no record', async () => {

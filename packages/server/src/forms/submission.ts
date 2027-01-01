@@ -3,8 +3,9 @@ import type { Deps } from '../deps'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
-import { forbidden } from '../problem'
+import { forbidden, notFound } from '../problem'
 import { readRecord } from '../read-service'
+import { readableRecords } from '../readable-record'
 import type { Entry } from '../registry'
 import { requestAccess } from '../request-access'
 import type { Row, Session } from '../types'
@@ -30,9 +31,14 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
 }
 
-// Its record as it is, for someone who may change it
-const readToChange = async (deps: Deps, { entry, session, key }: SavedForm) => {
+// Its record as it is, for someone who may change it and read every record it is about, as one who fills in a new form
+// must. Opening it, saving or signing it and adding a file to it all start here
+const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedForm) => {
   const read = await readRecord(deps, entry, session, decodeKeyText(entry, key))
+  const { about } = sourced.creates
+  const subjects = about === undefined ? [] : (read.record[about] as RecordAddress[] | undefined) ?? []
+  const readable = await readableRecords(deps.db, deps, session, subjects)
+  if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
   if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
   return read
 }
@@ -43,7 +49,6 @@ export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { record, etag } = await readToChange(deps, saved)
   const { answers, about, status } = sourced.creates
   const [subject] = about === undefined ? [] : (record[about] as RecordAddress[] | undefined) ?? []
-  // Someone who may not read the record it is about still opens the form, without it
   const shownAbout = subject && (await findAbout(deps, session, recordText(subject)))
   const draft = status !== undefined && record[status.field] === status.draft
   return {
@@ -60,7 +65,9 @@ export const uploadToSubmission = async (deps: Deps, saved: SavedForm, request: 
 }
 
 /** Saves a filled-in form again, with all its answers, as an update of its record, and sends it unless it stays a draft. */
-export const saveSubmission = async (deps: Deps, { sourced, entry, session, key }: SavedForm, { ifMatch, values, draft }: { ifMatch: string | null; values: object; draft: boolean }) => {
+export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, values, draft }: { ifMatch: string | null; values: object; draft: boolean }) => {
+  const { sourced, entry, session, key } = saved
+  await readToChange(deps, saved)
   const before = await answeredFiles(deps, sourced, session)
   await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
   // The files an answer no longer names; the cleanup deletes none a record still holds

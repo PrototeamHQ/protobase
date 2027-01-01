@@ -7,7 +7,7 @@ export type AboutResource = { resource: string; label: string; key: string }
 export const formsAbout = ({ resource, key }: AboutResource) => extendResource(resource, {
   actions: (a) => [a.link('fill_in_form', { label: 'Fill in a form', icon: 'file-text', to: { kind: 'form', about: { resource, key: `{{${key}}}` } } })],
   layout: () => [l.related('Forms', {
-    resource: 'form_submissions', field: 'id', through: { resource: 'form_links', field: 'record_key', key: 'submission_id', filter: `resource = "${resource}"` },
+    resource: 'form_submissions', field: 'id', through: { resource: 'form_links', field: 'record_key', resourceField: 'resource', key: 'submission_id', filter: `resource = "${resource}"` },
     columns: ['title', 'submitted_at', 'submitted_by'], sort: 'submitted_at desc',
   })],
 })

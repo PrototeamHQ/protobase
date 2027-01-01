@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely'
+import type { RecordAddress } from './form-address'
 import type { BlockElementModel, ResourceModel, ViewModel } from './model'
 
 /** Who fills in a form: anyone, behind a rate limit and a bot check, or people who sign in. */
@@ -98,6 +99,8 @@ export type ListedForm = {
     key: string
     /** When it was last saved, in ISO 8601. */
     savedAt: string
+    /** The records it is about. It is listed for someone who may read them all, as it opens for nobody else. */
+    about?: RecordAddress[]
   }
 }
 
