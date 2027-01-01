@@ -2213,6 +2213,9 @@
                 "shared_at": {
                   "type": "string"
                 },
+                "shared_organization_id": {
+                  "type": "string"
+                },
                 "signature": {
                   "type": "string"
                 },
