@@ -43,9 +43,11 @@ const toolCalls = resource('tool_calls')
   .primaryKey((r) => r.id)
   .live()
 
+const customers = resource('customers').table('customers').fields({ id: f.integer().readOnly().filterable(), name: f.text(), phone: f.text() }).primaryKey((r) => r.id)
+
 const suggestions = resource('suggestions')
   .table('suggestions')
-  .fields({ id: f.integer().readOnly(), message_id: f.relation('messages').filterable(), title: f.text(), company: f.text().optional(), state: f.enum(['open', 'confirmed', 'dismissed']), reason: f.text().optional() })
+  .fields({ id: f.integer().readOnly(), message_id: f.relation('messages').filterable(), title: f.text(), customer_id: f.relation('customers').optional(), state: f.enum(['open', 'confirmed', 'dismissed']), reason: f.text().optional() })
   .primaryKey((r) => r.id)
   .live()
 
@@ -61,10 +63,11 @@ const casesView = view<typeof cases>('cases')
       text: 'body',
       mentions: 'mentions',
       calls: { resource: 'tool_calls', field: 'case_id', name: 'tool', time: 'called_at', status: 'state', input: 'input', result: 'output' },
-      cards: { resource: 'suggestions', field: 'message_id', fields: ['company', 'reason'], tone: 'state', actions: ['confirm', 'dismiss'] },
+      cards: { resource: 'suggestions', field: 'message_id', fields: ['customer_id', 'customer_id.phone', 'reason'], tone: 'state', actions: ['confirm', 'dismiss'] },
     },
   })
 const messagesView = view<typeof messages>('messages').nav({ hidden: true })
+const customersView = view<typeof customers>('customers').title((r) => r.name)
 const toolCallsView = view<typeof toolCalls>('tool_calls')
   .nav({ hidden: true })
   .fields((r) => ({ state: r.state.valueLabels({ running: 'Running', done: 'Done', error: 'Failed' }) }))
@@ -110,8 +113,9 @@ const rows = () => ({
     { id: 1, case_id: 1, author_id: 'u-maya', body: '@Sam Okafor do you know this number?', mentions: ['u-sam'], sent_at: today(0, 1) },
     { id: 2, case_id: 1, author_id: 'bot', body: 'The number is in the customer list.', mentions: [], sent_at: today(0, 3) },
   ],
+  customers: [{ id: 7, name: 'John Smith', phone: '+31 20 123 4567' }],
   tool_calls: [{ id: 1, case_id: 1, tool: 'find_customer', called_at: today(0, 2), state: 'done', input: { phone: '+31 20 123 4567' }, output: { name: 'John', company: 'Company X' } }],
-  suggestions: [{ id: 1, message_id: 2, title: 'This is John from Company X', company: 'Company X', state: 'open', reason: null }],
+  suggestions: [{ id: 1, message_id: 2, title: 'This is John from Company X', customer_id: 7, state: 'open', reason: null }],
 })
 
 /** The rows the fake server holds and the page's relay, so a play can add to the conversation as the bot does. */
@@ -125,8 +129,8 @@ const post = (name: string, row: Record<string, unknown>) => {
 const Chat = () => {
   const [client] = useState(() => {
     const created = fakeApi({
-      resources: [cases.toModel(), messages.toModel(), toolCalls.toModel(), suggestions.toModel()],
-      views: [casesView.toModel(cases.toModel()), messagesView.toModel(), toolCallsView.toModel(), suggestionsView.toModel()],
+      resources: [cases.toModel(), messages.toModel(), customers.toModel(), toolCalls.toModel(), suggestions.toModel()],
+      views: [casesView.toModel(cases.toModel()), messagesView.toModel(), customersView.toModel(customers.toModel()), toolCallsView.toModel(), suggestionsView.toModel()],
       rows: rows(),
       relay,
       // Like the server, a create stamps a message's author and time
@@ -181,17 +185,27 @@ export const ChatbotChecks: StoryObj = {
     Object.assign(stored.tool_calls!.find((row) => row.id === 2)!, { state: 'done', output: { plan: 'Gold' } })
     relay.push([{ resource: 'tool_calls', key: '2', operation: 'update' }])
     await waitFor(() => expect(within(log).getByRole('button', { name: /read_contract/ })).toHaveTextContent('Done'))
-    post('suggestions', { id: 2, message_id: 20, title: 'Offer the Gold plan renewal', company: null, state: 'open', reason: null })
+    post('suggestions', { id: 2, message_id: 20, title: 'Offer the Gold plan renewal', customer_id: null, state: 'open', reason: null })
     post('messages', { id: 20, case_id: 1, author_id: 'bot', body: 'Their contract ends this month.', mentions: [], sent_at: new Date(now + 2000).toISOString() })
     await cardOf(canvasElement, 'Offer the Gold plan renewal')
 
     // Maya confirms the first card: its action runs, its buttons go and it shows the outcome
     const card = within(await cardOf(canvasElement, 'This is John from Company X'))
     expect(card.getByText('To confirm')).toBeVisible()
+    // A relation shows as the record it points at, and a path through it as that record's own field
+    expect(await card.findByRole('link', { name: 'John Smith' })).toHaveAttribute('href', expect.stringMatching(/\/customers\/7$/))
+    expect(await card.findByText('+31 20 123 4567')).toBeVisible()
     await userEvent.click(card.getByRole('button', { name: /^Yes, that is right/ }))
     expect(await card.findByText('Confirmed')).toBeVisible()
     await waitFor(() => expect(card.queryByRole('button')).toBeNull())
     expect(stored.suggestions!.map((row) => row.state)).toEqual(['confirmed', 'open'])
+
+    // The bot withdraws its other card, which shows so as the live update tells of it
+    Object.assign(stored.suggestions!.find((row) => row.id === 2)!, { state: 'dismissed', reason: 'Already renewed' })
+    relay.push([{ resource: 'suggestions', key: '2', operation: 'update' }])
+    const withdrawn = within(await cardOf(canvasElement, 'Offer the Gold plan renewal'))
+    expect(await withdrawn.findByText('Already renewed')).toBeVisible()
+    expect(withdrawn.queryByRole('button')).toBeNull()
   },
 }
 
