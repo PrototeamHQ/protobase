@@ -39,12 +39,12 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
 /** Whether someone may save a form unfinished: they have to read it back to go on with it, its photos and signatures too. */
 export const mayFinishLater = async (deps: Deps, { creates, files, reopens }: Sourced, session: Session) => {
   if (!creates.status || !reopens) return false
-  const reads = async (resource: string, field: string) => {
+  const reads = async (resource: string, ...fields: string[]) => {
     const entry = deps.registry.find(resource)
     const access = entry && (await requestAccess(deps, entry, session))
-    return access !== undefined && access.resolved.operations.read && Object.hasOwn(access.model.fields, field)
+    return access !== undefined && access.resolved.operations.read && fields.every((field) => Object.hasOwn(access.model.fields, field))
   }
-  return (await reads(creates.resource, creates.answers)) && (!files || (await reads(files.resource, files.field)))
+  return (await reads(creates.resource, creates.answers, creates.status.field)) && (!files || (await reads(files.resource, files.field)))
 }
 
 // The records it is about. A source that leaves them out would let anyone past the check below
@@ -63,7 +63,10 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   const readable = await readableRecords(deps.db, deps, session, subjects)
   if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
   if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
-  if (!Object.hasOwn(read.record, sourced.creates.answers)) throw unreadAnswers()
+  const { answers, status } = sourced.creates
+  if (!Object.hasOwn(read.record, answers)) throw unreadAnswers()
+  // A draft would else open as one that was sent
+  if (status && !Object.hasOwn(read.record, status.field)) throw forbidden('access-denied', 'You may not change this form, as you may not read whether it was sent')
   return read
 }
 

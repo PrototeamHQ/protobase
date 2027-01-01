@@ -39,6 +39,15 @@ export const conditionsOf = (questions: readonly Question[]) => {
   return conditions
 }
 
+/** The first question or heading no answers can show, as its conditions, with those of its section, want different answers to one question. */
+export const neverShown = (questions: readonly Question[]) => {
+  const conditions = conditionsOf(questions)
+  return questions.find(({ key }) => {
+    const { all } = conditions.get(key)!
+    return all.some(({ question, answers }) => !answers.some((answer) => all.every((other) => other.question !== question || other.answers.includes(answer))))
+  })
+}
+
 /** Whether every condition holds for the answers given so far. */
 export const holds = (conditions: readonly ShownWhen[], answers: Record<string, unknown>) =>
   conditions.every(({ question, answers: wanted }) => wanted.includes(answers[question] as string | boolean))

@@ -22,24 +22,14 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
 export const formTools = ({ files }: Pick<Deps, 'files'>): FormTools => ({ fileUrl: (file) => heldFileUrl(files, file, dayExpiry()) })
 
 /**
- * The form at the address `asked` for, of the one source that has it. A name means one form, so an address two sources
- * have a form at opens and sends neither: answers could else end up in the other, as soon as the first has it no more.
- * One that was filled in is asked only of a source that says it opens those again (`reopens`).
+ * The form of the app's source at the address `asked` for. One that was filled in is asked only of a source that says it
+ * opens those again (`reopens`).
  */
-export const findSourcedForm = async ({ db, files, statementTimeoutMs }: Pick<Deps, 'db' | 'files' | 'statementTimeoutMs'>, sources: readonly FormSource[], asked: FormAsked) => {
-  const able = asked.submission === undefined ? sources : sources.filter(({ reopens }) => reopens)
-  if (able.length === 0) return
-  const findAll = async (trx: Deps['db']) => {
-    const forms: ServedForm[] = []
-    for (const source of able) {
-      const form = await source.find(trx, asked, formTools({ files }))
-      if (form) forms.push(served(asked.name, form, source.reopens === true))
-    }
-    return forms
-  }
-  const found = await (db.isTransaction ? findAll(db) : snapshotReadTransaction(db, statementTimeoutMs, findAll))
-  if (found.length > 1) throw new HttpProblem(409, 'form-name-taken', 'Conflict', `Two form sources of this app have a form "${asked.name}"; give one of them another name`)
-  return found[0]
+export const findSourcedForm = async ({ db, files, statementTimeoutMs }: Pick<Deps, 'db' | 'files' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
+  if (asked.submission !== undefined && !source.reopens) return
+  const find = (trx: Deps['db']) => source.find(trx, asked, formTools({ files }))
+  const form = await (db.isTransaction ? find(db) : snapshotReadTransaction(db, statementTimeoutMs, find))
+  return form && served(asked.name, form, source.reopens === true)
 }
 
 const notSavable = () => badRequest('invalid-submission', 'This form cannot be saved unfinished')

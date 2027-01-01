@@ -234,6 +234,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
 
     expect((await publish(template)).body.detail).toContain('"Left unsafe" shows only for some answers, and "Maybe" is no answer to "Left safe"')
     expect((await books(`form_questions/${unsafe.id}`, { shown_answers: 'No' }, 'PATCH')).status).toBe(200)
+    const never = await made('form_questions', question(4, { label: 'Signed off', type: 'text', shown_if_id: safe.id, shown_answers: 'Yes' }))
+    expect((await publish(template)).body.detail).toContain('"Signed off" never shows')
+    expect((await books(`form_questions/${never.id}`, undefined, 'DELETE')).status).toBe(204)
     expect((await publish(template)).status).toBe(201)
     expect((await books(`form_questions/${safe.id}`, undefined, 'DELETE')).status).toBe(409)
 

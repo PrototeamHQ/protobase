@@ -179,6 +179,19 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect([body.about.label, body.submission.about.map(({ label }: { label: string }) => label)]).toEqual(['Company: One', ['Company: One', 'Company: Other']])
   })
 
+  it('stays as it was filled in, with its link, once its record is deleted', async () => {
+    const { id: template } = await published('Farewell', 'companies')
+    const company = await made('companies', { name: 'Gone', country_code: 'NL', city: 'Delft' })
+    const about = `companies/${company.id}`
+    expect((await ask('/farewell', 'books', { values: { notes: 'Fine' }, about })).status).toBe(204)
+    expect((await books(about, undefined, 'DELETE')).status).toBe(204)
+    const { body: { items: [kept] } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template}`)}`)
+    expect(kept).toMatchObject({ title: 'Farewell', answers: { notes: 'Fine' }, has_about: true })
+    expect(await linked(books, kept.id)).toEqual([String(company.id)])
+    // No other is filled in about it
+    expect((await ask('/farewell', 'books', { values: { notes: 'Fine' }, about })).status).toBe(422)
+  })
+
   it('is checked the same when it is made through the API', async () => {
     await published('Audit trail', 'companies')
     const { body: { version } } = await ask('/audit-trail', 'books')

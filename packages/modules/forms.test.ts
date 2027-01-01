@@ -10,7 +10,7 @@ import { questionKey, slugOf } from './modules/forms/form/names'
 import { publicProblem } from './modules/forms/form/public-problem'
 import type { Question } from './modules/forms/form/question'
 import { questionModels } from './modules/forms/form/question-fields'
-import { shownWhen } from './modules/forms/form/shown-when'
+import { neverShown, shownWhen } from './modules/forms/form/shown-when'
 import { takeFiles } from './modules/forms/form/take-files'
 
 const reading: Question = { key: 'co_ppm', label: 'CO (ppm)', help: 'As the meter shows it', type: 'number', required: true }
@@ -132,6 +132,17 @@ describe('a question that shows only for some answers', () => {
     ]))
     expect(createPageProblems(formPage(layout))).toEqual([])
     expect(Object.keys(questionModels('co', all).view.fields)).not.toContain('unsafe')
+  })
+
+  it('is found when no answers can show it', () => {
+    expect(neverShown(all)).toBeUndefined()
+    const after = (answers: Array<string | boolean>, question = 'safe') => ({ shown_when: { question, answers } })
+    // In a section for a No, only after a Yes to the same
+    expect(neverShown([result, safe, unsafe, { ...why, ...after([true]) }])).toMatchObject({ key: 'why' })
+    // And through the question it is asked after
+    expect(neverShown([result, safe, { ...known, ...after([false]) }, { ...unsafe, ...after([true]) }, { ...note, ...after([true], 'part_known') }])).toMatchObject({ key: 'note' })
+    // One answer they share is enough
+    expect(neverShown([result, { ...unsafe, ...after(['Pass', 'Fail'], 'result') }, { ...again, ...after(['Fail'], 'result') }])).toBeUndefined()
   })
 
   it('is published for answers a question above it can have', () => {
