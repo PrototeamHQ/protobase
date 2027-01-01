@@ -33,6 +33,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime) => {
     const { form, action } = find(c.req.param('target'))
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
+    // Its texts are in the visitor's language, which a cache between must keep apart
+    c.header('Vary', 'Accept-Language', { append: true })
     return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
   })
 

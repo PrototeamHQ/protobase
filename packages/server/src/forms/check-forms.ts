@@ -2,7 +2,7 @@ import { createFormNames, defaultFormPage, type LayoutNode } from '@protobase/la
 import { restrictModel, type FormTemplateModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { formFieldProblems, targetFields } from './check-form-fields'
-import { visitorTree, type FormTreeCheck } from './visitor-tree'
+import { visitorTreeProblems, type FormTreeCheck } from './visitor-tree'
 
 /** A form template as the server serves it: the fields it asks for, in order, and the tree that lays them out. */
 export type ServedForm = {
@@ -44,16 +44,15 @@ export const checkForms = ({ registry, templates, viewOf, anonymousCreates, chec
     }
     const layout = template.layout as LayoutNode | undefined
     const granted = anonymousCreates(target.resource)
-    const fields = [...new Set(layout ? createFormNames(layout).inputs : targetFields(entry.model, target, granted ?? []))]
+    const fields = [...new Set(layout ? createFormNames(layout).inputs : targetFields(entry.model, target, granted))]
     if (!granted) {
       report([`the anonymous role must grant creating its fields: { '${target.resource}.create': [${fields.map((field) => `'${field}'`).join(', ')}] }`])
       continue
     }
     const view = viewOf(target.resource)
     const model = restrictModel(entry.model, { readableFields: fields, writableFields: { create: fields, update: [] } })
-    const drawn = visitorTree(layout ?? defaultFormPage(fields), view, model, check)
-    report([...formFieldProblems(entry, target, fields, granted), ...(layout ? drawn.problems : [])])
-    forms.set(name, { template, fields, model, view, tree: drawn.tree })
+    report([...formFieldProblems(entry, target, fields, granted), ...(layout ? visitorTreeProblems(layout, view, check) : [])])
+    forms.set(name, { template, fields, model, view, tree: layout ?? defaultFormPage(fields) })
   }
   if (problems.length > 0) throw new Error(`The form templates cannot be served:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   return forms

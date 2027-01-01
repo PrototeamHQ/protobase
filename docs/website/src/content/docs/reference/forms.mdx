@@ -39,7 +39,7 @@ A resource can have several templates. `formTemplate<typeof contactRequests>(...
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 
-The server refuses to start on a layout that names a field the resource does not have, or holds a block a visitor cannot use: one that reads records, or calls a function that is not public. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
+A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
 
 ## What the visitor sees
 

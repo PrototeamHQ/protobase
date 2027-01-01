@@ -22,11 +22,11 @@ export type FormRendererProps = {
   onSent: () => void
 }
 
-// The last step of a form in steps, the only one with Send, so nobody sends the form past questions they have not seen
-const lastStep = (tree: LayoutNode) => {
+// The steps of a form in steps. Only the last has Send, so nobody sends the form past questions they have not seen
+const stepNames = (tree: LayoutNode) => {
   const names: string[] = []
   walkTree(tree, (node) => void (!node.custom && node.type === 'Step' && names.push(String(node.props.name))))
-  return names.at(-1)
+  return names
 }
 
 /**
@@ -36,8 +36,8 @@ const lastStep = (tree: LayoutNode) => {
 export const FormRenderer = ({ form: template, step, send, onSent }: FormRendererProps) => {
   const tree = template.view.createPage as LayoutNode
   const clears = useMemo(() => fieldClears(tree), [tree])
-  const last = useMemo(() => lastStep(tree), [tree])
-  const sends = last === undefined || step === last
+  const steps = useMemo(() => stepNames(tree), [tree])
+  const sends = (step ?? steps[0]) === steps.at(-1)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [failure, setFailure] = useState<unknown>()
   const form = useCreateForm({
@@ -48,12 +48,15 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
     feedback: 'button',
     onCreated: () => undefined,
     send: async (values) => {
-      setFailure(undefined)
-      const error: unknown = await send(values).then(onSent, (error: unknown) => error)
-      if (error === undefined) return
-      // A field's problem shows under it; anything else, such as too many submissions or a failed check, above Send
-      if (Object.keys(fieldErrors(error)).length > 0) throw error
-      setFailure(error)
+      try {
+        await send(values)
+      } catch (error) {
+        // A field's problem shows under it; anything else, such as too many submissions or a failed check, above Send
+        if (Object.keys(fieldErrors(error)).length > 0) throw error
+        setFailure(error)
+        return
+      }
+      onSent()
     },
   })
   const session: CreateSession = {
@@ -73,7 +76,9 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (sends) void form.submit()
+        if (!sends) return
+        setFailure(undefined)
+        void form.submit()
       }}
     >
       <CreateSessionProvider value={session}>
