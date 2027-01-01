@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Chart, Page, RecordCards, RecordRow, Stat, Thread, page } from '@protobase/layout'
 import { f, l, resource, view } from '@protobase/schema'
+import { viewIssues } from './project'
 import { readShapes } from './read-shapes'
 
 const places = resource('places')
@@ -79,6 +80,24 @@ describe('readShapes', () => {
     expect(terms.every((shape) => shape.query.selects?.name === 'call_id')).toBe(true)
     const recent = found.find((shape) => shape.from === 'the recent records in the sidebar')
     expect(recent!.query.filter).toMatchObject({ kind: 'not', arg: { kind: 'in', field: { name: 'id' } } })
+  })
+
+  describe('a filter of a list and of the sidebar', () => {
+    const calls = resource('calls').table('calls').fields({ id: f.integer().filterable().sortable() }).primaryKey((r) => r.id)
+    const people = resource('people').table('people').fields({ call_id: f.relation('calls').filterable() }).primaryKey((r) => r.call_id)
+    const models = [calls.toModel(), people.toModel()]
+    const filtered = (filter: string) => view<typeof calls>('calls').nav({ recent: { filter } }).list((r) => ({ columns: [r.id], filter })).toModel()
+
+    it.each(['status =', 'missing = 1', 'id = 1 OR related(id, people.call_id)', 'related(id, people.call_id, (missing = 1))'])('is left to the view checks, which report both, when malformed: %s', (filter) => {
+      expect(readShapes({ models, views: [filtered(filter)], pages: [] }).filter((shape) => /as it opens|sidebar/.test(shape.from))).toEqual([])
+      const [issue] = viewIssues(models, [filtered(filter)])
+      expect(issue!.message).toContain("the list's filter: ")
+      expect(issue!.message).toContain('nav.recent filter: ')
+    })
+
+    it('may read related records of another resource', () => {
+      expect(viewIssues(models, [filtered('related(id, people.call_id)')])).toEqual([])
+    })
   })
 
   it('reads the filter of a related section matching a field of the record, and no hand order', () => {

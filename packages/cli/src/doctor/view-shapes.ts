@@ -168,9 +168,9 @@ const chartShapes = (model: ResourceModel, view: ViewModel, list: string): ReadS
 }
 
 // A list read with a filter the config writes, and the reads its `related()` terms make beside it
-const filteredShapes = (model: ResourceModel, source: string | undefined, sort: SortSpec | undefined, from: string, models: Models): ReadShape[] => {
+const filterShapes = (model: ResourceModel, source: string | undefined, sort: SortSpec | undefined, from: string, models: Models): ReadShape[] => {
   const parsed = parseFilter(source ?? '')
-  if (!parsed.ok) throw new InvalidConfigFilter(`The filter "${source}" of ${model.name} does not parse: ${parsed.errors[0]!.message}`)
+  if (!parsed.ok) return []
   const { terms, filter } = judged(model, parsed.ast)
   return [
     { resource: model.name, request: request(model.name, source, sort), from, query: { ...(filter && { filter }), ...(sort && { sort }) } },
@@ -178,22 +178,27 @@ const filteredShapes = (model: ResourceModel, source: string | undefined, sort: 
   ]
 }
 
-const recentShapes = (model: ResourceModel, view: ViewModel, models: Models): ReadShape[] => {
+// The same, or nothing for a malformed filter, which doctor's view checks report
+const filteredShapes: typeof filterShapes = (...read) => {
+  try {
+    return filterShapes(...read)
+  } catch (error) {
+    if (error instanceof InvalidConfigFilter) return []
+    throw error
+  }
+}
+
+const recentShapes = (model: ResourceModel, view: ViewModel, list: string | undefined, models: Models): ReadShape[] => {
   const recent = view.nav?.recent
-  return recent ? filteredShapes(model, recent.filter, configSort(model, recent.orderBy) ?? listSort(model, view), 'the recent records in the sidebar', models) : []
+  const from = `the recent records in the sidebar${list === undefined ? '' : ` of list "${list}"`}`
+  return recent ? filteredShapes(model, recent.filter, configSort(model, recent.orderBy) ?? listSort(model, view), from, models) : []
 }
 
 // The list's first read: in its order, and with the filter it opens with, if any
 const openingShapes = (model: ResourceModel, view: ViewModel, list: string, sort: SortSpec | undefined, models: Models): ReadShape[] => {
   const source = view.list?.filter
   if (!source) return [{ resource: model.name, request: request(model.name, undefined, sort), from: `${list}'s order`, query: { ...(sort && { sort }) } }]
-  try {
-    return filteredShapes(model, source, sort, `${list} as it opens`, models)
-  } catch (error) {
-    // Doctor's view checks already report malformed list filters.
-    if (error instanceof InvalidConfigFilter) return []
-    throw error
-  }
+  return filteredShapes(model, source, sort, `${list} as it opens`, models)
 }
 
 // What a list page reads: its list in its order, its filter widgets and their counts, its displays and its chart
@@ -216,7 +221,7 @@ export const viewShapes = (view: ViewModel, models: Models): ReadShape[] => {
     ...listShapes(model, view, list, models),
     ...(view.lists ?? []).flatMap((named) => listShapes(model, viewOfList(view, named.name)!, `${list} "${named.name}"`, models)),
     ...layoutItems(view.layout).flatMap((item) => (item.kind === 'related' ? relatedShapes(item, model.name, models) : item.kind === 'gallery' ? galleryShapes(item, model.name, models) : item.kind === 'chart' || item.kind === 'trend' ? recordChartShapes(item, model.name, models) : item.kind === 'thread' ? threadShapes(item, model.name, models) : [])),
-    ...navEntries(view).flatMap(({ entry }) => recentShapes(model, entry, models)),
+    ...navEntries(view).flatMap(({ list: named, entry }) => recentShapes(model, entry, named, models)),
     ...searchesShapes(view, models),
     ...handOrderShapes(model, view, list, models),
   ]

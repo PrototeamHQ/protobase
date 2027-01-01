@@ -24,6 +24,10 @@ const listSortErrors = (model: ResourceModel, view: ViewModel) =>
 const listFilterErrors = (model: ResourceModel, view: ViewModel, models: Readonly<Record<string, ResourceModel>>) =>
   view.list?.filter === undefined ? [] : readFilterErrors(models, model, view.list.filter).map((error) => `the list's filter: ${error}`)
 
+// The filter of the sidebar's recent records, which the API checks as it does the list's.
+const recentFilterErrors = (model: ResourceModel, view: ViewModel, models: Readonly<Record<string, ResourceModel>>) =>
+  view.nav?.recent?.filter === undefined ? [] : readFilterErrors(models, model, view.nav.recent.filter).map((error) => `nav.recent filter: ${error}`)
+
 // The list's search box searches the resource's search fields, whatever the view names.
 const searchErrors = (model: ResourceModel, view: ViewModel) =>
   (view.list?.search ?? [])
@@ -32,14 +36,15 @@ const searchErrors = (model: ResourceModel, view: ViewModel) =>
 
 /**
  * What a view asks the API for that its resource does not allow, which the API refuses only once a page asks: a filter
- * widget or the chart on a field that is not `.filterable()`, a list sorted by one that is not `.sortable()`, a list filter that does not parse or check, and a list
- * search on a field the resource does not search. `models` are the resources a `related()` term of the filter may read. The server's startup checks the rest of a view.
+ * widget or the chart on a field that is not `.filterable()`, a list sorted by one that is not `.sortable()`, a list filter or one of the sidebar's recent records that does not parse or check, and a list
+ * search on a field the resource does not search. `models` are the resources a `related()` term of a filter may read. The server's startup checks the rest of a view.
  */
-export const viewQueryErrors = (view: ViewModel, model: ResourceModel, models: Readonly<Record<string, ResourceModel>> = { [model.name]: model }): string[] => [
+const viewQueryErrors = (view: ViewModel, model: ResourceModel, models: Readonly<Record<string, ResourceModel>>): string[] => [
   ...view.filters.flatMap((widget) => filterableErrors(model, widget.kind === 'flags' ? widget.fields : [widget.field], `the ${widgetName[widget.kind]}`)),
   ...(view.chart ? filterableErrors(model, [isGroupChart(view.chart) ? view.chart.groupBy : view.chart.field], 'the chart') : []),
   ...listSortErrors(model, view),
   ...listFilterErrors(model, view, models),
+  ...recentFilterErrors(model, view, models),
   ...searchErrors(model, view),
 ]
 

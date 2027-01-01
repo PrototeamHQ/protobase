@@ -32,6 +32,13 @@ describe('checkViewQueries', () => {
     expect(() => checkViewQueries(all, [mine('related(id, visits.listing_id)')])).toThrow('unknown resource "visits"')
   })
 
+  it("refuses a filter of the sidebar's recent records that names what they do not have", () => {
+    const recent = (filter: string) => view<typeof listings>('listings').nav({ recent: { filter } }).toModel()
+    const all = [...models, viewings.toModel()]
+    expect(() => checkViewQueries(all, [recent('NOT related(id, viewings.listing_id)')])).not.toThrow()
+    expect(() => checkViewQueries(all, [recent('related(id, viewings.listing_id, (viewer = 1))')])).toThrow('View "listings": nav.recent filter: related(id, viewings.listing_id): ')
+  })
+
   it('takes a view whose filters, sort and search use fields the resource allows them on', () => {
     const fits = view<typeof listings>('listings')
       .list((r) => ({ columns: [r.address], sort: [[r.address, 'asc']], search: [r.address] }))
