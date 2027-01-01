@@ -10,6 +10,7 @@ import { listProblems } from './check-lists'
 import { pageParamProblems } from './check-page-params'
 import { recordTabsProblems, tabsProblems } from './check-tabs'
 import { detailsProblems } from './check-details'
+import { overlayProblems } from './image-overlay'
 import { bannerProblems, copyButtonProblems, menuProblems } from './check-content-blocks'
 import { revealShapeProblems } from './check-reveal'
 import { inlineFieldProblems } from './check-inline-fields'
@@ -217,6 +218,7 @@ export const blockProblems = (node: LayoutNode, scope: Scope, { links = true, pa
     ...(links && node.type === 'LinkedRecord' && isLink(node) ? nestedLinkProblems(node) : []),
     ...listProblems(node, scope),
     ...(node.type === 'Image' ? imageProblems(node) : []),
+    ...(node.type === 'ImageOverlay' ? pictureProblems('src', node.props.src) : []),
     ...(node.type === 'CopyButton' ? copyButtonProblems(node) : []),
     ...(node.type === 'StepUp' && typeof node.props.minutes === 'number' && node.props.minutes > 1440 ? ['"minutes" is how recent the confirmation must be, at most 1440, a day'] : []),
     ...(node.type === 'Menu' ? menuProblems(node, scope) : []),
@@ -295,6 +297,7 @@ export const structureProblems = (tree: LayoutNode, scope: Scope = pageScope, { 
   }, { path: label(tree), scope })
   // The actions and reads its state paths name are its own; a dialog's actions are the page's that opens it
   problems.push(...stateNameProblems(tree, { actions: !dialog }).map((problem) => `${label(tree)}: ${problem}`))
+  problems.push(...overlayProblems(tree))
   if (create) return [...problems, ...stepsProblems(tree)]
   if (record) return [...problems, ...recordTabsProblems(tree)]
   return slot ? problems : [...problems, ...tabsProblems(tree), ...pageParamProblems(tree)]

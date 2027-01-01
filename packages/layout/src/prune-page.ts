@@ -356,10 +356,11 @@ const prune = (node: LayoutNode, scope: Scope, access: CallerAccess, params: Rea
     case 'Tab':
     case 'Tabs':
       return node.children.length > 0 ? node : null
-    // A form's section or step left with no element would be a lone heading, and steps without one are left out too
+    // A form's section or step left with no element would be a lone heading, and a pin a spot with nothing behind it; steps without one are left out too
     case 'Section':
     case 'Step':
     case 'Steps':
+    case 'Pin':
       return node.children.some((child) => typeof child !== 'string') ? node : null
     default:
       return node

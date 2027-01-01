@@ -1,0 +1,47 @@
+import type { Styled } from './block-props'
+import { defineBlock } from './create-node'
+import type { LayoutChildren, LayoutNode } from './node'
+import { walkTree } from './walk'
+
+// Fields on a picture of what they are about, such as the readings on a picture of a meter. A place on it is a share of
+// the picture, so it stays at its spot however large the picture is drawn.
+
+/**
+ * A picture with a `Pin` at each spot something is asked or shown. Where the picture is wide enough, each pin's children
+ * sit on it. Where it is narrow, such as on a phone, a pin is a number that opens its children over the page, with that
+ * part of the picture enlarged; `narrow: 'inline'` keeps them on the picture there too, for one or two fields on a
+ * simple picture. `src` is an `https:` URL or a path on the app's own origin, and `alt` says what the picture shows.
+ */
+export type ImageOverlayProps = Styled & { src: string; alt: string; narrow?: 'pins' | 'inline'; children?: LayoutChildren }
+
+/**
+ * A spot on the picture of the `ImageOverlay` around it: `x` and `y` are its middle, from 0 at the left or the top to 1
+ * at the right or the bottom, and `width` the share of the picture's width its children take. `label` names it where it
+ * is a number, and over what it opens.
+ */
+export type PinProps = { x: number; y: number; width: number; label: string | LayoutNode; children?: LayoutChildren }
+
+export const ImageOverlay = defineBlock<ImageOverlayProps>('ImageOverlay', false)
+export const Pin = defineBlock<PinProps>('Pin', false)
+
+const isOf = (node: LayoutNode, type: string) => !node.custom && node.type === type
+
+/** The pins of an `ImageOverlay`, in order, also those a `Show` may hide. */
+export const pinsOf = (overlay: LayoutNode): LayoutNode[] => {
+  const pins: LayoutNode[] = []
+  walkTree(overlay, (node) => void (isOf(node, 'Pin') && pins.push(node)))
+  return pins
+}
+
+/** Problems of where the pins of a tree sit: each on a picture, and a picture in no pin. */
+export const overlayProblems = (tree: LayoutNode): string[] => {
+  const problems: string[] = []
+  const placed = new Set<LayoutNode>()
+  walkTree(tree, (node, { path }) => {
+    if (isOf(node, 'ImageOverlay')) for (const pin of pinsOf(node)) placed.add(pin)
+    if (!isOf(node, 'Pin')) return
+    if (!placed.has(node)) problems.push(`${path}: <Pin> is a spot on a picture; put it in an <ImageOverlay>`)
+    walkTree(node, (inner) => void (inner !== node && (isOf(inner, 'Pin') || isOf(inner, 'ImageOverlay')) && problems.push(`${path}: <Pin> holds no <${inner.type}>`)))
+  })
+  return problems
+}

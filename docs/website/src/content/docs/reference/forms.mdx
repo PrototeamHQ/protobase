@@ -5,6 +5,7 @@ description: A form people fill in at its own address, such as a contact form fo
 
 import { Code } from '@astrojs/starlight/components'
 import contact from '../../../../../../docs-examples/forms/contact.ts?raw'
+import meterReading from '../../../../../../docs-examples/forms/meter-reading.tsx?raw'
 import repair from '../../../../../../docs-examples/forms/repair.tsx?raw'
 import roles from '../../../../../../docs-examples/forms/roles.ts?raw'
 import notify from '../../../../../../docs-examples/forms/notify.ts?raw'
@@ -74,12 +75,16 @@ export const surveys = formSource({
 
 <Code code={repair} lang="tsx" title="config/repair_form.tsx" />
 
+Fields can sit on a picture of what they are about, with [`ImageOverlay` and `Pin`](/reference/blocks/#imageoverlay-and-pin). On a phone they are numbers on the picture, each opening its field:
+
+<Code code={meterReading} lang="tsx" title="config/meter_reading.tsx" />
+
 - The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
 - `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty.
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 
-A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
+A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `ImageOverlay`, `Pin`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
 
 ## What the visitor sees
 

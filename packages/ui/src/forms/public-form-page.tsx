@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { isApiError, type Client, type PublicForm } from '@protobase/client'
+import { walkTree, type LayoutNode } from '@protobase/layout'
 import { AuthLayout } from '../auth/auth-layout'
 import { useSignInAddress } from '../auth/use-sign-in-address'
 import { useAuth } from '../auth/auth-provider'
@@ -74,6 +75,13 @@ const SignInFirst = () => {
   )
 }
 
+// A form with fields on a picture gets the width they need to sit on it
+const holdsPicture = ({ view }: PublicForm) => {
+  let found = false
+  walkTree(view.createPage as LayoutNode, (node) => void (!node.custom && node.type === 'ImageOverlay' && (found = true)))
+  return found
+}
+
 const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   const client = useClient()
   const title = form.title ?? form.view.names?.singular ?? humanize(form.resource.name)
@@ -87,7 +95,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
     upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }) }),
   }), [client, form])
   return (
-    <AuthLayout title={title} size="md">
+    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'}>
       {sent ? (
         <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">
           {form.thanks}

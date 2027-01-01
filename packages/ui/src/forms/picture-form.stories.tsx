@@ -1,0 +1,106 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { createStaticSession, type PublicForm } from '@protobase/client'
+import { FieldInput, formPage, ImageOverlay, Pin } from '@protobase/layout'
+import { f, formPath, resource, view } from '@protobase/schema'
+import { App } from '../app/app'
+import { fakeApi } from '../app/testing/fake-api'
+
+const viewports = { mobile360: { name: 'Mobile 360', styles: { width: '360px', height: '740px' }, type: 'mobile' }, desktop: { name: 'Desktop', styles: { width: '1100px', height: '900px' }, type: 'desktop' } } as const
+
+const meta = { title: 'Form on a picture', parameters: { layout: 'fullscreen', viewport: { options: viewports } } } satisfies Meta
+export default meta
+
+// A gas meter: its counter, its serial plate and its tap
+const meter = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<rect width="800" height="600" fill="#e7e9ec"/><rect x="250" y="0" width="46" height="110" fill="#9aa1ab"/><rect x="504" y="0" width="46" height="110" fill="#9aa1ab"/>
+<rect x="130" y="100" width="540" height="420" rx="48" fill="#fff" stroke="#b6bcc5" stroke-width="6"/>
+<rect x="210" y="170" width="380" height="96" rx="10" fill="#15171b"/><g fill="#2c3038">${[0, 1, 2, 3, 4, 5, 6, 7].map((digit) => `<rect x="${222 + digit * 45}" y="182" width="38" height="72" rx="4"/>`).join('')}</g>
+<rect x="250" y="350" width="300" height="70" rx="6" fill="#dfe3e8" stroke="#b6bcc5"/><circle cx="273" cy="82" r="30" fill="#f2c230"/></svg>`)}`
+
+const swaps = resource('swaps')
+  .table('swaps')
+  .fields({ id: f.integer().readOnly(), reading: f.integer().min(0), serial: f.text(), tap: f.enum(['open', 'closed']).optional(), notes: f.text().optional() })
+  .primaryKey((r) => r.id)
+const shown = view<typeof swaps>('swaps').fields((r) => ({ reading: r.reading.label('Reading'), serial: r.serial.label('Serial number'), tap: r.tap.label('Gas tap').valueLabels({ open: 'Open', closed: 'Closed' }), notes: r.notes.label('Notes') }))
+const layout = formPage([
+  ImageOverlay({
+    src: meter,
+    alt: 'A gas meter: the tap on the pipe at the left, the counter at the top and the serial number below it',
+    children: [
+      Pin({ x: 0.34, y: 0.12, width: 0.3, label: 'Gas tap', children: FieldInput({ source: 'tap' }) }),
+      Pin({ x: 0.5, y: 0.38, width: 0.46, label: 'Reading', children: FieldInput({ source: 'reading' }) }),
+      Pin({ x: 0.5, y: 0.66, width: 0.46, label: 'Serial number', children: FieldInput({ source: 'serial', required: true }) }),
+    ],
+  }),
+  FieldInput({ source: 'notes' }),
+])
+const swap: PublicForm = { name: 'meter-reading', access: 'signed_in', version: '1', title: 'Old meter', thanks: 'Thank you.', fields: ['tap', 'reading', 'serial', 'notes'], resource: swaps.toModel(), view: { ...shown.toModel(), createPage: layout as never } }
+
+const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
+
+// What the story's form created, for its checks
+const saved: Array<Record<string, unknown>> = []
+
+const MeterForm = () => {
+  const [client] = useState(() => {
+    saved.length = 0
+    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [swap], afterWrite: (_, row) => void saved.push(row) }).client
+  })
+  return (
+    <div className="h-screen">
+      <App client={client} auth={signedIn} initialUrl={formPath({ name: 'meter-reading' })} />
+    </div>
+  )
+}
+
+export const OnThePicture: StoryObj = { name: 'Fields on a picture', globals: { viewport: { value: 'desktop' } }, render: () => <MeterForm /> }
+
+export const OnAPhone: StoryObj = { name: 'Fields on a picture, on a phone', globals: { viewport: { value: 'mobile360' } }, render: () => <MeterForm /> }
+
+export const OnAPhoneChecks: StoryObj = {
+  ...OnAPhone,
+  name: 'Fields on a picture, on a phone (checks)',
+  tags: ['play', 'phone', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    await userEvent.click(await canvas.findByRole('button', { name: '2: Reading' }))
+    let panel = within(await page.findByRole('dialog', { name: '2. Reading' }))
+    await waitFor(() => expect(panel.getByLabelText(/Reading/)).toHaveFocus())
+    await userEvent.keyboard('12345{Enter}')
+    // Enter goes on to the next number, and sends nothing
+    panel = within(await page.findByRole('dialog', { name: '3. Serial number' }))
+    expect(saved).toEqual([])
+    await userEvent.click(panel.getByRole('button', { name: 'Done' }))
+    expect(page.queryByRole('dialog')).toBeNull()
+    expect(canvas.getByRole('button', { name: '2: Reading, filled in' })).toHaveTextContent('12345')
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+
+    // Sent with one still to fill in, the form opens it
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    panel = within(await page.findByRole('dialog', { name: '3. Serial number' }))
+    await waitFor(() => expect(panel.getByLabelText(/Serial number/)).toHaveFocus())
+    await userEvent.keyboard('KX-8842')
+    await userEvent.click(panel.getByRole('button', { name: 'Done' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-8842' })])
+  },
+}
+
+export const OnThePictureChecks: StoryObj = {
+  ...OnThePicture,
+  name: 'Fields on a picture (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByLabelText(/Reading/), '12345')
+    await userEvent.type(canvas.getByLabelText(/Serial number/), 'KX-8842')
+    expect(canvas.queryByRole('button', { name: /^\d: / })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-8842' })])
+  },
+}
