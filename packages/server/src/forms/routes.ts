@@ -15,7 +15,7 @@ import { findAbout, listForms } from './list-forms'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
-import { openSubmission, saveSubmission, uploadToSubmission, type SavedForm } from './submission'
+import { mayFinishLater, notFinishedLater, openSubmission, saveSubmission, uploadToSubmission, type SavedForm } from './submission'
 import { uploadAnswer } from './upload-answer'
 
 const refusedProof = {
@@ -145,7 +145,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const access = await senderAccess(form, c.req.raw)
     if (access) c.header('Cache-Control', 'private, no-store')
     const subject = await subjectOf(form, access?.session ?? anonymousSession(), about)
-    return c.json({ ...formResponse(deps, form, languages), ...(form.sourced?.creates.status && access?.resolved.operations.read && { drafts: true }), ...(subject && { about: subject }) })
+    return c.json({ ...formResponse(deps, form, languages), ...(form.sourced && access && (await mayFinishLater(deps, form.sourced, access.session)) && { drafts: true }), ...(subject && { about: subject }) })
   })
 
   // The raw file is the body, so the version comes in the address
@@ -183,7 +183,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
     const entry = entryOf(form, write.resource)
     // Whoever saves it unfinished goes on with it, so they must read it back
-    if (draft) requireOperation(await requestAccess(deps, entry, session), 'read')
+    if (draft && !(form.sourced && (await mayFinishLater(deps, form.sourced, session)))) throw notFinishedLater()
     // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
     // than a public form, which is itself the rule of who may send it where a source made it.
     const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }

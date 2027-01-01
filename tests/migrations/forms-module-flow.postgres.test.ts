@@ -134,8 +134,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
 
     // Its files go with it: each is set down to be deleted, beside what its upload set down
     const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const photos = { old_meter: (await upload('old_meter', 'books')).body.value, new_meter: (await upload('new_meter', 'books')).body.value }
+    expect((await send('meter-swap', { version, values: photos }, 'books')).status).toBe(204)
+    const { body: { items: [unsigned] } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}&order_by=id desc`)
     const before = await setDown()
-    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect((await books(`form_submissions/${unsigned.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await setDown()).toBe(before + 2)
+    // One that was signed stays, with its files
+    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(403)
     expect(await setDown()).toBe(before + 2)
   })
 

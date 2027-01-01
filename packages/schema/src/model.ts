@@ -190,8 +190,6 @@ export type ResourceModel = {
   }
   /** The records its records belong to, and the access on them writing its records needs (`.parent()`). */
   parents?: ParentModel[]
-  /** The fields that name the record each of its records belongs to, of several resources (`.parentNamedBy()`). */
-  parentNamedBy?: NamedParentModel
   /** The two relations a link resource joins (`.links()`), so each side lists the other at `/{parent}/{key}/{resource}`. */
   links?: readonly [string, string]
   /** The events its changes raise (`.events()`), the catalogue subscriptions pick from. */
@@ -939,16 +937,6 @@ export type ParentModel = {
   field: string
   /** The access on the parent record that writing needs. */
   access: ParentAccess
-}
-
-/** The record a record belongs to, named by two of its fields, so it may be of several resources; read by those who read that record. */
-export type NamedParentModel = {
-  /** The text field with the name of the parent's resource. */
-  resource: string
-  /** The text field with the parent's key. */
-  key: string
-  /** The primary key field of each resource a parent may be of, by its name. */
-  among: Record<string, string>
 }
 
 /**
