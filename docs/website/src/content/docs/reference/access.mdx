@@ -344,7 +344,7 @@ template_app: f.relation('apps').picks({ can: 'deploy' }).optional(),
 ```
 
 - **Their role in each organization decides.** The picker offers the records they read, each organization's only when their role there allows it. Who reads every organization is offered nothing by that alone. A record of no organization is never offered.
-- **The server refuses any other.** A create, update, import or batch that picks one answers `400` with an error on the field, in the same words whether the record exists or not. A record that is already stored stays when the field is not changed. The Supabase-style REST API cannot ask for the role, so it refuses to write the field at all.
+- **The server refuses any other.** A create, update, import or batch that picks one answers `400` with an error on the field, in the same words whether the record exists or not. A record that is already stored stays when the field is not changed. [`/api/sb/rest/v1`](/reference/supabase-rest/#picked-records) refuses to write the field at all.
 - **A form that calls a function** offers the same records with `<RecordInput name="template_app" label="Template" resource="apps" can="deploy">`, and the [function](/guides/api-functions/) checks them with `picks`:
 
 ```ts

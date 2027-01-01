@@ -116,6 +116,10 @@ As on the [REST API](/reference/api/#safety), a filter or a sort reads only colu
 
 The column of an [encrypted field](/reference/data-config/#encrypted-fields) holds ciphertext, which this API can neither write nor compare. A read returns it as stored. Writing the column, an `on_conflict` on it, a filter, sort or embed join on it, and, on a table with encrypted fields, a write that changes a row's key or tenant are `400` with code `encrypted-column`, writing nothing, whichever resource over the table declares the field. A view this API serves cannot be checked, so it must not show an encrypted column. Write such fields and reveal them through the [REST API](/reference/api/).
 
+## Picked records
+
+A relation with [`.picks()`](/reference/access/#picks-by-role) takes only the records the person's role lets them pick, which this API cannot ask. Writing its column is `400` with code `picked-column`, writing nothing, whichever resource over the table declares the relation. Reads are unchanged. Write such fields through the [REST API](/reference/api/).
+
 ## Errors
 
 Errors come back as PostgREST sends them, `{ code, details, hint, message }`. A database error keeps its Postgres code, message, detail and hint, with PostgREST's status: an RLS refusal (`42501`) is `401` for `anon` and `403` for others, a duplicate (`23505`) `409`, a function that writes called by GET (`25006`) `405`. `.single()` on no or several rows is `406` `PGRST116`, an unknown table `404` `PGRST205`, an unknown function or one `supabaseApi.rpc` does not name `404` `PGRST202`, an embed without a relationship `400` `PGRST200` and one with several `300` `PGRST201`, and a missing or wrong key or token `401` `PGRST301`.
