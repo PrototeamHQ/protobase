@@ -1,4 +1,4 @@
-import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
+import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, sql } from 'kysely'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveNames } from '../better-auth/names/resolve-names'
 import type { StoreSql } from '../better-auth/store/store-sql'
@@ -42,7 +42,7 @@ describe('sharedSenderReader', () => {
 
   it('scopes the query to shared_organization_id and both memberships inside the active organization', async () => {
     const { db, executed } = captureDb()
-    const store: StoreSql = { db, table: names.table, newId: () => 'id' }
+    const store: StoreSql = { db, table: names.table, newId: sql`'id'` }
     const read = sharedSenderReader(async () => store, { organizations: true, verifiers: [] })
 
     await read('bob', 'sender-1', 'org-a')

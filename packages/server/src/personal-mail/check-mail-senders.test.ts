@@ -50,8 +50,8 @@ describe('checkMailSenders', () => {
   it("passes the caller's active organization so a sender shared in another organization is refused", async () => {
     const sharedOrgA: MailSender = { id: 's2', address: 'sales@orga.example', shared: true, state: 'verified' }
     const mailSenders = vi.fn(async (_userId: string, org?: string | null) => (org === 'org-a' ? [sharedOrgA] : []))
-    await expect(checkMailSenders(accessFor({ organization: { id: 'org-a', name: 'Org A', slug: 'org-a' } }, mailSenders), { send_from: 'sales@orga.example' })).resolves.toEqual({ send_from: 'sales@orga.example' })
-    await expect(checkMailSenders(accessFor({ organization: { id: 'org-b', name: 'Org B', slug: 'org-b' } }, mailSenders), { send_from: 'sales@orga.example' })).rejects.toMatchObject({ status: 400 })
+    await expect(checkMailSenders(accessFor({ organization: { id: 'org-a' } }, mailSenders), { send_from: 'sales@orga.example' })).resolves.toEqual({ send_from: 'sales@orga.example' })
+    await expect(checkMailSenders(accessFor({ organization: { id: 'org-b' } }, mailSenders), { send_from: 'sales@orga.example' })).rejects.toMatchObject({ status: 400 })
     expect(mailSenders).toHaveBeenNthCalledWith(1, 'ana', 'org-a')
     expect(mailSenders).toHaveBeenNthCalledWith(2, 'ana', 'org-b')
   })
