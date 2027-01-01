@@ -13,6 +13,7 @@ import { text as appText } from './messages'
 import { FileLink } from './file-viewers/file-link'
 import { useFileFieldTexts } from './file-field-texts'
 import { MetaContext } from '../data/meta-context'
+import { SignatureField } from './signature/signature-field'
 
 export type FileFieldProps = {
   field: FieldModel
@@ -116,6 +117,15 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
           <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />
         </div>
         <span className="text-xs text-muted-foreground">{appText('uploading', { percent: Math.round((progress ?? 0) * 100) })}</span>
+      </div>
+    )
+  }
+
+  if (field.file?.signature) {
+    return (
+      <div>
+        <SignatureField label={label} value={value} invalid={invalid} onSigned={(drawing) => upload.mutate(drawing)} {...(field.nullable && { onRemove: () => onChange(null) })} />
+        {error}
       </div>
     )
   }

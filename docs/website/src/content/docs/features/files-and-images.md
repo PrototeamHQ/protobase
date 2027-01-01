@@ -8,6 +8,7 @@ description: Uploaded files and images, with allowed types and sizes, storage on
 - [A file a page form sends on](/reference/blocks/#in-a-pages-form): A form reads a picked file for a preview, again for each sheet chosen, and sends it on once the record it makes exists, such as a spreadsheet for a new app.
 - [A file that did not go, in your words](/reference/blocks/#in-a-pages-form): When a form's file does not go once the record is made, the form can say so in the app's words with a link to what was made.
 - [Camera capture](/reference/files/#camera-capture): File fields can open the camera directly on phones and tablets with `.capture()`, so a photo is taken and attached in one step.
+- [Signing on the screen](/reference/files/#signing-on-the-screen): A file field with `.signature()` is signed on the screen with a finger, a pen or the mouse, and stores the drawing as an image.
 - [File storage](/reference/files/#providers): Files are kept on disk, or in a bucket of your own.
 - [S3-compatible buckets](/reference/files/#s3-compatible-buckets): Files are kept in any bucket that speaks the S3 API, when the app runs on Bun.
 - [Files from a seed](/reference/files/#writing-files-from-a-seed): A seed or another script writes files into the app's providers, read from its config and environment as the server reads them.

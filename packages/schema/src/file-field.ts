@@ -6,6 +6,7 @@ import { capturedAccept, checkedAccept, checkedCaptureAccept, checkedProvider, c
 export class FileField<V> extends Field<V> {
   /** Allowed types, checked against the type detected from the content: `['image/*', 'application/pdf']`. */
   accept(types: readonly string[]) {
+    if (this.meta.file!.signature) throw new Error('A field with .signature() stores its drawing as a PNG, so it takes no .accept()')
     const accept = checkedAccept(types)
     return this.withFile({ accept: this.meta.file!.capture ? checkedCaptureAccept(accept) : accept })
   }
@@ -15,7 +16,14 @@ export class FileField<V> extends Field<V> {
    * and takes only images: the image types of `.accept()`, or any image. Desktop browsers pick an image file.
    */
   capture(camera: 'environment' | 'user' = 'environment') {
+    if (this.meta.file!.signature) throw new Error('A field is either signed on the screen or photographed: use .signature() or .capture()')
     return this.withFile({ capture: camera, accept: capturedAccept(this.meta.file!.accept) })
+  }
+
+  /** Signed by hand on the screen instead of chosen: the form opens a pad to draw on, and stores the drawing as a PNG. */
+  signature() {
+    if (this.meta.file!.capture) throw new Error('A field is either signed on the screen or photographed: use .signature() or .capture()')
+    return this.withFile({ signature: true, accept: ['image/png'] })
   }
 
   /** The largest upload, as bytes or text such as `10 MB`; default 50 MB. */

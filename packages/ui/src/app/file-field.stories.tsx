@@ -19,6 +19,7 @@ const products = resource('products')
     image: f.file().accept(['image/*']).maxSize('10 MB').optional(),
     datasheet: f.file().accept(['application/pdf']).optional(),
     frame_photo: f.file().capture().optional(),
+    handed_over: f.file().signature().optional(),
   })
   .primaryKey((r) => r.id)
 
@@ -167,5 +168,31 @@ export const CreateWithAFile: StoryObj = {
     expect(await canvas.findByText(`image/png · ${pngBytes.length} bytes`)).toBeTruthy()
     await userEvent.click(canvas.getByRole('button', { name: /^Create/ }))
     await waitFor(() => expect(stored.products!.find((row) => row.name === 'Folding bike')?.image).toMatchObject({ name: 'photo.png', type: 'image/png', size: pngBytes.length }))
+  },
+}
+
+export const SignOnTheScreen: StoryObj = {
+  name: 'A field signed on the screen',
+  tags: ['play'],
+  render: () => <Products path="/products/2?edit" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(document.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Sign here' }, { timeout: 10_000 }))
+    const dialog = await body.findByRole('dialog', { name: 'Handed over' })
+    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeDisabled()
+    const pad = within(dialog).getByRole('img', { name: 'Sheet to sign on' }) as HTMLCanvasElement
+    const box = pad.getBoundingClientRect()
+    pad.setPointerCapture = () => undefined
+    const at = (type: string, x: number, y: number) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: box.left + x, clientY: box.top + y }))
+    at('pointerdown', 20, 60)
+    for (let x = 20; x < 200; x += 10) at('pointermove', x, 60 + 30 * Math.sin(x / 15))
+    at('pointerup', 200, 60)
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Done' })).toBeEnabled())
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await canvas.findByRole('button', { name: 'Sign again' })
+    expect(canvas.getByRole('button', { name: 'Remove' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(stored.products!.find((row) => row.id === 2)!.handed_over).toMatchObject({ name: 'signature.png', type: 'image/png' }))
   },
 }

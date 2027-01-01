@@ -41,6 +41,15 @@ describe('f.file()', () => {
     expect(model.fields.datasheet!.file!.external).toBeUndefined()
   })
 
+  it('are signed on the screen with signature(), as a PNG', () => {
+    const model = products({ signature: f.file().signature(), datasheet: f.file() }).toModel()
+    expect(model.fields.signature!.file).toMatchObject({ accept: ['image/png'], signature: true })
+    expect(model.fields.datasheet!.file!.signature).toBeUndefined()
+    expect(() => f.file().signature().accept(['application/pdf'])).toThrow('takes no .accept()')
+    expect(() => f.file().signature().capture()).toThrow('use .signature() or .capture()')
+    expect(() => f.file().capture().signature()).toThrow('use .signature() or .capture()')
+  })
+
   it('open the rear camera with capture(), the front one when asked, and take only images', () => {
     const model = products({ meter: f.file().capture(), selfie: f.file().accept(['image/jpeg', 'application/pdf']).capture('user'), datasheet: f.file() }).toModel()
     expect(model.fields.meter!.file).toEqual({ accept: ['image/*'], maxSize: 50_000_000, provider: 'private', capture: 'environment' })
