@@ -23,6 +23,8 @@ export type Behaviour = {
   cap?: number
   /** Answers these next requests with an error, a dropped connection or a page that is not JSON. */
   failures?: Array<500 | 'drop' | 'html'>
+  /** Which requests `failures` are for; every one without it. */
+  failsAt?: (request: string) => boolean
   /** Takes requests and never answers, as a host that went away. */
   silent?: boolean
   /** Its token works no more: every request gets 401. */
@@ -65,6 +67,8 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     const id = values.id ?? `${((made * 7919) % 100003).toString(36).padStart(4, '0')}-${made++}`
     const record = { ...base, ...values, id, created: at, modified: at } as unknown as Kinds[K]
     records[kind].set(id, record)
+    // One that is restored is in the list of deletes no more.
+    deleted[kind] = deleted[kind].filter((one) => one.id !== id)
     return record
   }
   const update = <K extends Kind>(kind: K, id: string, values: Partial<Kinds[K]>) => Object.assign(records[kind].get(id)!, values, { modified: now() })
@@ -117,12 +121,13 @@ export const startMockCrm = async (behaviour: Behaviour = {}) => {
     if (behaviour.silent) return
     if (behaviour.tokenRevoked || request.headers.authorization !== 'Bearer mock') return send(401, '{"error":"no token"}')
     if (limited()) return send(429, '{"error":"slow down"}', behaviour.silentLimit ? {} : { 'retry-after': String(Math.ceil((limitedUntil - Date.now()) / 1000)) })
-    const failure = behaviour.failures?.shift()
+    const asked = `${request.method} ${url.pathname}${url.search}`
+    const failure = behaviour.failsAt?.(asked) === false ? undefined : behaviour.failures?.shift()
     if (failure === 'drop') return void request.socket.destroy()
     if (failure !== undefined) return send(failure === 500 ? 500 : 200, '<html>')
     const [, kind, action] = url.pathname.split('/') as [string, Kind, string | undefined]
     const written = JSON.stringify(action === 'search' ? search(kind, JSON.parse(text)) : { rows: page(kind, Object.fromEntries(url.searchParams)) })
-    if (held?.when(`${request.method} ${url.pathname}${url.search}`)) {
+    if (held?.when(asked)) {
       const { reached, go } = held
       held = undefined
       reached()
