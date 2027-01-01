@@ -3,7 +3,7 @@
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
 -- protobase:additive
--- protobase:module {"module":"@protobase/modules/quotes","version":"0.14.2","step":"003_quote_options.sql","hash":"50dfc9f97ebb0cbc4dca417614d8d6b90ac053716eb0cd9917e293c7fc655b8d"}
+-- protobase:module {"module":"@protobase/modules/quotes","version":"0.14.2","step":"003_quote_options.sql","hash":"eeb909e8bc8bf0f7cb1efbee7c14bcf0dbd6a051a6d1cff0a5dcda001d89e1a3"}
 -- protobase:additive
 -- The options a quote offers side by side, such as Good, Better and Best. A line of an option counts in that option
 -- alone, a line without one in every option.
@@ -28,6 +28,7 @@ create table sales.quote_options (
 
 create unique index quote_options_one_recommended on sales.quote_options (quote_id) where recommended;
 create index quote_options_organization_idx on sales.quote_options (organization_id);
+create index quote_options_position_idx on sales.quote_options (organization_id, position);
 
 alter table sales.quote_lines add column option_id bigint;
 alter table sales.quotes add column option_count integer not null default 0, add column chosen_option_id bigint;
@@ -93,12 +94,12 @@ $$;
 
 create function sales.quote_option_changed() returns trigger language plpgsql as $$
 begin
-  perform sales.refresh_quote_totals(array[case when tg_op = 'DELETE' then old.quote_id else new.quote_id end]);
+  perform sales.refresh_quote_totals(array[old.quote_id, new.quote_id]);
   return null;
 end $$;
 
--- Not on every update, as the totals it writes would start it again.
-create trigger quote_option_changed after insert or delete or update of recommended, position on sales.quote_options
+-- An option moved to another quote changes both. Not on every update, as the totals it writes would start it again.
+create trigger quote_option_changed after insert or delete or update of quote_id, recommended, position on sales.quote_options
   for each row execute function sales.quote_option_changed();
 
 -- Choosing an option puts its price on the quote. Its name puts it before quote_apply_vat, which adds the VAT.
@@ -122,15 +123,15 @@ end $$;
 create trigger quote_options_take_vat after update of vat_rate, tax_rate_id on sales.quotes
   for each row when (new.option_count > 0 and new.vat_rate is distinct from old.vat_rate) execute function sales.quote_options_take_vat();
 
--- A quote with options is accepted for one of them.
+-- An accepted quote with options names the chosen one, also when that is cleared or deleted or an option is added later.
 create function sales.quote_accepts_option() returns trigger language plpgsql as $$
 begin
-  raise exception 'The quote has options, so accepting it needs the one the customer chose'
+  raise exception 'An accepted quote with options needs the one the customer chose'
     using errcode = 'check_violation', constraint = 'quotes_option_chosen', schema = 'sales', table = 'quotes';
 end $$;
 
-create trigger quote_accepts_option before update of status on sales.quotes
-  for each row when (new.status = 'accepted' and old.status <> 'accepted' and new.option_count > 0 and new.chosen_option_id is null)
+create trigger quote_accepts_option before update of status, chosen_option_id, option_count on sales.quotes
+  for each row when (new.status = 'accepted' and new.option_count > 0 and new.chosen_option_id is null)
   execute function sales.quote_accepts_option();
 
 -- protobase:record app-module:%40protobase%2Fmodules%2Fquotes/003_quote_options.sql
@@ -151,4 +152,4 @@ create table if not exists migrations.history (
 );
 create index if not exists history_applied_at on migrations.history (applied_at);
 alter table migrations.history add column if not exists decisions jsonb, add column if not exists after_sql text;
-insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fquotes/003_quote_options.sql', 25, '025_quotes_003_quote_options', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), true, '1fa01f7459807a3ab44bdf0b8d7e746d6002142efacc5b4a9b1e1148b85ad917', clock_timestamp(), null;
+insert into migrations.history (id, number, name, protobase_version, model, model_hash, physical, decisions, additive, sql_hash, completed_at, after_sql) select 'app-module:%40protobase%2Fmodules%2Fquotes/003_quote_options.sql', 25, '025_quotes_003_quote_options', '0.14.2', coalesce((select model from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select model_hash from migrations.history order by applied_at desc limit 1), '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'), coalesce((select physical from migrations.history order by applied_at desc limit 1), '{}'::jsonb), coalesce((select decisions from migrations.history order by applied_at desc limit 1), null), true, '16465e4331894f2bc740e62fd569b95f9b5644a1369ecceeda9c5dcdc2289291', clock_timestamp(), null;

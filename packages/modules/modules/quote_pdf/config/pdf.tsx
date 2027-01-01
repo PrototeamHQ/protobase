@@ -38,9 +38,13 @@ export const quotePdf = document(
         <Text>Valid until</Text>
         <Text><TextField source="valid_until" /></Text>
       </Row>
-      <Text style="subheading"><Show when="option_count > 0" fallback="What we offer">In every option, included in each total</Show></Text>
       <RelatedList reference="quote_lines" target="quote_id" filter="NOT option_id:*" sort={['position']}>
-        <RecordRepeater>{Line}</RecordRepeater>
+        <RecordRepeater>
+          <Show when="@first = true">
+            <Text style="subheading"><Show when="option_count > 0" fallback="What we offer">In every option, included in each total</Show></Text>
+          </Show>
+          {Line}
+        </RecordRepeater>
       </RelatedList>
       <Show when="option_count > 0">
         <Text style="subheading">Your options</Text>

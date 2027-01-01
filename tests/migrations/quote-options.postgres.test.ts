@@ -11,6 +11,8 @@ const optionRoles = {
   customer: [{ 'quotes.read': { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } }, 'quote_lines.read', 'quote_options.read', 'companies.read'],
 }
 
+const refusal = 'An accepted quote with options needs the option the customer chose. Pick that first, or take back the acceptance.'
+
 type Caller = Awaited<ReturnType<Awaited<ReturnType<typeof serve>>['as']>>
 
 describe.skipIf(!ready)('a quote with options, on Postgres', () => {
@@ -63,7 +65,7 @@ describe.skipIf(!ready)('a quote with options, on Postgres', () => {
 
   it('accepts the quote only for a chosen option, and makes the order of that one', async () => {
     const { id, best } = await offer()
-    expect(await change(`quotes/${id}`, { status: 'accepted' })).toMatchObject({ status: 400, body: { errors: [{ field: 'chosen_option_id', message: 'Pick the option the customer chose before you mark the quote as accepted.' }] } })
+    expect(await change(`quotes/${id}`, { status: 'accepted' })).toMatchObject({ status: 400, body: { errors: [{ field: 'chosen_option_id', message: refusal }] } })
     await change(`quotes/${id}`, { chosen_option_id: best.id })
     expect((await change(`quotes/${id}`, { status: 'accepted' })).status).toBe(200)
     const made = await order(id)
@@ -87,6 +89,55 @@ describe.skipIf(!ready)('a quote with options, on Postgres', () => {
     expect((await change(`quotes/${mine.id}`, { chosen_option_id: other.good.id })).status).toBe(409)
     expect((await books('quote_lines', { quote_id: mine.id, option_id: other.good.id, position: 9, description: 'Work', quantity: 1, unit_price: '1' })).status).toBe(409)
     expect((await change(`quote_options/${mine.good.id}`, { recommended: true })).status).toBe(409)
+  })
+
+  it('follows a saved line into an option, to another one and back to every option', async () => {
+    const { id, good, better, best } = await offer()
+    const extra = await line(id, 5, 'Thermostat', '200')
+    const after = async (optionId: string | null) => {
+      expect((await change(`quote_lines/${extra.id}`, { option_id: optionId })).status).toBe(200)
+      return [...(await totals(id)).map(([, total]: string[]) => total), (await read(`quotes/${id}`)).total]
+    }
+    expect(await after(good.id)).toEqual(['1452.00', '1815.00', '2420.00', '1815.00'])
+    expect(await after(better.id)).toEqual(['1210.00', '2057.00', '2420.00', '2057.00'])
+    expect(await after(best.id)).toEqual(['1210.00', '1815.00', '2662.00', '1815.00'])
+    expect(await after(null)).toEqual(['1452.00', '2057.00', '2662.00', '2057.00'])
+  })
+
+  it('counts and totals both quotes when an option moves to another', async () => {
+    const [from, to] = [await offer(), await offer()]
+    await change(`quotes/${to.id}`, { vat_rate: '10' })
+    const extra = await create('quote_options', { quote_id: from.id, name: 'Extra' })
+    expect(await read(`quotes/${from.id}`)).toMatchObject({ option_count: 4 })
+    expect((await change(`quote_options/${extra.id}`, { quote_id: to.id })).status).toBe(200)
+    expect([(await read(`quotes/${from.id}`)).option_count, (await read(`quotes/${to.id}`)).option_count]).toEqual([3, 4])
+    expect(await read(`quote_options/${extra.id}`)).toMatchObject({ total: '110.00' })
+  })
+
+  it('keeps the choice of an accepted quote, until the acceptance is taken back', async () => {
+    const { id, companyId } = await offer()
+    const extra = await create('quote_options', { quote_id: id, name: 'Extra' })
+    expect((await change(`quotes/${id}`, { chosen_option_id: extra.id, status: 'accepted' })).status).toBe(200)
+    const refused = { status: 400, body: { errors: [{ message: refusal }] } }
+    expect(await change(`quotes/${id}`, { chosen_option_id: null })).toMatchObject(refused)
+    expect(await books(`quote_options/${extra.id}`, undefined, 'DELETE')).toMatchObject(refused)
+    expect(await read(`quotes/${id}`)).toMatchObject({ chosen_option_id: extra.id, total: '121.00' })
+    expect((await change(`quotes/${id}`, { status: 'sent' })).status).toBe(200)
+    expect((await books(`quote_options/${extra.id}`, undefined, 'DELETE')).status).toBe(204)
+
+    const plain = await quoteFor(companyId, { status: 'accepted' })
+    expect(await books('quote_options', { quote_id: plain.id, name: 'Late' })).toMatchObject(refused)
+    expect(await read(`quotes/${plain.id}`)).toMatchObject({ option_count: 0 })
+  })
+
+  it('draws no heading for lines in every option when there are none', async () => {
+    const { id: companyId } = await create('companies', { name: 'Crow', country_code: 'NL', city: 'Utrecht' })
+    const { id } = await quoteFor(companyId)
+    const only = await create('quote_options', { quote_id: id, name: 'Good' })
+    await line(id, 1, 'Boiler', '900', only.id)
+    const pdf = pdfText((await books(`quotes/${id}/pdf`)).bytes)
+    expect(pdf).toContain('Your options')
+    expect(pdf).not.toContain('In every option')
   })
 
   it('forgets the choice of an option that is deleted', async () => {

@@ -22,6 +22,7 @@ create table sales.quote_options (
 
 create unique index quote_options_one_recommended on sales.quote_options (quote_id) where recommended;
 create index quote_options_organization_idx on sales.quote_options (organization_id);
+create index quote_options_position_idx on sales.quote_options (organization_id, position);
 
 alter table sales.quote_lines add column option_id bigint;
 alter table sales.quotes add column option_count integer not null default 0, add column chosen_option_id bigint;
@@ -87,12 +88,12 @@ $$;
 
 create function sales.quote_option_changed() returns trigger language plpgsql as $$
 begin
-  perform sales.refresh_quote_totals(array[case when tg_op = 'DELETE' then old.quote_id else new.quote_id end]);
+  perform sales.refresh_quote_totals(array[old.quote_id, new.quote_id]);
   return null;
 end $$;
 
--- Not on every update, as the totals it writes would start it again.
-create trigger quote_option_changed after insert or delete or update of recommended, position on sales.quote_options
+-- An option moved to another quote changes both. Not on every update, as the totals it writes would start it again.
+create trigger quote_option_changed after insert or delete or update of quote_id, recommended, position on sales.quote_options
   for each row execute function sales.quote_option_changed();
 
 -- Choosing an option puts its price on the quote. Its name puts it before quote_apply_vat, which adds the VAT.
@@ -116,13 +117,13 @@ end $$;
 create trigger quote_options_take_vat after update of vat_rate, tax_rate_id on sales.quotes
   for each row when (new.option_count > 0 and new.vat_rate is distinct from old.vat_rate) execute function sales.quote_options_take_vat();
 
--- A quote with options is accepted for one of them.
+-- An accepted quote with options names the chosen one, also when that is cleared or deleted or an option is added later.
 create function sales.quote_accepts_option() returns trigger language plpgsql as $$
 begin
-  raise exception 'The quote has options, so accepting it needs the one the customer chose'
+  raise exception 'An accepted quote with options needs the one the customer chose'
     using errcode = 'check_violation', constraint = 'quotes_option_chosen', schema = 'sales', table = 'quotes';
 end $$;
 
-create trigger quote_accepts_option before update of status on sales.quotes
-  for each row when (new.status = 'accepted' and old.status <> 'accepted' and new.option_count > 0 and new.chosen_option_id is null)
+create trigger quote_accepts_option before update of status, chosen_option_id, option_count on sales.quotes
+  for each row when (new.status = 'accepted' and new.option_count > 0 and new.chosen_option_id is null)
   execute function sales.quote_accepts_option();

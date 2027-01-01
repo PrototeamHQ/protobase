@@ -50,7 +50,7 @@ A quote can offer two or more options side by side, such as Good, Better and Bes
 
 - Each option has its own subtotal, VAT and total, with the lines in every option counted in. The quote's PDF draws the options next to each other.
 - The quote's own total is that of the chosen option. Until there is one, it is that of the recommended option, or else of the first.
-- The customer says which option they want, such as in a reply to your email, and you record it in **Chosen option**. The quote cannot be marked as accepted before that.
+- The customer says which option they want, such as in a reply to your email, and you record it in **Chosen option**. The quote cannot be marked as accepted before that. To clear the choice, delete the chosen option or add options to a quote accepted without any, take back the acceptance first.
 - **Create order** takes the lines of the chosen option and those in every option.
 
 A quote without options works as one offer: all its lines count and go into the order. Grant `quote_options.*` to who makes quotes, and `quote_options.read` to who reads them: a PDF drawn for someone without it leaves the options out.
