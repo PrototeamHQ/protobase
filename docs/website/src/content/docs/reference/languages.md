@@ -81,18 +81,6 @@ Each reader gets the app's own `locale` when it sets one the translations have, 
 
 The config fails to load when a message is not ICU, a language lacks a key another has or a key is given twice, and the server refuses to start when a layout names a key no language has, leaves out a value its message formats in some language, or has a tag with no element in `components`, naming the page or view.
 
-### The older way: translations()
-
-Before `locales/`, an app exported its texts from `config/index.ts` with `translations`, one JSON file per language. It still works: its keys are the default namespace's, beside those of `locales/`.
-
-```ts title="config/index.ts"
-import { translations } from '@protobase/layout'
-import en from './texts/en.json'
-import nl from './texts/nl.json'
-
-export const texts = translations({ en, nl })
-```
-
 ## What is translated
 
 Every built-in screen is translated: the shell with its sidebar, top bar, search, notification bell, profile menu and bottom bar; the list page with all its displays (table, cards, board, calendar, timeline and map), filters, search, sort, imports and exports; the record page with its actions, related lists, history, comments, gallery, saving, conflicts and deleting; the create page and composed pages; saved searches and favorites; the sign-in, sign-up and two-factor screens, the account and sign-in policy pages, and the organization, people and invitation pages; public forms; the assistant's dock and a record's [lines](/reference/ui-config/#record-lines); and the messages, toasts and confirmations around them. So are counts, relative times ("5 minutes ago"), yes, no and the other values the app writes itself, and the notices shown while the app loads.

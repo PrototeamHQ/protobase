@@ -12,7 +12,6 @@ import { historyModule } from '../history/history-module'
 import { jobsModule } from '../jobs/jobs-module'
 import { limitsModule } from '../limits/limits-module'
 import { liveAccessModule } from '../live/access/live-access-module'
-import { noticesModule } from '../live/notices-module'
 import { mailFeedbackModule } from '../mail/feedback/mail-feedback-module'
 import { unsubscribesModule } from '../mail/unsubscribe/unsubscribes-module'
 import { notificationDevicesModule } from '../notifications/devices-module'
@@ -52,7 +51,6 @@ export const schemaModules = {
   derived: derivedModule,
   effects: effectsModule,
   sync: syncModule,
-  notices: noticesModule,
   comments: commentsModule,
   webhooks: webhooksSchemaModule,
   webhook_delivery_log: webhookDeliveryLogModule,
