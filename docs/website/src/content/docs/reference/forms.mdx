@@ -34,7 +34,7 @@ Labels, help and the resource's name come from the view a visitor gets: the one 
 
 With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
 
-Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app has one, which [`forms()`](/modules/#forms) already is, so a name means one form: the server does not start with a second. It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
+Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app may have several, such as your own beside [`forms()`](/modules/#forms). A name means one form, so when two have one at the same address, it opens and sends neither, answers `409`, and is not listed. It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
 
 ```ts
 export const surveys = formSource({
@@ -75,14 +75,15 @@ A form can be filled in about a record, such as the job an inspection was done o
 - `creates.about` names a JSON field of the record the form creates, which takes the records it is about as `[{ resource, key }]`. Without it the form is about no record.
 - `find(db, { name, about })` also gets the resource of the record the form is opened, sent or given a file about, so a form for another gives nothing.
 - Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The form itself refuses a record its sender may not read, but anyone who may create the record can also send it through the API, where only your check holds.
-- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, access, creates }`: those for records of the resource `about`, or those about none. Give only those `find` has for the same `about`, as each is a link to the form. Someone who signs in sees those for anyone, whose `access` is `public`, and those whose `creates`, a resource, they may create. A form is left out when a template of the config has its name, as that one opens there.
+- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, access, creates }`: those for records of the resource `about`, or those about none. Give only those `find` has for the same `about`, as each is a link to the form. Someone who signs in sees those for anyone, whose `access` is `public`, unless they ask for those about a record, and those whose `creates`, a resource, they may create. A form is left out when a template of the config has its name, as that one opens there.
 
 ### Forms finished later
 
 People who sign in can save a form unfinished and go on with it later, and who may change a form that was sent opens it again, at `/-/forms/<name>?submission=<key>`. The forms module [has this](/modules/#forms); for forms of your own:
 
 - `creates.status`, such as `{ field: 'status', draft: 'draft', sent: 'sent' }`, names the field of the record that says whether the form was sent. The form then has **Finish later**, for people who may read that record. In `.prepare()`, let a draft miss its required answers, and check them once it is sent.
-- `find(db, { name, submission })` gives the form in the version that record was begun in, and nothing for a record that is no such form.
+- `reopens: true` on the `formSource` says it does this. Without it, its forms are filled in once and no more.
+- `find(db, { name, submission })` gives the form in the version that record was begun in, and nothing for a record that is no such form. Whoever opens it again has to be allowed to read all its answers, as saving gives them all anew.
 - Saving it again is an update of the record, so the resource's access rules say who may: a draft its maker, for example, and one that was sent the roles that update it. A rule that builds on what the app's roles grant starts from [`byRole()`](/reference/access/#rules-that-build-on-the-roles).
 - `files: { resource, field, keys }` says where the files among its answers are: the file field of a resource, and the key of each file's record, by question. The page shows each with its link, and sends one that stays as its `uri`. Files an answer no longer has are cleaned up.
 - `list` also gets the `user` who asks and the `key` of the record the forms are about, and gives the forms they saved unfinished with `draft: { key, savedAt, about? }`. Give the records it is about, as a form opens only for someone who may read them all, also to change it or to add a file.
