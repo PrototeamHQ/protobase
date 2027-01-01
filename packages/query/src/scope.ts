@@ -38,7 +38,7 @@ export type ParentRead = {
 
 /**
  * A `related()` term in each tenant a list reads: the listed model's `tenant` field, and the read for each value of it.
- * The one without a `value` is for the rows no other read names the tenant of.
+ * Those without a `value` are for the rows no other read names the tenant of, which match what any of them reads.
  */
 export type RelatedAcross = { tenant: FieldModel; reads: ReadonlyArray<{ value?: string | number; read: ParentRead }> }
 

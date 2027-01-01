@@ -17,17 +17,21 @@ const keysOf = (parent: NonNullable<ParentRead['parent']>, related: ParentRead['
   return parentKeys(parent, related?.page, [...readConditions(parent.model, parent.scope), ...subfilter])
 }
 
+// The place of the reads without a tenant, which are for the rows of any other tenant and of none
+const restPlace = -1
+
 // The keys each tenant's read gives, beside that tenant's place among the reads
 const keysAcross = ({ reads }: RelatedAcross) =>
-  sql.join(reads.map(({ read }, place) => sql`select s.k, ${sql.lit(place)} from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
+  sql.join(reads.map(({ value, read }, place) => sql`select s.k, ${sql.lit(value === undefined ? restPlace : place)} from (${keysOf(read.parent!, read.related)}) as s(k)`), sql` union all `)
 
 // The listed row's tenant as its place among the reads: its column compares with each value as `tenantCondition` has it
-// do, so one value written two ways, such as a uuid in capitals, is one tenant in both. The read without a tenant takes
-// the rows of any other tenant and of none
-const placeOf = ({ tenant, reads }: RelatedAcross) => {
+// do, so one value written two ways, such as a uuid in capitals, is one tenant in both
+const samePlace = ({ tenant, reads }: RelatedAcross) => {
   const named = reads.flatMap(({ value }, place) => (value === undefined ? [] : [sql`when ${value} then ${sql.lit(place)}`]))
-  const rest = reads.findIndex(({ value }) => value === undefined)
-  return sql`case ${columnRef(tenant)} ${sql.join(named, sql` `)}${rest < 0 ? sql`` : sql` else ${sql.lit(rest)}`} end`
+  // Without a tenant named, every row reads the same keys
+  if (named.length === 0) return sql``
+  const rest = named.length === reads.length ? sql`` : sql` else ${sql.lit(restPlace)}`
+  return sql` and p.o = case ${columnRef(tenant)} ${sql.join(named, sql` `)}${rest} end`
 }
 
 /**
@@ -38,7 +42,7 @@ const placeOf = ({ tenant, reads }: RelatedAcross) => {
 const relatedExists = (read: ParentRead, parent: NonNullable<ParentRead['parent']>, related: NonNullable<ParentRead['related']>) => {
   const { across, negated } = related
   const rows = across ? sql`(${keysAcross(across)}) as p(k, o)` : sql`(${keysOf(parent, related)}) as p(k)`
-  const tenant = across ? sql` and p.o = ${placeOf(across)}` : sql``
+  const tenant = across ? samePlace(across) : sql``
   const shown = shownWhereOf(read.field)
   const exists = sql<SqlBool>`exists (select from ${rows} where p.k = ${columnRef(asStored(read.field))}${tenant}${shown ? sql` and ${shown}` : sql``})`
   return negated ? sql<SqlBool>`not ${exists}` : exists

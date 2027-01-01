@@ -6,12 +6,12 @@ import { buildRegistry } from './registry'
 import type { Session } from './types'
 
 const registry = buildRegistry([
-  resource('tickets').table('tickets').fields({ id: f.integer(), organization_id: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id),
+  resource('tickets').table('tickets').fields({ id: f.integer(), organization_id: f.text(), product_id: f.relation('products').optional() }).primaryKey((r) => r.id).tenant((r) => r.organization_id),
   resource('products').table('products').fields({ id: f.integer() }).primaryKey((r) => r.id),
 ])
 const tickets = registry.find('tickets')!
 const roles = defineRoles({ admin: ['*'], support: ['tickets.read.all_organizations', 'products.read'] })
-const deps = { accessOptions: { roles } } as unknown as Deps
+const deps = { registry, accessOptions: { roles } } as unknown as Deps
 const session = (acts: string[], global?: string[]): Session => ({
   user: { id: 'sam', roles: acts },
   tenant: 'acme',
@@ -29,6 +29,17 @@ describe('everyOrganizationSession', () => {
     expect(await everyOrganizationSession(deps, tickets, session(['support'], []))).toBeUndefined()
     expect(await everyOrganizationSession(deps, tickets, session(['admin'], ['admin']))).toBeUndefined()
     expect(await everyOrganizationSession(deps, tickets, session(['support']))).toBeUndefined()
+  })
+
+  it('is none for an app or a token that acts for someone, whatever their authenticator tells', async () => {
+    const held = session(['support'], ['support'])
+    expect(await everyOrganizationSession(deps, tickets, { ...held, client: { id: 'assistant', scopes: [] } })).toBeUndefined()
+    expect(await everyOrganizationSession(deps, tickets, { ...held, accessToken: { id: 'token', expiresAt: Infinity } })).toBeUndefined()
+  })
+
+  it('takes a grant whose filter follows related()', async () => {
+    const related = defineRoles({ support: [{ 'tickets.read.all_organizations': { filter: 'related(product_id, products.id)' } }] })
+    expect(await everyOrganizationSession({ ...deps, registry, accessOptions: { roles: related } }, tickets, session(['support'], ['support']))).toMatchObject({ everyOrganization: true })
   })
 
   it('reads the global roles only for a holder of the grant on that resource', async () => {

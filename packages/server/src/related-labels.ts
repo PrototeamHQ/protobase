@@ -2,7 +2,7 @@ import { checkFilter, createWhere, type ResourceModel } from '@protobase/schema'
 import { listQuery, type Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { badRequest } from './problem'
-import { readingAccess, readScope } from './read-scope'
+import { listsAny, readingAccess, readScope } from './read-scope'
 import type { RequestAccess } from './request-access'
 import { exposeRow } from './rows'
 import type { Row, Session } from './types'
@@ -44,7 +44,7 @@ export const labelRequests = async (deps: Deps, session: Session, model: Resourc
     seen.add(relation)
     const access = await readingAccess(deps, target, session)
     const named = Object.hasOwn(access.model.fields, field) ? access.model.fields[field]! : undefined
-    if (!access.resolved.operations.list || !named) return { relation, field }
+    if (!listsAny(access) || !named) return { relation, field }
     if (unnameable.has(named.type)) throw invalid(entry, `"${field}" is a ${named.type} field, which cannot name a record`)
     if (named.reader) throw invalid(entry, `"${field}" is a reader field, which labels do not read: list the related records with it`)
     return { relation, field, access }

@@ -114,8 +114,16 @@ describe('readConditions of a scope beyond one tenant', () => {
     const read = (scope: Scope) => ({ field: messages.fields.channel_id!, parent: { model: channels, key: channels.fields.id!, scope }, related: { model: channels } })
     const across = { tenant: channels.fields.tenant_id!, reads: [{ value: 7, read: read({ tenantValue: 7 }) }, { read: read(every) }] }
     const { sql: query, parameters } = text(parentCondition({ ...read({ tenantValue: 7 }), related: { model: channels, across } }))
-    expect(query).toContain('p.o = case "t"."tenant_id" when $2 then 0 else 1 end')
+    expect(query).toContain('p.o = case "t"."tenant_id" when $2 then 0 else -1 end')
     expect(parameters).toEqual([7, 7])
+  })
+
+  it('reads every row by the same keys when no read names a tenant', () => {
+    const read = (scope: Scope) => ({ field: messages.fields.channel_id!, parent: { model: channels, key: channels.fields.id!, scope }, related: { model: channels } })
+    const across = { tenant: channels.fields.tenant_id!, reads: [{ read: read(every) }, { read: read({ tenantValues: [], withoutTenant: true }) }] }
+    const { sql: query } = text(parentCondition({ ...read(every), related: { model: channels, across } }))
+    expect(query).toMatch(/select s\.k, -1 from .* union all select s\.k, -1 from /)
+    expect(query).toMatch(/ as p\(k, o\) where p\.k = "t"\."channel_id"\)$/)
   })
 })
 

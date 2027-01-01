@@ -5,7 +5,7 @@ import type { Deps } from './deps'
 import { checkedSort } from './filter-input'
 import { presentFiles } from './files/present'
 import { badRequest } from './problem'
-import { readingAccess, readScope } from './read-scope'
+import { listsAny, readingAccess, readScope } from './read-scope'
 import type { RequestAccess } from './request-access'
 import { exposeRow } from './rows'
 import type { Row, Session } from './types'
@@ -42,7 +42,7 @@ export const photosRequest = async (deps: Deps, session: Session, model: Resourc
   if (!target) return { photos: named }
   const access = await readingAccess(deps, target, session)
   const models = { [resource]: access.model, [model.name]: model }
-  const usable = access.resolved.operations.list && cardPhotosErrors(named, model.name, models).length === 0
+  const usable = listsAny(access) && cardPhotosErrors(named, model.name, models).length === 0
   return usable ? { photos: named, access } : { photos: named }
 }
 

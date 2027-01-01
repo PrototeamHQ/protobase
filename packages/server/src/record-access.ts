@@ -10,12 +10,12 @@ import type { Session } from './types'
 
 /**
  * The accesses one record is read with, in turn: the caller's in the organization the session works in, then theirs on
- * the records of none, for a role that reads every organization or by the resource's `readWithoutOrganization` rule. A
- * record of another organization is read in that one.
+ * the records of none, for a role that reads every organization or by the resource's `readWithoutOrganization` rule, each
+ * where the resource's own rules allow that read. A record of another organization is read in that one.
  */
 export const recordAccesses = async (deps: Deps, entry: Entry, session: Session): Promise<[RequestAccess, ...RequestAccess[]]> => {
   const own = await requestAccess(deps, entry, session)
-  const ofNone = [...[await everyOrganizationAccess(own) ?? []].flat(), ...[withoutOrganizationAccess(own) ?? []].flat()]
+  const ofNone = [await everyOrganizationAccess(own), withoutOrganizationAccess(own)].filter((access): access is RequestAccess => access?.resolved.operations.read === true)
   const [first, ...rest] = ofNone
   if (!first) return [own]
   return session.tenant === undefined ? [first, ...rest] : [own, ...ofNone]

@@ -127,7 +127,7 @@ export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSessi
   const visible = restrictModel(entry.model, { ...resolved, readableFields: [...resolved.readableFields, ...entry.addedReaders] })
   // The tenant field tells which organization a record is in, so a caller who cannot read it reads their own alone
   const everyOrganization = visible.tenant === undefined ? undefined : await everyOrganizationSession(deps, entry, session)
-  const restricted: ResourceModel = everyOrganization ? { ...visible, tenantAcross: 'all' } : visible
+  const restricted: ResourceModel = session.everyOrganization && visible.tenant !== undefined ? { ...visible, tenantAcross: 'all' } : visible
   const parentAccess = async (parent: Entry, along: readonly string[]) => {
     const access = await requestAccess(deps, parent, session, undefined, along, { lookups: false })
     return { resolved: access.resolved, full: access.full, scope: linkedScope(access) }
