@@ -5,7 +5,6 @@ import { matchLate, readPage, type Reading } from './reads'
 import { blockedUntil } from './source-state'
 import { everythingDue, forgetReads, keepReads, prepareReads } from './start-reads'
 import { causeOf } from './stop-cause'
-import { noteStopped } from './stopped'
 import type { ReadName, Synced } from './synced'
 
 /** How long one poll reads on, which a worker that shuts down waits for. */
@@ -54,6 +53,5 @@ export const pollSource = async (reading: Reading, source: SyncSource, resources
   }
   const goOnAt = (await blockedUntil(db, source.name)) ?? (await poll())
   for (const synced of resources) await matchLate(reading, synced)
-  await noteStopped(reading, source, resources)
   return goOnAt
 }

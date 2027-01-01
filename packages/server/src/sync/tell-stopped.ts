@@ -3,13 +3,13 @@ import type { Db } from '@protobase/query'
 import { appPath, type SyncSource } from '@protobase/schema'
 import type { Locale, SyncStopCause } from '@protobase/schema/internal'
 import { messages } from '../locale/messages'
-import type { SendNotification } from '../notifications/send-input'
+import { maxRecipients, type SendNotification } from '../notifications/send-input'
 import { syncIssuesName } from './issues-resource'
 
 const text = messages('sync')
 
-/** Whom to tell that a source stopped, and telling them, in the transaction that keeps that it did. */
-export type TellStopped = { whom: (source: SyncSource) => Promise<readonly string[]>; send: (trx: Db, userIds: readonly string[], source: SyncSource, cause: SyncStopCause) => Promise<void> }
+/** Tells people that a source stopped. */
+export type TellStopped = (db: Db, source: SyncSource, cause: SyncStopCause) => Promise<void>
 
 type Telling = {
   /** Undefined in an app without notifications, which tells nobody: it is in the admins' list either way. */
@@ -21,18 +21,20 @@ type Telling = {
   locale?: Locale
 }
 
-/** Tells the users the source names, or the app's admins. */
-export const tellStopped = ({ send, admins, origin, locale = 'en' }: Telling): TellStopped => ({
-  whom: async (source) => (send ? ((await (source.tell ?? admins)?.()) ?? []) : []),
-  send: async (trx, userIds, { name, label }, cause) => {
-    const words = { source: label!, cause }
-    const [title, body] = cause === 'fewer' ? (['fewer', 'fewerBody'] as const) : (['stopped', 'stoppedBody'] as const)
-    await send!(trx, { userIds, inbox: true }, {
-      title: text(locale)(title, words),
-      body: text(locale)(body, words),
-      // One per source, so a later one replaces it on a phone.
-      tag: createHash('sha256').update(`sync:${name}`).digest('hex').slice(0, 32),
-      ...(origin !== undefined && { url: `${origin}${appPath({ kind: 'list', resource: syncIssuesName })}` }),
-    })
-  },
-})
+/** Tells the users the source names, or the app's admins: each once, and all of them or none. */
+export const tellStopped = ({ send, admins, origin, locale = 'en' }: Telling): TellStopped => async (db, { name, label, tell = admins }, cause) => {
+  const userIds = send && tell ? [...new Set(await tell())] : []
+  if (userIds.length === 0) return
+  const words = { source: label, cause }
+  const [title, body] = cause === 'fewer' ? (['fewer', 'fewerBody'] as const) : (['stopped', 'stoppedBody'] as const)
+  const message = {
+    title: text(locale)(title, words),
+    body: text(locale)(body, words),
+    // One per source, so a later one replaces it on a phone.
+    tag: createHash('sha256').update(`sync:${name}`).digest('hex').slice(0, 32),
+    ...(origin !== undefined && { url: `${origin}${appPath({ kind: 'list', resource: syncIssuesName })}` }),
+  }
+  await db.transaction().execute(async (trx) => {
+    for (let at = 0; at < userIds.length; at += maxRecipients) await send!(trx, { userIds: userIds.slice(at, at + maxRecipients), inbox: true }, message)
+  })
+}

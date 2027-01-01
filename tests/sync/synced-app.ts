@@ -26,6 +26,8 @@ export type AppOptions = {
   timeAs?: (at: Date) => string
   /** Whether the app sends notifications: of a source that stopped to `user-admin`. */
   notifications?: boolean
+  /** Whom the source tells that it stopped, in place of `user-admin`. */
+  tell?: () => readonly string[]
   /** Whether the companies are synced too. */
   companies?: boolean
   /** How many days the history and the log are kept. */
@@ -61,7 +63,7 @@ const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.t
 }
 
 const resources = (url: string, options: AppOptions) => {
-  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }), tell: () => ['user-admin'] })
+  const crm = syncSource({ name: 'crm', label: 'CRM', url, every: '1 day', overlap: options.overlap ?? '2 minutes', timeout: options.timeout ?? '2 seconds', headers: () => ({ authorization: 'Bearer mock' }), tell: options.tell ?? (() => ['user-admin']) })
   const bare = resource('companies').table('companies')
     .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional(), number: f.integer().optional().formula('id + 1000') })
     .primaryKey((r) => r.id)
