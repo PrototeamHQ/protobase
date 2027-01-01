@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { isApiError, type Client, type PublicForm } from '@protobase/client'
-import { walkTree, type LayoutNode } from '@protobase/layout'
 import { AuthLayout } from '../auth/auth-layout'
 import { useSignInAddress } from '../auth/use-sign-in-address'
 import { useAuth } from '../auth/auth-provider'
@@ -17,6 +16,7 @@ import { text as metaText } from '../app/meta-gate-messages'
 import { ToastProvider } from '../toasts'
 import { FormMeta } from './form-meta'
 import { FormRenderer } from './form-renderer'
+import { holdsPicture } from './form-tree'
 import { text } from './messages'
 import { proveHuman } from './prove-human'
 
@@ -73,13 +73,6 @@ const SignInFirst = () => {
       </RouteLink>
     </AuthLayout>
   )
-}
-
-// A form with fields on a picture gets the width they need to sit on it
-const holdsPicture = ({ view }: PublicForm) => {
-  let found = false
-  walkTree(view.createPage as LayoutNode, (node) => void (!node.custom && node.type === 'ImageOverlay' && (found = true)))
-  return found
 }
 
 const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {

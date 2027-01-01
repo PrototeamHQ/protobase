@@ -1,18 +1,21 @@
 import { createContext, useContext } from 'react'
-import type { LayoutNode } from '@protobase/layout'
+import type { PinProps } from '@protobase/layout'
 
-/** The picture around a `Pin`, and its pins that show now. */
+/**
+ * The picture around a `Pin`, and its pins that show now, each by an id of its own: the element it draws is another
+ * than the one in the tree once its texts are translated.
+ */
 export type Overlay = {
   src: string
-  /** Whether what the pins hold sits on the picture, rather than behind a number. */
-  inline: boolean
+  /** Where what the pins hold shows: on the picture, each behind a number on it, or one under another without it. */
+  place: 'picture' | 'numbers' | 'stacked'
   /** The pins that show, in the order they are written. */
-  pins: readonly LayoutNode[]
+  pins: readonly string[]
   /** The pin whose content is open over the page. */
-  open?: LayoutNode
-  setOpen: (pin: LayoutNode | undefined) => void
+  open?: string
+  setOpen: (pin: string | undefined) => void
   /** Counts a pin in while it shows; returns how to stop. */
-  show: (pin: LayoutNode) => () => void
+  show: (pin: string, spot: Pick<PinProps, 'x' | 'y'>) => () => void
 }
 
 export const OverlayContext = createContext<Overlay | undefined>(undefined)

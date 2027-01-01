@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type PublicForm } from '@protobase/client'
-import { FieldInput, formPage, ImageOverlay, Pin } from '@protobase/layout'
+import { FieldInput, formPage, ImageOverlay, Pin, Show, Trans, type LayoutNode } from '@protobase/layout'
 import { f, formPath, resource, view } from '@protobase/schema'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
@@ -21,13 +21,14 @@ const meter = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w
 
 const swaps = resource('swaps')
   .table('swaps')
-  .fields({ id: f.integer().readOnly(), reading: f.integer().min(0), serial: f.text(), tap: f.enum(['open', 'closed']).optional(), notes: f.text().optional() })
+  .fields({ id: f.integer().readOnly(), reading: f.integer().min(0), serial: f.text(), code: f.text().optional().sensitive(), tap: f.enum(['open', 'closed']).optional(), notes: f.text().optional() })
   .primaryKey((r) => r.id)
-const shown = view<typeof swaps>('swaps').fields((r) => ({ reading: r.reading.label('Reading'), serial: r.serial.label('Serial number'), tap: r.tap.label('Gas tap').valueLabels({ open: 'Open', closed: 'Closed' }), notes: r.notes.label('Notes') }))
-const layout = formPage([
+const shown = view<typeof swaps>('swaps').fields((r) => ({ reading: r.reading.label('Reading'), serial: r.serial.label('Serial number'), tap: r.tap.label('Gas tap').valueLabels({ open: 'Open', closed: 'Closed' }), notes: r.notes.label('Notes'), code: r.code.label('Lock code') }))
+const alt = 'A gas meter: the tap on the pipe at the left, the counter at the top and the serial number below it'
+const layoutOn = (src: string) => formPage([
   ImageOverlay({
-    src: meter,
-    alt: 'A gas meter: the tap on the pipe at the left, the counter at the top and the serial number below it',
+    src,
+    alt,
     children: [
       Pin({ x: 0.34, y: 0.12, width: 0.3, label: 'Gas tap', children: FieldInput({ source: 'tap' }) }),
       Pin({ x: 0.5, y: 0.38, width: 0.46, label: 'Reading', children: FieldInput({ source: 'reading' }) }),
@@ -36,17 +37,18 @@ const layout = formPage([
   }),
   FieldInput({ source: 'notes' }),
 ])
-const swap: PublicForm = { name: 'meter-reading', access: 'signed_in', version: '1', title: 'Old meter', thanks: 'Thank you.', fields: ['tap', 'reading', 'serial', 'notes'], resource: swaps.toModel(), view: { ...shown.toModel(), createPage: layout as never } }
+const formOf = (layout: LayoutNode): PublicForm => ({ name: 'meter-reading', access: 'signed_in', version: '1', title: 'Old meter', thanks: 'Thank you.', fields: ['tap', 'reading', 'serial', 'code', 'notes'], resource: swaps.toModel(), view: { ...shown.toModel(), createPage: layout as never } })
+const swap = formOf(layoutOn(meter))
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
 
 // What the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const MeterForm = () => {
+const MeterForm = ({ form = swap }: { form?: PublicForm }) => {
   const [client] = useState(() => {
     saved.length = 0
-    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [swap], afterWrite: (_, row) => void saved.push(row) }).client
+    return fakeApi({ resources: [swaps.toModel()], views: [shown.toModel()], rows: { swaps: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row) }).client
   })
   return (
     <div className="h-screen">
@@ -102,5 +104,82 @@ export const OnThePictureChecks: StoryObj = {
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
     expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-8842' })])
+  },
+}
+
+// A picture that is none, as one whose file is gone
+const gone = formOf(layoutOn('data:image/png;base64,AAAA'))
+
+export const WithoutItsPicture: StoryObj = { name: 'Fields on a picture that does not load', globals: { viewport: { value: 'mobile360' } }, render: () => <MeterForm form={gone} /> }
+
+export const WithoutItsPictureChecks: StoryObj = {
+  ...WithoutItsPicture,
+  name: 'Fields on a picture that does not load (checks)',
+  tags: ['play', 'phone', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // What the picture says, and the fields one under another
+    expect(await canvas.findByText(alt)).toBeVisible()
+    expect(canvas.queryByRole('button', { name: /^\d: / })).toBeNull()
+    const [tap, reading, serial] = [canvas.getByLabelText(/Gas tap/), canvas.getByLabelText(/Reading/), canvas.getByLabelText(/Serial number/)]
+    expect(reading.getBoundingClientRect().top).toBeGreaterThan(tap.getBoundingClientRect().bottom)
+    expect(serial.getBoundingClientRect().top).toBeGreaterThan(reading.getBoundingClientRect().bottom)
+    await userEvent.type(reading, '12345')
+    await userEvent.type(serial, 'KX-8842')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 12345, serial: 'KX-8842' })])
+  },
+}
+
+// Its names in the visitor's language, and questions asked only while the tap is open: a pin of its own, and one beside the code
+const isOpen = '@form.tap = "open"'
+const changing: PublicForm = {
+  ...formOf(
+    formPage([
+      FieldInput({ source: 'tap' }),
+      ImageOverlay({
+        src: meter,
+        alt,
+        children: [
+          Show({ when: isOpen, children: Pin({ x: 0.5, y: 0.38, width: 0.46, label: Trans({ i18nKey: 'counter' }), children: FieldInput({ source: 'reading' }) }) }),
+          Pin({ x: 0.5, y: 0.66, width: 0.46, label: Trans({ i18nKey: 'plate' }), children: FieldInput({ source: 'serial' }) }),
+          Pin({ x: 0.5, y: 0.86, width: 0.46, label: 'Lock', children: [FieldInput({ source: 'code' }), Show({ when: isOpen, children: FieldInput({ source: 'notes' }) })] }),
+        ],
+      }),
+    ]),
+  ),
+  texts: { locale: 'nl', messages: { counter: 'Teller', plate: 'Serieplaat' } },
+}
+
+export const ChangingPins: StoryObj = { name: 'Numbers that come and go on a picture', globals: { viewport: { value: 'mobile360' } }, render: () => <MeterForm form={changing} /> }
+
+export const ChangingPinsChecks: StoryObj = {
+  ...ChangingPins,
+  name: 'Numbers that come and go on a picture (checks)',
+  tags: ['play', 'phone', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    const pins = () => canvas.getAllByRole('button', { name: /^\d: / }).map((button) => button.getAttribute('aria-label'))
+    const tap = await canvas.findByLabelText('Gas tap')
+    await waitFor(() => expect(pins()).toEqual(['1: Serieplaat', '2: Lock']))
+
+    // A secret answer shows as given, not as what it is, and a question that does not show is not waited for
+    await userEvent.click(canvas.getByRole('button', { name: '2: Lock' }))
+    await userEvent.type(within(await page.findByRole('dialog', { name: '2. Lock' })).getByLabelText('Lock code'), '9911')
+    await userEvent.click(page.getByRole('button', { name: 'Done' }))
+    expect(canvas.getByRole('button', { name: '2: Lock, filled in' })).toHaveTextContent('')
+
+    await userEvent.selectOptions(tap, 'Open')
+    await waitFor(() => expect(pins()).toEqual(['1: Teller', '2: Serieplaat', '3: Lock']))
+    await userEvent.click(canvas.getByRole('button', { name: '2: Serieplaat' }))
+    await userEvent.click(within(await page.findByRole('dialog', { name: '2. Serieplaat' })).getByRole('button', { name: 'Back' }))
+    await page.findByRole('dialog', { name: '1. Teller' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull())
+
+    await userEvent.selectOptions(tap, 'Closed')
+    await waitFor(() => expect(pins()).toEqual(['1: Serieplaat', '2: Lock, filled in']))
   },
 }

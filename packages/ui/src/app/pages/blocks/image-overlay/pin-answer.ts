@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { walkTree, type LayoutNode } from '@protobase/layout'
+import { useHiddenFields } from '../../../create/hidden-fields'
 import { useRecordForm } from '../../../create/record-form'
 
 const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
@@ -11,12 +12,14 @@ const fieldsIn = (pin: LayoutNode) => {
 }
 
 /**
- * What the fields of a pin hold, for its mark on the picture: whether all are given, whether the server or the form
+ * What the fields of a pin that show hold, for its mark on the picture: whether all are given, whether the server or the form
  * refused one, and the value to show in its place where it is one field of a type that reads as it is typed.
  */
 export const usePinAnswer = (pin: LayoutNode, isPlain: (field: string) => boolean) => {
   const form = useRecordForm()
-  const fields = useMemo(() => fieldsIn(pin), [pin])
+  const asked = useMemo(() => fieldsIn(pin), [pin])
+  const hidden = useHiddenFields(pin)
+  const fields = asked.filter((name) => !hidden.includes(name))
   const values = form?.values ?? {}
   const given = fields.length > 0 && fields.every((name) => isGiven(values[name]))
   return { given, refused: fields.some((name) => form?.refused.has(name)), ...(given && fields.length === 1 && isPlain(fields[0]!) && { value: String(values[fields[0]!]) }) }
