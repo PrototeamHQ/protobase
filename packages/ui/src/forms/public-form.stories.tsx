@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type AuthSession, type ProblemError, type PublicForm } from '@protobase/client'
-import { contactRequests, contactRequestsView } from '../../../../docs-examples/forms/contact'
+import { contact as contactTemplate, contactRequests, contactRequestsView } from '../../../../docs-examples/forms/contact'
+import { defaultFormPage, FieldInput, formPage, Section, Show, Step, Steps, type LayoutNode } from '@protobase/layout'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
 
@@ -16,7 +17,9 @@ const signedIn = createStaticSession('story-token', { id: 'story', email: 'story
 const nobody: AuthSession = { ...signedIn, session: async () => undefined }
 
 const view = contactRequestsView.toModel()
-const contact: PublicForm = { ...view.forms![0]!, resource: contactRequests.toModel(), view }
+const { title, thanks, target } = contactTemplate.model
+const formOf = (tree: LayoutNode, fields = target.fields!): PublicForm => ({ name: 'contact', title: title!, thanks, fields, resource: contactRequests.toModel(), view: { ...view, createPage: tree as never } })
+const contact = formOf(defaultFormPage(target.fields!))
 
 const refusal = (status: number, slug: string, detail: string, errors?: ProblemError[]) =>
   new ApiError({ type: `urn:protobase:problem:${slug}`, title: status === 429 ? 'Too Many Requests' : 'Bad Request', status, detail, ...(errors && { errors }) })
@@ -24,10 +27,10 @@ const refusal = (status: number, slug: string, detail: string, errors?: ProblemE
 // The requests the story's form created, for its checks
 const saved: Array<Record<string, unknown>> = []
 
-const ContactForm = ({ submitForm }: { submitForm?: () => Promise<void> }) => {
+const ContactForm = ({ form = contact, submitForm }: { form?: PublicForm; submitForm?: () => Promise<void> }) => {
   const [api] = useState(() => {
     saved.length = 0
-    return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [contact], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
+    return fakeApi({ resources: [contactRequests.toModel()], views: [view], rows: { contact_requests: [] }, forms: [form], afterWrite: (_, row) => void saved.push(row), ...(submitForm && { submitForm }) })
   })
   return (
     <div className="h-screen">
@@ -125,5 +128,55 @@ export const OnAPhoneChecks: StoryObj = {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
     await fill(canvasElement)
     expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+  },
+}
+
+// A layout of the template's own: two fields beside each other, one asked only for a repair, in two steps
+const laidOut = formOf(
+  formPage(
+    Steps({
+      children: [
+        Step({ name: 'you', label: 'You', children: Section({ title: 'How can we reach you?', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'email' })] }) }),
+        Step({ name: 'request', label: 'Your request', children: Section({ title: 'What is it about?', columns: 1, children: [FieldInput({ source: 'topic' }), Show({ when: '@form.topic = "repair"', children: FieldInput({ source: 'message', label: 'What is broken?', required: true }) })] }) }),
+      ],
+    }),
+  ),
+)
+
+export const LaidOut: StoryObj = { name: 'A form with a layout of its own', render: () => <ContactForm form={laidOut} /> }
+
+export const LaidOutOnAPhone: StoryObj = {
+  ...LaidOut,
+  name: 'A form with a layout of its own on a phone',
+  tags: ['play', 'phone'],
+  globals: { viewport: { value: 'mobile360' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // Fields beside each other on a wide screen sit one under another here
+    const [name, email] = [await canvas.findByRole('textbox', { name: 'Your name' }), canvas.getByRole('textbox', { name: 'Email' })]
+    expect(email.getBoundingClientRect().top).toBeGreaterThan(name.getBoundingClientRect().bottom)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+export const LaidOutChecks: StoryObj = {
+  ...LaidOut,
+  name: 'A form with a layout of its own (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada@example.com')
+    // Nothing is sent before the last step; each step has an address of its own, as a link
+    expect(canvas.queryByRole('button', { name: 'Send' })).toBeNull()
+    const next = canvas.getByRole('link', { name: 'Next' })
+    expect(next).toHaveAttribute('href', '/-/forms/contact?step=request')
+    await userEvent.click(next)
+    expect(canvas.queryByRole('textbox', { name: 'What is broken?' })).toBeNull()
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'A repair')
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'What is broken?' }), 'My brakes squeak.')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thanks, we will reply within a day.')
+    expect(saved).toEqual([expect.objectContaining({ name: 'Ada', email: 'ada@example.com', topic: 'repair', message: 'My brakes squeak.' })])
   },
 }

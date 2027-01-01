@@ -3,9 +3,9 @@ import { Hono, type HonoRequest } from 'hono'
 import type { ForeignKey } from './blocking-constraints'
 import type { UpgradeWebSocket } from 'hono/ws'
 import type { JWTPayload } from 'jose'
-import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations, actionReads } from '@protobase/layout'
+import { accountPage, accountPageName, checkDialogs, checkPages, formPage, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type LayoutNode, type ShellSource, type Translations, actionReads } from '@protobase/layout'
 import type { Db } from '@protobase/query'
-import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
+import type { BottomBarSource, FormTemplateDefinition, UserMenuSource } from '@protobase/schema'
 import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, syncStatusPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
@@ -292,6 +292,8 @@ export type CreateAdminInput = {
   subscriptions?: SubscriptionDefinition[]
   /** The compute function of each resource's derived value, by `<resource>.<name>` (see `.derived()`). */
   derived?: Record<string, DerivedCompute>
+  /** The forms people fill in at `/-/forms/<name>` (`formTemplate(...)` exports of the config module). */
+  formTemplates?: FormTemplateDefinition[]
   /** Webhook subscriptions made in the admin app, from `webhooks: {}` (see `WebhooksOptions`). */
   webhooks?: WebhooksOptions
   /** Workflows made in the admin app and run on the app's jobs, from `workflows: {}` (see `WorkflowsOptions`). */
@@ -376,7 +378,7 @@ const declaredRoles = (auth: AdminAuth | undefined, roles: AdminOptions['roles']
 }
 
 /** The admin REST API as a Hono app. It uses only Web APIs, so it runs on Node, Workers and anywhere else Hono does. */
-export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
+export const createAdmin = ({ resources: appResources, views: appViews = [], userTables, pages: appPages = [], dialogs: appDialogs = [], translations, templates = [], documents = [], documentRenderers = [], userMenu, bottomBars = [], shell: appShell, sessionFacts: appFacts = {}, db, authenticate, auth, functions: appFunctions = {}, secret, files: filesOptions, root, events, history: historyOptions, jobs = [], subscriptions = [], formTemplates = [], derived: computes = {}, webhooks: webhooksOptions, workflows: workflowsOptions, realtime, notifications, status, unsubscribe, mailFeedback = false, calls, mobile, app: identity, icons, frames, serverPlugins = [], options = {}, formsDifficulty, commentUsers: givenCommentUsers, verifyToken, upgradeWebSocket, replica, liveAccess, foreignKeys }: CreateAdminInput): Admin => {
   const basePath = options.basePath ?? defaultApiPath
   // Events are delivered, history kept, mentions mailed, AI fields filled and notifications sent by jobs, whose failures the page lists too.
   // Admins list the history as Activity and every comment as Comments.
@@ -425,12 +427,13 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
       dialogs: dialogs.map((entry) => entry.toModel()),
       views: declaredViews,
       documents: declaredDocuments,
+      forms: formTemplates.map(({ model }) => (model.layout ? { ...model, layout: formPage(model.layout as LayoutNode) } : model)),
       shell: joinShells([...(appShell ? [{ shell: appShell.toShellModel(), label: 'The app' }] : []), ...plugged.shells]),
     },
     Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)])),
     dialogOpeners(declaredViews),
   )
-  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels, shell: shellModel } = expanded
+  const { pages: pageModels, account: accountModel, dialogs: dialogModels, views: expandedViews, documents: documentModels, forms: formModels = [], shell: shellModel } = expanded
   const viewModels = withDefaultRecordPages(withDefaultListPages(withDefaultCardTrees(expandedViews, registryModels)))
   checkShell(registry, viewModels, userMenuModel, pageModels.map((entry) => entry.name))
   const bottomBarModels = bottomBars.map((bar) => bar.toBottomBarModel())
@@ -452,6 +455,8 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   for (const [name, fn] of Object.entries(apiFunctions)) checkFunctionPicks(name, fn.options, registry.find)
   for (const warning of parentWarnings(registry)) console.warn(warning)
   const resourceModels = Object.fromEntries(registry.entries.map((entry) => [entry.name, withLookups(entry.model)]))
+  const formTrees = formModels.flatMap((form) => (form.layout ? [{ at: `Form template "${form.name}"`, tree: form.layout as LayoutNode }] : []))
+  const publicFunctions = new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : [])))
   const pageCheck = {
     models: resourceModels,
     // A flow's switch step needs organizations to switch between
@@ -475,23 +480,23 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   checkNavRows(viewModels, pageCheck)
   checkDragFunctions(viewModels, new Set(Object.keys(apiFunctions)))
   checkFrames({ views: viewModels, pages: [...pageModels, accountModel, ...shellTrees(shellModel)], dialogs: dialogModels }, { ...pageCheck, ...(frames && { built: new Set([...Object.keys(frames), ...Object.keys(plugged.frames)]) }) })
-  checkTreeClasses(configTrees({ pages: [...pageModels, accountModel], dialogs: dialogModels, views: viewModels, shell: shellModel }))
-  for (const warning of checkAppShell(shellModel, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions: new Set(Object.entries(apiFunctions).flatMap(([name, fn]) => (fn.options.public ? [name] : []))) })) console.warn(warning)
-  checkLinkHrefs([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], { routes: new Set([...pageModels.map((entry) => entry.name), ...Object.keys(resourceModels)]), schemes: options.linkSchemes ?? [] })
-  checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
+  checkTreeClasses(configTrees({ pages: [...pageModels, accountModel], dialogs: dialogModels, views: viewModels, forms: formModels, shell: shellModel }))
+  for (const warning of checkAppShell(shellModel, { ...pageCheck, dialogs: dialogModels, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions })) console.warn(warning)
+  checkLinkHrefs([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), ...formTrees.map((entry) => ({ at: entry.at, config: entry.tree })), { at: 'The shell', config: shellModel }], { routes: new Set([...pageModels.map((entry) => entry.name), ...Object.keys(resourceModels)]), schemes: options.linkSchemes ?? [] })
+  checkSessionFacts([...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, config: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, config: entry.tree })), ...viewModels.map((view) => ({ at: `View "${view.resource}"`, config: view })), ...formTrees.map((entry) => ({ at: entry.at, config: entry.tree })), { at: 'The shell', config: shellModel }], new Set(Object.keys(plugged.sessionFacts)))
   checkCardTrees(viewModels, pageCheck)
   checkListPages(viewModels)
   checkRecordPages(viewModels, pageCheck)
   checkCreatePages(viewModels, { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)) })
   const documentRegistry = documentModels.length > 0 ? checkDocuments(documentModels, resourceModels, documentRenderers) : undefined
   const textProblems = translationProblems(
-    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...shellTrees(shellModel).map((entry) => ({ at: 'The shell', tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree })))],
+    [...[...pageModels, accountModel].map((entry) => ({ at: `Page "${entry.name}"`, tree: entry.tree })), ...shellTrees(shellModel).map((entry) => ({ at: 'The shell', tree: entry.tree })), ...dialogModels.map((entry) => ({ at: `Dialog "${entry.name}"`, tree: entry.tree })), ...viewModels.flatMap((view) => blockTrees(view).map((tree) => ({ at: `View "${view.resource}" blocks`, tree }))), ...formTrees],
     translations,
   )
   if (textProblems.length > 0) throw new Error(`The app's texts do not cover its layouts:\n${textProblems.map((problem) => `  - ${problem}`).join('\n')}`)
   const labelProblems = checkLabelProblems(registry.entries.map((entry) => entry.model), translations)
   if (labelProblems.length > 0) throw new Error(`The labels of the database checks ask for values the app cannot give:\n${labelProblems.map((problem) => `  - ${problem}`).join('\n')}`)
-  const forms = createFormsRuntime({ registry, views: viewModels, limits: options.roles?.limits ?? [], env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
+  const forms = createFormsRuntime({ registry, templates: formModels, views: viewModels, limits: options.roles?.limits ?? [], check: { ...pageCheck, pages: new Set(pageModels.map((entry) => entry.name)), publicFunctions }, env: globalThis.process?.env ?? {}, ...(secret && { secret }), ...(formsDifficulty && { difficulty: formsDifficulty }) })
   const systemPath = basePath.slice(0, basePath.lastIndexOf('/'))
   if (auth?.mcp && !reservedMcpPaths.includes(systemPath)) {
     const prefix = systemPath || basePath

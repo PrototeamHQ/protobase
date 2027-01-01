@@ -1,5 +1,4 @@
 import type { Db } from '@protobase/query'
-import type { FormModel } from '@protobase/schema'
 import { runCommitChecks, type CommitCheck } from './commit-checks'
 import type { Deps } from './deps'
 import { blockedDelete } from './blocked-delete'
@@ -11,7 +10,7 @@ import { badRequest, HttpProblem } from './problem'
 import { bindingOf, pendingBinding } from './encryption/binding'
 import { encryptedValuesOf, hasEncryptedValues, sealValues } from './encryption/seal-values'
 import { deleteRecord, fetchRecord, restoreRecord, updateRecord, type Shape, type StoredRecord } from './records'
-import { requestAccess, requireOperation, targetFilter, type RequestAccess } from './request-access'
+import { requestAccess, requireOperation, targetFilter, type FilledForm, type RequestAccess } from './request-access'
 import { tenantScope } from './tenant'
 import { actorSettings, sessionActor, wakeDispatch } from './changes/actor'
 import { writeTransaction } from './transactions'
@@ -146,7 +145,7 @@ export const checkBeforeWrite = async (deps: Deps, write: Parameters<WriteCheck>
  * either with a statement timeout, under the order lock when it sets the hand-order field (see `writeOrderLocks`). The
  * caller has already authenticated `session`; `form` is the public form a visitor creates through. A write a declared database check refuses is its 400 (`withDeclaredChecks`).
  */
-export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FormModel): Promise<WriteResult> => {
+export const runWrite = async (given: Deps, entry: Entry, session: Session, request: WriteRequest, form?: FilledForm): Promise<WriteResult> => {
   // In a transaction that is open already, whoever opened it runs the checks before it commits.
   const checks: CommitCheck[] = []
   const deps = given.commitChecks ? given : { ...given, commitChecks: checks }

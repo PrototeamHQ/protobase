@@ -26,7 +26,7 @@ const form = (values: Record<string, unknown>, refused: string[] = []): RecordFo
   fill: () => undefined,
 })
 
-const session: CreateSession = { resource: 'machines', noun: 'Machine', collection: 'Machines', saving: false, onSubmit: () => undefined, onCancel: () => undefined }
+const session: CreateSession = { resource: 'machines', stepPath: (step) => `/machines/new${step === undefined ? '' : `/${step}`}`, noun: 'Machine', collection: 'Machines', saving: false, onSubmit: () => undefined, onCancel: () => undefined }
 
 const drawn = (tree: LayoutNode, { values = {}, url = '/machines/new', inForm = true }: { values?: Record<string, unknown>; url?: string; inForm?: boolean } = {}) => {
   const fetch = vi.fn<typeof globalThis.fetch>()
@@ -37,7 +37,7 @@ const drawn = (tree: LayoutNode, { values = {}, url = '/machines/new', inForm = 
         <Router initialUrl={url}>
           <ToastProvider>
             {inForm ? (
-              <CreateSessionProvider value={session}>
+              <CreateSessionProvider value={{ ...session, step: /^\/machines\/new\/(\w+)/.exec(url)?.[1] }}>
                 <RecordFormProvider value={form(values)}>{node}</RecordFormProvider>
               </CreateSessionProvider>
             ) : (

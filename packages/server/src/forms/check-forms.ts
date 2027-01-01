@@ -1,60 +1,60 @@
-import type { FieldType, FormModel, ViewModel } from '@protobase/schema'
+import { createFormNames, defaultFormPage, type LayoutNode } from '@protobase/layout'
+import { restrictModel, type FormTemplateModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
-import { requiredOnCreate } from '../validate-body'
+import { formFieldProblems, targetFields } from './check-form-fields'
+import { visitorTree, type FormTreeCheck } from './visitor-tree'
 
-/** A public form with the view that declares it. */
-export type DeclaredForm = { form: FormModel; view: ViewModel }
+/** A form template as the server serves it: the fields it asks for, in order, and the tree that lays them out. */
+export type ServedForm = {
+  template: FormTemplateModel
+  fields: string[]
+  /** The target resource, restricted to those fields. */
+  model: ResourceModel
+  /** The target's view, whose names and field hints the form shows. */
+  view: ViewModel
+  tree: LayoutNode
+}
 
-// The fields the create form has an editor for, without a list to pick from or an upload: a visitor can read nothing and
-// upload nothing.
-const plainTypes: readonly FieldType[] = ['text', 'integer', 'bigint', 'decimal', 'boolean', 'date', 'enum', 'currency', 'country']
-
-const fieldErrors = (registry: Registry, { form, view }: DeclaredForm, granted: readonly string[] | undefined) => {
-  const entry = registry.find(view.resource)
-  if (!entry) return []
-  const { model } = entry
-  if (!granted) return [`the anonymous role must grant creating its fields: { '${view.resource}.create': [${form.fields.map((name) => `'${name}'`).join(', ')}] }`]
-  const fields = form.fields.flatMap((name) => {
-    const field = model.fields[name]
-    if (!field) return [`field "${name}" does not exist on ${view.resource}`]
-    if (field.readOnly) return [`field "${name}" is read-only, so nobody fills it in`]
-    if (field.sensitive && !field.encrypted) return [`field "${name}" is sensitive, and a public form takes only encrypted ones of them`]
-    if (field.type === 'relation') return [`field "${name}" is a relation, whose records a visitor cannot read to pick one`]
-    if (field.type === 'file') return [`field "${name}" is a file field, and a visitor cannot upload`]
-    if (!plainTypes.includes(field.type)) return [`field "${name}" is ${field.type}, which a form has no input for`]
-    if (name === model.tenant) return [`field "${name}" is the tenant, which the server sets`]
-    if (!granted.includes(name)) return [`the anonymous role does not create "${name}": add it to { '${view.resource}.create': [...] }`]
-    return []
-  })
-  const sources = entry.source.state.fields ?? {}
-  const missing = Object.values(model.fields)
-    .filter((field) => !field.readOnly && field.name !== model.tenant && !form.fields.includes(field.name))
-    .filter((field) => sources[field.name] && requiredOnCreate(field, sources[field.name]!.schema))
-    .map((field) => `it leaves out "${field.name}", which every create must give, so no submission could be saved`)
-  return [...fields, ...missing]
+export type CheckFormsInput = {
+  registry: Registry
+  /** The templates, each layout already the tree of its page (`formPage`). */
+  templates: readonly FormTemplateModel[]
+  viewOf: (resource: string) => ViewModel
+  /** The fields the anonymous role may create on a resource, or `undefined` when it may not create there. */
+  anonymousCreates: (resource: string) => readonly string[] | undefined
+  check: FormTreeCheck
 }
 
 /**
- * What stops startup about the public forms: a name two forms share, a resource that does not exist, and fields a
- * visitor cannot fill in, the anonymous role does not create, or that leave out a field the create needs. Identical forms
- * on several views of one resource, such as one view built on another, count as one. Returns the forms by name.
+ * The form templates by name, each ready to serve. Throws one error listing what stops startup: a name two templates
+ * share, a resource that does not exist, fields a visitor cannot fill in, the anonymous role does not create, or that
+ * leave out a field the create needs, and a layout a visitor cannot draw.
  */
-export const checkForms = (registry: Registry, declared: readonly DeclaredForm[], anonymousCreates: (resource: string) => readonly string[] | undefined) => {
-  const forms = new Map<string, DeclaredForm>()
+export const checkForms = ({ registry, templates, viewOf, anonymousCreates, check }: CheckFormsInput) => {
+  const forms = new Map<string, ServedForm>()
   const problems: string[] = []
-  for (const item of declared) {
-    const { form, view } = item
-    const where = `View "${view.resource}": form "${form.name}"`
-    const taken = forms.get(form.name)
-    if (taken) {
-      const same = taken.view.resource === view.resource && JSON.stringify(taken.form) === JSON.stringify(form)
-      if (!same) problems.push(`${where}: the name is taken by a form of ${taken.view.resource}; form names are unique across the app`)
+  for (const template of templates) {
+    const { name, target } = template
+    const report = (found: readonly string[]) => problems.push(...found.map((problem) => `Form template "${name}": ${problem}`))
+    if (forms.has(name)) report(['another form template has this name; names are unique across the app'])
+    const entry = registry.find(target.resource)
+    if (!entry) {
+      report([`there is no resource "${target.resource}"`])
       continue
     }
-    forms.set(form.name, item)
-    if (!registry.find(view.resource)) problems.push(`${where}: there is no resource "${view.resource}"`)
-    problems.push(...fieldErrors(registry, item, anonymousCreates(view.resource)).map((problem) => `${where}: ${problem}`))
+    const layout = template.layout as LayoutNode | undefined
+    const granted = anonymousCreates(target.resource)
+    const fields = [...new Set(layout ? createFormNames(layout).inputs : targetFields(entry.model, target, granted ?? []))]
+    if (!granted) {
+      report([`the anonymous role must grant creating its fields: { '${target.resource}.create': [${fields.map((field) => `'${field}'`).join(', ')}] }`])
+      continue
+    }
+    const view = viewOf(target.resource)
+    const model = restrictModel(entry.model, { readableFields: fields, writableFields: { create: fields, update: [] } })
+    const drawn = visitorTree(layout ?? defaultFormPage(fields), view, model, check)
+    report([...formFieldProblems(entry, target, fields, granted), ...(layout ? drawn.problems : [])])
+    forms.set(name, { template, fields, model, view, tree: drawn.tree })
   }
-  if (problems.length > 0) throw new Error(`The public forms cannot be served:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
+  if (problems.length > 0) throw new Error(`The form templates cannot be served:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
   return forms
 }

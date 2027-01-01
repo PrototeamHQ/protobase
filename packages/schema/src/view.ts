@@ -36,7 +36,6 @@ import { navStartErrors } from './nav-start'
 import { createRefs, ref, type FieldRefs, type Ref } from './refs'
 import { actions } from './view-actions'
 import { chartModel, type ChartInput } from './view-chart'
-import { formModel, type FormInput } from './view-form'
 import { columns as listColumns, isListColumn, type ListColumn } from './view-columns'
 import { boardErrors, datesErrors, displayErrors, displayFields, displays } from './view-displays'
 import { FieldView } from './view-field'
@@ -273,17 +272,6 @@ export class ViewBuilder<R extends {
    */
   chart(build: (r: FieldRefs<FieldsOf<R>>) => ChartInput) {
     return this.next({ chart: chartModel(build(this.refs())) })
-  }
-
-  /**
-   * A public form that creates a record of this resource for anyone, signed in or not, at `/-/forms/<name>`: the
-   * `fields` a visitor fills in, the `thanks` shown once it is sent, a `title` (the view's singular name by default) and
-   * how many submissions one client may send `perMinute` (default 5). The `anonymous` role must grant `create` of those
-   * fields; the form is the only way it creates. Each call adds a form. Throws on a name that does not fit an address, no
-   * or repeated fields, or an empty `thanks`. See [Public forms](docs/website/src/content/docs/reference/forms.mdx).
-   */
-  form(build: (r: FieldRefs<FieldsOf<R>>) => FormInput) {
-    return this.next({ forms: [...(this.state.forms ?? []), formModel(build(this.refs()))] })
   }
 
   /**
@@ -539,7 +527,7 @@ export class ViewBuilder<R extends {
     return this.next({ searchesOf: searches })
   }
 
-  /** With the resource's model, also verifies the title and `titleFrom`, search result and list display fields, related column names, a gallery's image, `listOf`, `searchesOf`, the sidebar's `recent` group and `tenant`, and the forms' fields. */
+  /** With the resource's model, also verifies the title and `titleFrom`, search result and list display fields, related column names, a gallery's image, `listOf`, `searchesOf`, and the sidebar's `recent` group and `tenant`. */
   toModel(resource?: ResourceModel): ViewModel {
     const { title, titleFrom, titleBadge, nav, searchResult, list, listOf } = this.state
     if (resource && title !== undefined && !Object.hasOwn(resource.fields, title)) {
@@ -599,10 +587,6 @@ export class ViewBuilder<R extends {
     }
     const searchErrors = resource && this.state.searchesOf ? searchesOfErrors(this.state.searchesOf, resource) : []
     if (searchErrors.length > 0) throw new Error(`View "${this.state.resource}": searchesOf ${searchErrors.join('; ')}`)
-    for (const form of resource ? (this.state.forms ?? []) : []) {
-      const unknown = form.fields.find((name) => !Object.hasOwn(resource!.fields, name))
-      if (unknown !== undefined) throw new Error(`View "${this.state.resource}": form "${form.name}" names field "${unknown}", which the resource does not have`)
-    }
     if (nav?.tenant === 'current' && !list) throw new Error(`View "${this.state.resource}": nav.tenant narrows the opening filter of the list, so the view needs .list(...)`)
     const tenantField = resource?.tenant === undefined ? undefined : resource.fields[resource.tenant]
     if (resource && nav?.tenant === 'current' && !tenantField?.filterable) {

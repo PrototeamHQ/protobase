@@ -56,6 +56,8 @@ export type ModuleApp = {
   assistant?: boolean
   /** Whether the app has API functions, any of which may be a TCP bridge whose tokens are kept in the limits schema. */
   functions?: boolean
+  /** Whether the app has form templates, whose submissions count in the limits schema. */
+  forms?: boolean
   /** Whether the app serves the Supabase-compatible API (`supabaseApi`), whose roles may call only the functions granted to them by name. */
   supabaseApi?: boolean
   /** Whether the app keeps people's consent choices in its own records (`consentRecordsSettings`). */
@@ -83,7 +85,7 @@ export const neededModules = (app: ModuleApp): ModuleTargets => {
   const events = { names: { schema: changesSchema(app.events) }, resources: {} }
   // The rate limits every process shares count sign-ins, public forms, call guests and workflow webhooks; its single-use
   // keys hold MCP approvals, which need sign-in, and the tokens of TCP bridges, which are functions.
-  const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions) || app.views.some((view) => (view.forms ?? []).length > 0)
+  const limits = app.signIn || Boolean(app.calls || app.workflows || app.functions || app.forms)
   return {
     ...(jobs && { jobs: app.openIdProvider ? logoutJobsInput(app.authStore) : noInput }),
     ...(app.models.some((model) => model.recordGrants) && { record_grants: grantInput(app.models, app.authStore) }),

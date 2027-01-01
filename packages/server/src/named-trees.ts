@@ -1,5 +1,5 @@
 import { dialogProblems, expandTrees, structureProblems, treeRegistry, type DialogModel, type DocumentModel, type LayoutNode, type PageModel, type ShellModel, type TreeRegistry } from '@protobase/layout'
-import type { BlockElementModel, LayoutItemModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
+import type { BlockElementModel, FormTemplateModel, LayoutItemModel, ListModel, ResourceModel, ViewModel } from '@protobase/schema'
 import { navEntries, withNavs } from '@protobase/schema/internal'
 import { frameSlots, mapFrameSlots } from './view-frame-slots'
 
@@ -15,6 +15,8 @@ export type ConfigTrees = {
   dialogs: DialogModel[]
   views: ViewModel[]
   documents: DocumentModel[]
+  /** The form templates, each layout already the tree of its page. */
+  forms?: FormTemplateModel[]
   shell: ShellModel
 }
 
@@ -48,6 +50,7 @@ const allTrees = (config: ConfigTrees): LayoutNode[] => [
   ...config.dialogs.map((dialog) => dialog.tree),
   ...config.views.flatMap((view) => [...viewTrees(view.layout), ...navEntries(view).flatMap(({ entry }) => entry.nav?.recent?.row ?? []), ...(view.listPage ? [view.listPage] : []), ...(view.recordPage ? [view.recordPage] : []), ...(view.createPage ? [view.createPage] : []), ...(view.record && 'tree' in view.record ? [view.record.tree] : []), ...cardTrees(view), ...frameSlots(view).map((slot) => slot.element)] as LayoutNode[]),
   ...config.documents.map((document) => document.tree),
+  ...(config.forms ?? []).flatMap((form) => (form.layout ? [form.layout as LayoutNode] : [])),
   ...config.shell.topBar,
   ...(config.shell.topBarEnd ?? []),
   ...config.shell.banner,
@@ -106,6 +109,7 @@ export const expandConfigTrees = (config: ConfigTrees, models: Record<string, Re
     account: page(config.account),
     dialogs: config.dialogs.map(dialog),
     views: config.views.map(view),
+    ...(config.forms && { forms: config.forms.map((entry) => (entry.layout ? { ...entry, layout: expand(`Form template "${entry.name}"`, entry.layout) } : entry)) }),
     documents: config.documents.map((entry) => ({ ...entry, tree: expand(`Document "${entry.name}"`, entry.tree, entry.resource) })),
     shell: {
       ...config.shell,

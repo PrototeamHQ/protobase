@@ -472,7 +472,7 @@ const PublicFormGate = ({ baseUrl, client, children }: Pick<AppProps, 'baseUrl' 
   if (!address) return children
   return (
     <ApiProvider baseUrl={baseUrl} client={client}>
-      <PublicFormPage key={address.name} name={address.name} />
+      <PublicFormPage key={address.name} {...address} />
     </ApiProvider>
   )
 }

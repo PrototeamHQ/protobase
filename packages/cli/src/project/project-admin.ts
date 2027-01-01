@@ -7,7 +7,7 @@ import type { BundleUi } from '../serve/bundle-ui'
 
 /**
  * The admin API of a built project over `db`, as `dev`, `serve` and `worker` run it: its config module's resources,
- * views, pages and subscriptions, and the rest of its config; served from a bundle, the plugins it carries, their field
+ * views, pages, subscriptions and form templates, and the rest of its config; served from a bundle, the plugins it carries, their field
  * types and which icons are the project's own (`protobase dev` passes the project's icons alone). `jobs` are the
  * project's own and the delivery of its events and history. With a `reporter`, every error the API turns into a 500,
  * and every stopped query, goes to the error tracker too, besides the project's `onUnhandledError` or the console. With
@@ -18,7 +18,7 @@ import type { BundleUi } from '../serve/bundle-ui'
  * `blockingForeignKeys`). `report` is what the admin does with an unhandled error.
  */
 export const projectAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi, reporter?: ErrorReporter, upgradeWebSocket?: UpgradeWebSocket, userTables?: UserTables, replica?: ReplicaWatch, liveAccess?: string, foreignKeys?: ForeignKey[]) => {
-  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions } = configExports(project.config)
+  const { resources, views, pages, dialogs, documents, translations, templates, userMenu, bottomBars, shell, subscriptions, formTemplates } = configExports(project.config)
   const unhandled = project.options?.onUnhandledError ?? ((error: unknown) => console.error(error))
   const report = (error: unknown, request?: Request) => {
     reporter?.report(error, request)
@@ -60,6 +60,7 @@ export const projectAdmin = async (project: BuiltProject, db: Db, ui?: BundleUi,
     jobs: project.jobs,
     ...(project.derived && { derived: project.derived }),
     subscriptions,
+    formTemplates,
     ...(ui?.frames && { frames: ui.frames }),
     ...(project.serverPlugins && { serverPlugins: project.serverPlugins }),
     ...(upgradeWebSocket && { upgradeWebSocket }),

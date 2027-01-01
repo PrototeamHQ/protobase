@@ -90,7 +90,6 @@ export type {
   ChartModel,
   GroupChartModel,
   PeriodChartModel,
-  FormModel,
   SaveFeedback,
   PageWidth,
   RecordMode,
@@ -165,7 +164,7 @@ export { membersReader, membersRule } from './record-page'
 export type { FieldView } from './view-field'
 export type { ListColumn } from './view-columns'
 export type { ChartInput, GroupChartInput, PeriodChartInput } from './view-chart'
-export type { FormInput } from './view-form'
+export { formTemplate, type FormTarget, type FormTemplateDefinition, type FormTemplateInput, type FormTemplateModel } from './form-template'
 export { fieldRef, type FieldRefValue } from './field-ref'
 export { enumLabel } from './enum-label'
 export { badgeTones, isBadgeTone, type BadgeTone } from './badge-tones'

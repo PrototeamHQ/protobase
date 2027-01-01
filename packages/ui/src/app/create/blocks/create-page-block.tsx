@@ -11,13 +11,14 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : undefined
 /**
  * The create form's frame around its tree: "New <thing>", Create and Cancel, a failure that belongs to no field, and
  * why the defaults were not read, when they were not. The page at `/<resource>/new` owns what they do, so it draws
- * nowhere else.
+ * nowhere else. A form template's page draws the frame itself.
  */
 export const CreatePageBlock = ({ node, children }: BlockProps) => {
   const session = useCreateSession()
   if (!session) return <Problem>{text('outsideCreate', { type: 'CreatePage' })}</Problem>
   const { title, submit, errorTitle, cancel } = propsOf<CreatePageProps>(node)
-  const { resource: _resource, values: _values, defaultsFailure, count, onCancel, opened: _opened, ...frame } = session
+  if (session.framed === false) return <>{children}</>
+  const { resource: _resource, step: _step, stepPath: _stepPath, framed: _framed, defaultsFailure, count, onCancel, opened: _opened, ...frame } = session
   // The button says how many it makes, when it says it for one and for several
   const button = countedText(submit, count?.value ?? 1)
   return (

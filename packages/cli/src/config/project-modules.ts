@@ -14,8 +14,8 @@ import { hasFunctions, projectJobs, projectNotifications, projectResources, proj
 // `protobase migration` reads without a database.
 
 const models = (config: BuiltProject['config']) => {
-  const { resources, views } = configExports(config)
-  return { models: resources.map((resource) => resource.toModel()), views: views.map((view) => view.toModel()) }
+  const { resources, views, formTemplates } = configExports(config)
+  return { models: resources.map((resource) => resource.toModel()), views: views.map((view) => view.toModel()), forms: formTemplates.length > 0 }
 }
 
 /** The schema modules of the app `project` serves. */
