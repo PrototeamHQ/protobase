@@ -228,9 +228,9 @@ describe('POST /api/v1:batchWrite', () => {
     expect(await refused.json()).toMatchObject({ detail: 'A batch takes at most 1000 operations, not 1001' })
   })
 
-  it('accepts the body as `operations` too', async () => {
+  it('rejects the body as `operations`', async () => {
     const response = await app.request('/api/v1:batchWrite', { method: 'POST', headers: { ...as(1), 'content-type': 'application/json' }, body: JSON.stringify({ operations: [{ op: 'create', resource: 'folders', data: { title: 'alias' } }] }) })
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(400)
   })
 
   it('answers 428 to an update without an ETag, like the single update does', async () => {

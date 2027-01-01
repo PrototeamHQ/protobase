@@ -6,6 +6,9 @@ const fieldOf = ({ type, choices = [] }: Question) => {
   if (type === 'yes_no') return f.boolean()
   if (type === 'date') return f.date()
   if (type === 'choice') return f.enum(choices as [string, ...string[]])
+  if (type === 'photo') return f.file().capture()
+  if (type === 'file') return f.file()
+  if (type === 'signature') return f.file().signature()
   return f.text().max(type === 'text' ? 500 : 10_000)
 }
 

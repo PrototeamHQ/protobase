@@ -508,5 +508,5 @@ export const fakeApi = ({ resources, views = [], pages = [], dialogs, texts, acc
       return { field: params.field, granularity: 'day', timeZone: 'UTC', points: days.map((day) => ({ bucket: `${day}T00:00:00`, count: counts.get(day) ?? 0 })) }
     },
   }
-  return { client: { ...client, ...fakeForms(forms, client.create, submitForm) } as unknown as Client, rows, comments }
+  return { client: { ...client, ...fakeForms(forms, client.create, submitForm), uploadToForm: (_: string, question: string, file: File, options?: UploadOptions) => client.upload('', question, file, options) } as unknown as Client, rows, comments }
 }

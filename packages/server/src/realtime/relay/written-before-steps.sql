@@ -6,7 +6,6 @@ create table if not exists realtime_relay.frames (
   kind text not null check (kind in ('broadcast', 'presence')),
   topic text not null,
   private boolean not null,
-  space text not null default 'topics' check (space in ('topics', 'records')),
   event text,
   payload json,
   bytes bytea,
@@ -26,7 +25,6 @@ create table if not exists realtime_relay.presences (
   ref text not null,
   topic text not null,
   private boolean not null,
-  space text not null default 'topics' check (space in ('topics', 'records')),
   key text not null,
   meta json not null,
   primary key (process, ref)
@@ -37,7 +35,3 @@ create table if not exists realtime_relay.rates (
   second bigint not null,
   count integer not null
 );
-
--- A relay schema written before the record channels gets the column too.
-alter table realtime_relay.frames add column if not exists space text not null default 'topics' check (space in ('topics', 'records'));
-alter table realtime_relay.presences add column if not exists space text not null default 'topics' check (space in ('topics', 'records'));
