@@ -10,6 +10,12 @@ const options: ConvertOptions = { decimal: '.', dateOrder: 'dmy', zone: 'UTC' }
 export const valueAt = (row: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((value, name) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined), row)
 
+/** An id or a cursor as text; undefined for what is none, such as an empty text. */
+export const idText = (value: unknown) => (typeof value === 'number' || (typeof value === 'string' && value !== '') ? String(value) : undefined)
+
+/** A row without an id, which has an empty one among the problems. */
+export const withoutId = ({ sync }: Synced) => ({ key: '', problem: `has no id at "${sync.key.from}"` })
+
 /** A relation to look up: the record whose `matchBy` field holds `value`. */
 export type Lookup = { field: string; matchBy: string; value: unknown }
 
@@ -55,8 +61,7 @@ const timeAt = (row: SyncRow, path: string | undefined) => {
 
 /** The source's id of whoever changed the row last, where it says. */
 export const personIn = ({ changedBy = [] }: SyncDefinition, row: SyncRow) => {
-  const id = changedBy.map((path) => valueAt(row, path)).find((one) => typeof one === 'number' || (typeof one === 'string' && one !== ''))
-  return id === undefined ? undefined : String(id)
+  return changedBy.map((path) => idText(valueAt(row, path))).find((id) => id !== undefined)
 }
 
 // A relation holds the key of its record, so it converts as that.
@@ -67,10 +72,10 @@ const held = (registry: Registry, own: FieldModel): FieldModel => {
 }
 
 /** Fills the resource's fields from a row, dropping what the map leaves out; a value that does not fit its field sets the row aside. */
-export const mapRow = ({ entry, sync }: Synced, registry: Registry, row: SyncRow): Mapped => {
-  const id = valueAt(row, sync.key.from)
-  if (typeof id !== 'string' && typeof id !== 'number') return { key: '', problem: `has no id at "${sync.key.from}"` }
-  const key = String(id)
+export const mapRow = (synced: Synced, registry: Registry, row: SyncRow): Mapped => {
+  const { entry, sync } = synced
+  const key = idText(valueAt(row, sync.key.from))
+  if (key === undefined) return withoutId(synced)
   const values: Record<string, unknown> = {}
   const lookups: Lookup[] = []
   for (const [name, rule] of Object.entries(sync.map)) {

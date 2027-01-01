@@ -4,7 +4,7 @@ import type { SyncRow } from '@protobase/schema'
 import { claim, dueRecords, type Claimed, type Due } from './claim'
 import { confirm } from './confirm'
 import { isHeld, logHeld } from './holding'
-import { valueAt } from './map-row'
+import { idText, valueAt } from './map-row'
 import { nextDue, takeBackStuck } from './pending'
 import { peopleOf, type People } from './people'
 import { onTheWay, putBack, tryAgain } from './put-back'
@@ -53,9 +53,9 @@ const prepare = async (reading: Reading, synced: Synced, due: readonly Due[]): P
 // The source's id of a record it was asked to make.
 const createdId = ({ sync }: Synced, body: unknown) => {
   const at = sync.push!.create!.key
-  const id = valueAt(body, at)
-  if (typeof id !== 'string' && typeof id !== 'number') throw new SourceError('refused', `The answer to a new record has no id at "${at}"`)
-  return String(id)
+  const id = idText(valueAt(body, at))
+  if (id === undefined) throw new SourceError('refused', `The answer to a new record has no id at "${at}"`)
+  return id
 }
 
 // Sends one record's changes; what its relations point to and the source has not got yet waits for that.

@@ -66,6 +66,10 @@ export const sourceValues = async (db: Db, synced: Synced, registry: Registry, v
   return { known, unknown }
 }
 
+/** Whether the resource looks up records of `resource`, so some of its own may wait for one. */
+export const looksUp = ({ entry, sync }: Synced, resource: string) =>
+  Object.entries(sync.map).some(([name, rule]) => typeof rule === 'object' && rule.matchBy !== undefined && field(entry, name).relation!.resource === resource)
+
 /** Fills the relations that waited for a record that has come since: one statement for each relation. */
 export const matchWaiting = async (trx: Db, synced: Synced, registry: Registry) => {
   for (const [name, rule] of Object.entries(synced.sync.map)) {

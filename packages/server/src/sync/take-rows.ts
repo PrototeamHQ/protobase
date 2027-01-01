@@ -3,7 +3,7 @@ import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { actAs, byUser } from './acting'
-import { mapRow, type MappedRow } from './map-row'
+import { idText, mapRow, personIn, valueAt, withoutId, type MappedRow } from './map-row'
 import type { People } from './people'
 import { keepProblems } from './problems'
 import { matchRelations } from './relations'
@@ -130,6 +130,19 @@ export const takeDeleted = async (trx: Db, synced: Synced, taking: Taking, delet
     await sql`update ${synced.table} t set ${at} = now() where ${chosen} and t.${at} is null`.execute(trx)
   })
   await keepNotes(trx, synced, [...keys, ...unfit.map((one) => one.remote_key)], [], [...unfit, ...problems])
+}
+
+/** Takes a page of what the source deleted. A row without an id deletes nothing and is kept among the problems. */
+export const takeDeletes = async (trx: Db, synced: Synced, taking: Taking, given: readonly SyncRow[]) => {
+  const named = given.flatMap((row) => {
+    const key = idText(valueAt(row, synced.sync.key.from))
+    const person = personIn(synced.sync, row)
+    return key === undefined ? [] : [{ key, ...(person !== undefined && { person }) }]
+  })
+  await takeDeleted(trx, synced, taking, named)
+  if (named.length === given.length) return
+  const { key, problem } = withoutId(synced)
+  await keepNotes(trx, synced, [key], [], [{ remote_key: key, problem }])
 }
 
 /** The most of a resource reading everything again may delete, or one record: past it something is wrong with the answer, not the records. */
