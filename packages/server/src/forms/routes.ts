@@ -42,7 +42,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   const find = async (target: string, asked: Omit<FormAsked, 'name'> = {}) => {
     const colon = target.indexOf(':')
     const name = colon < 0 ? target : target.slice(0, colon)
-    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, { name, ...asked }))
+    const form = runtime.forms.get(name) ?? (runtime.source && (await findSourcedForm(deps, runtime.source, { name, ...asked })))
     if (!form) throw notServed(name)
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }

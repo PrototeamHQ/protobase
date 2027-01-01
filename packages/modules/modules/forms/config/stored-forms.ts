@@ -32,18 +32,11 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
   },
   list: async (db, { tenant, about: resource }) => {
     if (!isAboutNow(about, resource ?? null)) return []
-    const { rows } = await sql<{ name: string; title: string }>`
-      select slug as name, name as title from forms.templates t
+    const { rows } = await sql<{ name: string; title: string; access: 'signed_in' | 'public' }>`
+      select slug as name, name as title, access from forms.templates t
       where organization_id = ${tenant} and not archived and ${resource === undefined ? sql`about is null` : sql`about = ${resource}`}
         and exists (select from forms.versions where template_id = t.id)
       order by t.name`.execute(db)
     return rows.map((row) => ({ ...row, creates: 'form_submissions' }))
-  },
-  opens: async (db, asked) => {
-    const { rows } = await sql<{ name: string; about: string | null; versions: string[] }>`
-      select t.slug as name, t.about, array(select id::text from forms.versions where template_id = t.id) as versions from forms.templates t
-      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))})`.execute(db)
-    const open = rows.filter((row) => row.versions.length > 0 && isAboutNow(about, row.about))
-    return asked.filter(({ name, version, about: resource }) => open.some((row) => row.name === name && (version === undefined || row.versions.includes(version)) && (resource === undefined || row.about === resource)))
   },
 })

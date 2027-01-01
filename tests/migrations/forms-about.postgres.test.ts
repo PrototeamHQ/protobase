@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
-import { storedFormsIn } from '../../packages/modules/modules/forms/config/stored-forms'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
@@ -123,16 +122,13 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect((await ann(`form_submissions?filter=${encodeURIComponent(`related(id, form_links.submission_id, (record_key = "${far.id}" AND resource = "companies"))`)}`)).status).toBe(400)
   })
 
-  it('knows which of several names open a form, in one query', async () => {
-    await published('Opened', 'companies')
-    await made('form_templates', { name: 'Unpublished' })
-    const source = storedFormsIn([{ resource: 'companies', label: 'Company', key: 'id' }])
-    const { body: { version } } = await ask('/opened', 'books')
-    const versions = [{ name: 'opened', version }, { name: 'opened', version: '999999' }]
-    expect(await source.opens!(app.database.db, versions)).toEqual([versions[0]])
-    const asked = [{ name: 'opened' }, { name: 'opened', about: 'tags' }, { name: 'unpublished' }, { name: 'van-check' }, { name: 'nope' }]
-    expect(await source.opens!(app.database.db, asked)).toEqual([{ name: 'opened' }, { name: 'van-check' }])
-    expect(await storedFormsIn([]).opens!(app.database.db, [{ name: 'opened' }])).toEqual([])
+  it('is sent to the form it was opened as, or to none', async () => {
+    const template = await published('Changed', 'companies')
+    const company = await made('companies', { name: 'Changed', country_code: 'NL', city: 'Delft' })
+    const { body: { version } } = await ask('/changed', 'books')
+    await app.database.exec(`update forms.templates set about = null where id = ${template.id}`)
+    expect((await ask('/changed', 'books', { version, values: { notes: 'Fine' }, about: `companies/${company.id}` })).status).toBe(404)
+    expect((await ask('/changed', 'books', { version: '999999', values: { notes: 'Fine' } })).status).toBe(404)
   })
 
   it('is checked the same when it is made through the API', async () => {

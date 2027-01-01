@@ -16,13 +16,10 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
   tree: defaultFormPage(questions),
 })
 
-/** The form at `name` of the first source that has it. */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], asked: FormAsked) => {
-  for (const source of sources) {
-    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
-    if (form) return served(asked.name, form)
-  }
-  return undefined
+/** The form of the app's source at the address `asked` for. */
+export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
+  const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
+  return form && served(asked.name, form)
 }
 
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
