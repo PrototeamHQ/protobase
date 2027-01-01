@@ -7,7 +7,7 @@ export const formTemplatesView = view<typeof formTemplates>('form_templates')
   .icon('file-text')
   .recordWidth('full')
   .fields((r) => ({
-    name: r.name.help('What it is called, such as CO reading.'),
+    name: r.name.help('What it is called, such as Inspection.'),
     slug: r.slug.label('Address').help('The last part of its web address. Left empty, it is made from the name.').format('code'),
     thanks: r.thanks.label('Thanks').help('What someone reads once they have sent it.').multiline(),
     access: r.access.label('Who fills it in').help('With Anyone, a visitor without an account can fill it in.')

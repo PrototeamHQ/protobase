@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
-import { seqScansOf } from '../../test-support/query-plans'
+import { largeTable, seqScansOf } from '../../test-support/query-plans'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
-// 20 kinds of form with 1,000 filled in of each, so a plan that reads a whole table shows.
+// 20 kinds of form with 1,000 filled in of each, so a plan that reads a whole table shows. They have 80,000 answers.
 const seed = `
+  ${largeTable('forms.answers', ['organization_id', 'template_id', 'question', 'submission_id', 'text_value', 'choice_value', 'number_value', 'boolean_value'])};
   insert into forms.templates (organization_id, slug, name, thanks) select 'main', 'form-' || g, 'Form ' || g, 'Thanks' from generate_series(1, 20) g;
   insert into forms.versions (organization_id, template_id, number, questions) select 'main', id, 1,
     '[{"key":"co_ppm","label":"CO","type":"number"},{"key":"result","label":"Result","type":"choice"},{"key":"safe","label":"Safe","type":"yes_no"},{"key":"serial","label":"Serial","type":"text"}]' from forms.templates;
