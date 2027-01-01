@@ -10,8 +10,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading an outside syst
     const app = await open({}, { pageSize: 5 })
     for (let n = 0; n < 22; n++) app.crm.create('contacts', { phone: String(n) })
     const pages = () => app.crm.requests.map(({ path }) => path).filter((path) => path.includes('/contacts?order=newest'))
-    // The second page of everything, when the first is taken. Twice, as the runtime itself asks again when a connection it kept is dropped.
-    Object.assign(app.crm.behaviour, { failures: [failure, failure], failsAt: (request: string) => request.includes('/contacts?order=newest') && request.includes('at_id') })
+    // The second page of everything, when the first is taken. Time after time, as the runtime itself asks again over each connection it kept when one is dropped.
+    Object.assign(app.crm.behaviour, { failures: Array.from({ length: 20 }, () => failure), failsAt: (request: string) => request.includes('/contacts?order=newest') && request.includes('at_id') })
     await app.poll()
     expect((await app.stopped()).map((one) => one.resource)).toEqual(['contacts'])
     app.crm.behaviour.failures = []
