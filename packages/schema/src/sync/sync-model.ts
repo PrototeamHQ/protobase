@@ -1,5 +1,5 @@
 import { canConvert } from '../convert/convert-cell'
-import type { FieldModel, ResourceModel } from '../model'
+import type { ResourceModel } from '../model'
 import type { SyncDefinition, SyncModel, SyncRule } from './sync-types'
 
 export const syncModel = ({ source, key, map }: SyncDefinition): SyncModel => ({ source: source.name, label: source.label, key: key.into, fields: Object.keys(map) })
