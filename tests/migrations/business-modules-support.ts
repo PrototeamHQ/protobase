@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { issueToken, startJobs } from '@protobase/server'
+import { Kysely } from 'kysely'
 import { expect } from 'vitest'
 import { buildProject } from '../../packages/cli/src/config/build-project'
 import { loadSourceConfig } from '../../packages/cli/src/config/source-config'
 import { servedAdmin } from '../../packages/cli/src/project/served-admin'
 import { openPostgresDatabase, statementTimeoutMs } from '../../test-support/postgres-database'
+import { watchStatements } from '../../test-support/query-plans'
 import { origin, secret } from '../auth/host-token-support'
 
 const root = path.resolve(import.meta.dirname, '../..')
@@ -18,7 +20,7 @@ const cli = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 export const ofMyCompanies = (field: string) => `related(${field}, people.company_id, (user_id = @user.id))`
 export const roles = {
   admin: ['*'],
-  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*'],
+  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*', 'form_templates.*', 'form_versions.*', 'form_submissions.*', 'form_answers.*', 'form_submission_links.*'],
   customer: [
     { 'companies.read': { filter: ofMyCompanies('id') } },
     { 'invoices.read': { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } },
@@ -32,7 +34,7 @@ export const rolesWithoutCompanies = { ...roles, customer: [] }
 
 const configText = (modules: string) => `
   import { defineConfig } from '@protobase/config'
-  import { contacts, currencies, equipment, financials, products, staff, stock } from '@protobase/modules'
+  import { contacts, currencies, equipment, financials, forms, products, staff, stock } from '@protobase/modules'
   export default defineConfig({
     url: ${JSON.stringify(origin)}, secret: ${JSON.stringify(secret)}, statementTimeoutMs: ${statementTimeoutMs},
     auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer', clerk: 'Clerk' } },
@@ -70,7 +72,9 @@ export const serve = async (modules: string, appRoles?: object) => {
     await database.exec(`insert into auth."user" (id, name, email, email_verified, role) values ('${id}', '${id}', '${id}@example.com', true, '${role}')`)
   }
   const project = await buildProject(await loadSourceConfig(dir, { command: 'serve', readOnly: true, fresh: true }), database)
-  const { admin } = await servedAdmin(project, database.db)
+  // Every statement the app sends is kept, so a test can read the plan Postgres makes for it
+  const statements = watchStatements(database)
+  const { admin } = await servedAdmin(project, new Kysely({ dialect: statements.dialect }))
   // Sending an invoice enqueues its overdue check. No worker runs it, so a sent invoice stays sent.
   const declared = [...project.jobs, ...admin.jobs]
   const jobs = declared.length > 0 ? await startJobs({ db: database.db, jobs: declared, work: false, onError: (error) => { throw error } }) : undefined
@@ -86,5 +90,5 @@ export const serve = async (modules: string, appRoles?: object) => {
       return { status: response.status, bytes, body: response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
     }
   }
-  return { as, database, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }
+  return { as, database, statements, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }
 }
