@@ -15,6 +15,7 @@ const recordset = (synced: Synced, rows: readonly MappedRow[]) =>
 /** Writes what differs of the records that are here, so an unchanged row is no write and no history. */
 export const updateRows = async (trx: Db, synced: Synced, rows: readonly MappedRow[]) => {
   const columns = columnsOf(synced)
+  if (columns.length === 0) return
   const remote = sql.id(synced.remote)
   await sql`update ${synced.table} as t set ${sql.join(columns.map((column) => sql`${column} = v.${column}`))} from ${recordset(synced, rows)}
     where t.${remote} = v.${remote} and (${sql.join(columns.map((column) => sql`t.${column} is distinct from v.${column}`), sql` or `)})`.execute(trx)
