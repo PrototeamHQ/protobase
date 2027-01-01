@@ -68,7 +68,12 @@ export const ChangeAndSave: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const company = await canvas.findByDisplayValue('Acme')
-    expect(canvas.getByRole('link', { name: 'Open Acme' })).toHaveAttribute('href', '/companies/1')
+    const open = canvas.getByRole('link', { name: 'Open Acme' })
+    expect(open).toHaveAttribute('href', '/companies/1')
+    // The open-record arrow keeps its full icon size rather than being squashed by button padding.
+    const arrow = open.querySelector('svg')!.getBoundingClientRect()
+    expect(arrow.width).toBeGreaterThanOrEqual(15)
+    expect(arrow.height).toBeGreaterThanOrEqual(15)
     await userEvent.click(company)
     await userEvent.click(await canvas.findByRole('option', { name: 'Globex' }))
     await waitFor(() => expect(company).toHaveValue('Globex'))
