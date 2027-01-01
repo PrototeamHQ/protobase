@@ -30,13 +30,16 @@ const opensIn = async (deps: Pick<Deps, 'files'>, trx: Kysely<any>, source: Form
   return open
 }
 
+// An address by what it says, as a source may answer with objects of its own
+export const addressOf = ({ name, version, submission, about }: FormAsked) => JSON.stringify([name, version, submission, about])
+
 // Which of the addresses forms of source `index` are listed under open another form: a template of the config, or a form of an
 // earlier source, which `findSourcedForm` asks first
 export const takenOf = async (deps: Pick<Deps, 'files'>, trx: Kysely<any>, { forms, sources }: FormPlaces, index: number, asked: readonly FormAsked[]) => {
-  const taken = new Set(asked.filter(({ name }) => forms.has(name)))
+  const taken = new Set(asked.filter(({ name }) => forms.has(name)).map(addressOf))
   for (const earlier of sources.slice(0, index)) {
-    const open = asked.filter((each) => !taken.has(each))
-    if (open.length > 0) for (const each of await opensIn(deps, trx, earlier, open)) taken.add(each)
+    const open = asked.filter((each) => !taken.has(addressOf(each)))
+    if (open.length > 0) for (const each of await opensIn(deps, trx, earlier, open)) taken.add(addressOf(each))
   }
   return taken
 }
@@ -52,8 +55,8 @@ export const listForms = async (deps: Deps, { forms, sources }: FormPlaces, sess
     for (const [index, source] of sources.entries()) {
       const listed = (await source.list?.(trx, asked)) ?? []
       const places = listed.map(({ name, draft }) => ({ name, ...(draft ? { submission: draft.key } : record && { about: record.resource }) }))
-      const taken = await takenOf(deps, trx, { forms, sources }, index, places)
-      found.push(...listed.filter((_, at) => !taken.has(places[at]!)))
+      const taken = await takenOf(trx, { forms, sources }, index, places)
+      found.push(...listed.filter((_, at) => !taken.has(addressOf(places[at]!))))
     }
     return found
   })
