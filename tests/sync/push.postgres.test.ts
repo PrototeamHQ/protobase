@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
+import { messageOf, walPosition, walSince } from '../../test-support/wal-records'
 import { sqlOf } from './synced-app'
 import { withApp } from './with-app'
 
@@ -45,12 +46,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('sending changes to an o
 
   it('never sends back what a poll brought, and names the sync in the replication message of its writes', async () => {
     const app = await open()
-    await app.all(sqlOf(`select pg_create_logical_replication_slot('sync_actor_' || current_database(), 'test_decoding')`))
+    await app.all(sqlOf('create extension if not exists pg_walinspect'))
+    const start = await walPosition(app.db)
     app.crm.create('contacts', { phone: '1' })
     await app.poll()
-    const messages = await app.all<{ data: string }>(sqlOf(`select data from pg_logical_slot_get_changes('sync_actor_' || current_database(), null, null) where data like 'message:%protobase_actor%'`))
-    await app.all(sqlOf(`select pg_drop_replication_slot('sync_actor_' || current_database())`))
-    expect(messages.map((one) => one.data).join('\n')).toContain('"via":"sync:crm"')
+    const [written] = await app.all<{ xid: string }>(sqlOf(`select ("transaction" % 4294967296)::text as xid from changes.history where "resource" = 'contacts'`))
+    const messages = (await walSince(app.db, start)).flatMap((record) => messageOf(record) ?? []).filter((one) => one.xid === written!.xid && one.prefix === 'protobase_actor')
+    expect(messages.at(-1)?.content).toMatchObject({ id: 'sync:crm', via: 'sync:crm' })
     expect(await app.pending()).toEqual([])
     expect(app.crm.writes()).toEqual([])
   })
