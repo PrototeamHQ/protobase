@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { tableSql } from '../changes/capture-sql'
-import { parseDuration } from '../files/duration'
+import { recheckMs } from './overlap'
 import type { Reading } from './reads'
 import { lockSynced, type Synced } from './synced'
 
@@ -48,11 +48,12 @@ export const prepareReads = async ({ db, client, signal }: Reading, synced: Sync
 
 /** Starts reading everything again when it is time to; whether everything is being read. */
 export const everythingDue = async (db: Db, synced: Synced) => {
-  const { name, sync } = synced
+  const { name } = synced
+  const recheck = recheckMs(synced)
   const { rows: [read] } = await sql<{ since: Date | null; done_at: Date | null }>`select "since", "done_at" from "sync"."reads" where "resource" = ${name} and "read" = 'everything'`.execute(db)
   if (!read?.since) return false
   if (!read.done_at) return true
-  if (sync.recheck === undefined || Date.now() - read.done_at.getTime() < parseDuration(sync.recheck, `Resource "${name}": recheck`)) return false
+  if (recheck === undefined || Date.now() - read.done_at.getTime() < recheck) return false
   await db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
     await sql`delete from "sync"."seen" where "resource" = ${name}`.execute(trx)

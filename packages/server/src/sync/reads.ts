@@ -1,12 +1,12 @@
 import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import type { SyncAsk, SyncPosition, SyncRow } from '@protobase/schema'
-import { parseDuration } from '../files/duration'
 import type { Registry } from '../registry'
 import { actAs } from './acting'
 import { fails, works } from './failing'
 import { valueAt } from './map-row'
 import { nextPlace, type Place } from './next-place'
+import { overlapMs } from './overlap'
 import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
@@ -33,10 +33,8 @@ const asked: Record<ReadName, (synced: Synced, at: SyncPosition) => SyncAsk> = {
   deleted: ({ sync }, at) => sync.deleted!(at),
 }
 
-const positionOf = ({ sync: { source } }: Synced, { since, skip, cursor, last }: Read): SyncPosition => {
-  const overlap = parseDuration(source.overlap ?? '2 minutes', `Sync source "${source.name}" overlap`)
-  return { since: new Date(Math.max(0, since!.getTime() - overlap)), skip, ...(cursor !== null && { cursor }), ...(last && { last }) }
-}
+const positionOf = (synced: Synced, { since, skip, cursor, last }: Read): SyncPosition =>
+  ({ since: new Date(Math.max(0, since!.getTime() - overlapMs(synced))), skip, ...(cursor !== null && { cursor }), ...(last && { last }) })
 
 const rowsIn = ({ sync }: Synced, body: unknown): SyncRow[] => {
   const rows = valueAt(body, sync.rows)
