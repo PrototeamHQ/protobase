@@ -12,7 +12,7 @@ import { requestAccess } from '../request-access'
 import type { Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
-import { findAbout } from './list-forms'
+import { findAbout, type FormSubject } from './list-forms'
 import { statusValue } from './sourced-form'
 import { uploadAnswer } from './upload-answer'
 
@@ -20,6 +20,9 @@ type Sourced = NonNullable<ServedForm['sourced']>
 
 /** A filled-in form, by the key of its record, and the person who opens it. */
 export type SavedForm = { form: ServedForm; sourced: Sourced; entry: Entry; session: Session; key: string }
+
+// Saving gives all the answers anew, so those its editor cannot read would be lost
+const unreadAnswers = () => forbidden('access-denied', 'You may not change this form, as you may not read all its answers')
 
 // The files of its answers as its reader gets them, each with its link, by question
 const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) => {
@@ -29,17 +32,19 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   const key = entry.model.primaryKey[0]!
   const { body } = await listRecords(deps, entry, session, { filter: questions.map(([, of]) => `${key} = ${JSON.stringify(of)}`).join(' OR '), fields: `${key},${files.field}`, page_size: String(questions.length) })
   const found = new Map((body.items as Row[]).map((record) => [String(record[key]), record[files.field]]))
-  return Object.fromEntries(questions.flatMap(([question, of]) => (found.has(of) ? [[question, found.get(of)]] : [])))
+  if (!questions.every(([, of]) => found.has(of))) throw unreadAnswers()
+  return Object.fromEntries(questions.map(([question, of]) => [question, found.get(of)]))
 }
 
 /** Whether someone may save a form unfinished: they have to read it back to go on with it, its photos and signatures too. */
-export const mayFinishLater = async (deps: Deps, { creates, files }: Sourced, session: Session) => {
-  if (!creates.status) return false
-  const reads = async (resource: string) => {
+export const mayFinishLater = async (deps: Deps, { creates, files, reopens }: Sourced, session: Session) => {
+  if (!creates.status || !reopens) return false
+  const reads = async (resource: string, field: string) => {
     const entry = deps.registry.find(resource)
-    return entry !== undefined && (await requestAccess(deps, entry, session)).resolved.operations.read
+    const access = entry && (await requestAccess(deps, entry, session))
+    return access !== undefined && access.resolved.operations.read && Object.hasOwn(access.model.fields, field)
   }
-  return (await reads(creates.resource)) && (!files || (await reads(files.resource)))
+  return (await reads(creates.resource, creates.answers)) && (!files || (await reads(files.resource, files.field)))
 }
 
 // The records it is about. A source that leaves them out would let anyone past the check below
@@ -58,6 +63,7 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   const readable = await readableRecords(deps.db, deps, session, subjects)
   if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
   if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
+  if (!Object.hasOwn(read.record, sourced.creates.answers)) throw unreadAnswers()
   return read
 }
 
@@ -69,13 +75,13 @@ export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { sourced, session, key } = saved
   const { record, etag } = await readToChange(deps, saved)
   const { answers, status } = sourced.creates
-  const [subject] = subjectsOf(sourced)
-  const shownAbout = subject && (await findAbout(deps, session, recordText(subject)))
+  const about: FormSubject[] = []
+  for (const subject of subjectsOf(sourced)) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
   const draft = status !== undefined && record[status.field] === status.draft
   return {
-    ...(shownAbout && { about: shownAbout }),
+    ...(about[0] && { about: about[0] }),
     ...(draft && { drafts: true }),
-    submission: { key, etag, draft, answers: { ...(record[answers] as Record<string, unknown>), ...(await answeredFiles(deps, sourced, session)) } },
+    submission: { key, etag, draft, ...(about.length > 1 && { about }), answers: { ...(record[answers] as Record<string, unknown>), ...(await answeredFiles(deps, sourced, session)) } },
   }
 }
 

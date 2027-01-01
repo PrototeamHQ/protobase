@@ -22,6 +22,7 @@ const documentUrls = async (documents: StoredFiles, fileUrl: FormTools['fileUrl'
  * about records of a resource that is no longer among `about` is not filled in.
  */
 export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
+  reopens: true,
   about: Object.fromEntries(about.map(({ resource, key }) => [resource, key])),
   find: async (db, { name, version, submission, about: resource }, { fileUrl }) => {
     if (submission !== undefined && !isKey(submission)) return

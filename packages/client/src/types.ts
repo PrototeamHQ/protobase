@@ -52,6 +52,8 @@ export type FormSubmission = {
   etag: string
   /** Whether it was saved unfinished; else it was sent. */
   draft: boolean
+  /** The records it is about, when there are several; `about` of the form is the first. */
+  about?: FormAbout[]
   /** Its answers, by question, each as a record's field gives it. */
   answers: Record<string, unknown>
 }
