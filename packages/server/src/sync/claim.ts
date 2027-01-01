@@ -19,13 +19,22 @@ export type Claimed = { changes: Record<string, unknown>; actor: string | null; 
 type Value = { field: string; value: string }
 const byField = (rows: readonly Value[]) => Object.fromEntries(rows.map((row) => [row.field, parseExactJson(row.value)]))
 
-const waiting = ({ pushed }: Synced) => sql`p."state" = 'waiting' and p."next_at" <= now() and p."field" = any(${pushed})`
+const unsent = ({ pushed }: Synced) => sql`p."state" = 'waiting' and p."field" = any(${pushed})`
+const waiting = (synced: Synced) => sql`${unsent(synced)} and p."next_at" <= now()`
 
-/** The records with changes to send, those tried least first. One that is being sent waits its turn, so it is made once and its changes arrive in order. */
+// The changes that may be sent, now or once they are due. A record that is being sent waits its turn, so it is made once and
+// its changes arrive in order; the job that sends it goes on with the rest of it.
+const sendable = (synced: Synced) => sql`"sync"."pending" p join ${synced.table} t on t.${sql.id(synced.key)} = ${keyValue(synced, sql`p."key"`)}
+    where p."resource" = ${synced.name} and ${unsent(synced)} and not exists (select 1 from "sync"."pending" s where s."resource" = p."resource" and s."key" = p."key" and s."state" = 'sending')`
+
+/** The records with changes to send, those tried least first. */
 export const dueRecords = async (db: Db, synced: Synced) =>
-  (await sql<Due>`select p."key", t.${sql.id(synced.remote)}::text as remote_key, (array_agg(p."actor" order by p."changed_at", p."id"))[1] as actor from "sync"."pending" p join ${synced.table} t on t.${sql.id(synced.key)} = ${keyValue(synced, sql`p."key"`)}
-    where p."resource" = ${synced.name} and ${waiting(synced)} and not exists (select 1 from "sync"."pending" s where s."resource" = p."resource" and s."key" = p."key" and s."state" = 'sending')
+  (await sql<Due>`select p."key", t.${sql.id(synced.remote)}::text as remote_key, (array_agg(p."actor" order by p."changed_at", p."id"))[1] as actor from ${sendable(synced)} and p."next_at" <= now()
     group by 1, 2 order by min(p."attempts"), min(p."changed_at") limit ${batch}`.execute(db)).rows
+
+/** When the next change is due, which may have come meanwhile; undefined when none waits for its time. */
+export const nextDue = async (db: Db, synced: Synced) =>
+  (await sql<{ next_at: Date }>`select p."next_at" from ${sendable(synced)} order by p."next_at" limit 1`.execute(db)).rows[0]?.next_at
 
 // Has the rest of a record to make go with its oldest change, as more of that, so one from before its resource sent anything
 // is made whole, and what cannot go yet or is refused waits like any change.

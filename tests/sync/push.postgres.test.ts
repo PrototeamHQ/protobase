@@ -146,4 +146,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('sending changes to an o
     expect(await app.pending()).toEqual([])
     expect((await app.log()).at(-1)).toMatchObject({ event: 'withdrawn', field: 'phone', reason: 'The app no longer sends this field' })
   })
+
+  it('looks no further for a change of a field the app sends no more, before a poll drops it', async () => {
+    const { app, crm, id } = await openWithContact()
+    await app.all(sqlOf(`insert into sync.pending (resource, key, field, old_value, new_value) values ('contacts', '${id}', 'fax', '"1"', '"2"')`))
+    await app.save(id, { phone: '2' })
+    await app.settled()
+    expect(crm.writes().map((one) => one.body)).toEqual([{ phone: '2' }])
+  })
 })

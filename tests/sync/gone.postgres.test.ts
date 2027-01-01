@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
-import { equal, sqlOf } from './synced-app'
+import { equal, sqlOf, type SyncedApp } from './synced-app'
 import { wait, withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('records the source does not list', () => {
-  const { open } = withApp()
+  const { open, openWithContact } = withApp()
 
   it('keeps one that was here before the sync when everything is read first, and deletes it when that is read again', async () => {
     const app = await open({}, { recheck: '1 second' })
@@ -103,5 +103,28 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('records the source does
     await app.poll()
     expect(await app.failing()).toEqual([])
     expect(await app.differences()).toEqual(equal(3))
+  })
+
+  // Polls while somebody's save of the contact is under way, which goes on once the poll waits for it.
+  const pollDuring = async ({ app, id }: { app: SyncedApp; id: number }) => {
+    await app.db.transaction().execute(async (trx) => {
+      await sqlOf(`update contacts set phone = '3' where id = ${id}`).execute(trx)
+      await app.startPoll()
+      const waits = async () => (await app.all(sqlOf(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`))).length
+      await expect.poll(waits, { timeout: 10_000 }).toBe(1)
+      await sqlOf(`update contacts set score = 3 where id = ${id}`).execute(trx)
+    })
+    await app.settled()
+  }
+
+  it.each([{ softDelete: false }, { softDelete: true }])('loses every change of one that is deleted there while it is saved here, soft delete $softDelete', async (options) => {
+    const { app, crm, theirs, id } = await openWithContact({ failsWrites: true }, options)
+    // One that waits already, which both the save and the poll take.
+    await app.save(id, { score: 2 })
+    await app.settled()
+    crm.remove('contacts', theirs.id)
+    await pollDuring({ app, id })
+    expect(await app.pending()).toEqual([])
+    expect((await app.log()).filter((one) => one.event === 'lost').map((one) => [one.field, one.new_value])).toEqual([['phone', '3'], ['score', 3]])
   })
 })

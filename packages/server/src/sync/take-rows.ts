@@ -118,10 +118,13 @@ export const takeNew = async (trx: Db, synced: Synced, taking: Taking, given: re
   await keepNotes(trx, synced, [...fresh.map((row) => row.key), ...unread.map((one) => one.remote_key)], fresh, [...unread, ...unfit, ...refused])
 }
 
-// Changes made here that a deleted record can take no more. Before the record goes, as its trigger would say they were withdrawn.
-const loseChanges = (trx: Db, synced: Synced, chosen: ReturnType<typeof sql>) =>
-  sql`with lost as (delete from "sync"."pending" p using ${synced.table} t where p."resource" = ${synced.name} and p."key" = t.${sql.id(synced.key)}::text and ${chosen} returning p.*)
+// Changes made here that a deleted record can take no more. Before the record goes, as its trigger would say they were withdrawn,
+// but with the record held first, as a save takes them: one under way ends before, and its changes are lost too.
+const loseChanges = async (trx: Db, synced: Synced, chosen: ReturnType<typeof sql>) => {
+  await sql`select 1 from ${synced.table} t where ${chosen} order by t.${sql.id(synced.key)} for update`.execute(trx)
+  await sql`with lost as (delete from "sync"."pending" p using ${synced.table} t where p."resource" = ${synced.name} and p."key" = t.${sql.id(synced.key)}::text and ${chosen} returning p.*)
     ${logging(synced, 'lost', sql`lost p where p."state" <> 'confirmed'`, { reason: sql`'The source deleted the record'` })}`.execute(trx)
+}
 
 /** Deletes records the source deleted, and remembers their ids, so a page read before that brings none back. */
 export const takeDeleted = async (trx: Db, synced: Synced, taking: Taking, deleted: ReadonlyArray<{ key: string; person?: string }>) => {

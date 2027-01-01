@@ -22,6 +22,8 @@ export type AppOptions = {
   softDelete?: boolean
   /** The type of the column that keeps a contact's id of the source. Default text. */
   idAs?: 'integer'
+  /** The type of a contact's own key. Default integer. */
+  keyAs?: 'text'
   /** How the source reads a time, when not as ISO. */
   timeAs?: (at: Date) => string
   /** Whether the app sends notifications: of a source that stopped to `user-admin`. */
@@ -118,7 +120,7 @@ const resources = (url: string, options: AppOptions) => {
   const mine = (field: any) => (push ? field : field.readOnly())
   const plain = resource('contacts').table('contacts')
     .fields({
-      id: f.integer().readOnly().dbDefault(), external_id: (options.idAs === 'integer' ? f.integer() : f.text()).optional().readOnly(), name: f.text().readOnly(), email: mine(f.text().optional()), phone: mine(f.text().optional()), score: mine(f.integer()), company_id: mine(f.relation('companies').optional()),
+      id: (options.keyAs === 'text' ? f.text() : f.integer()).readOnly().dbDefault(), external_id: (options.idAs === 'integer' ? f.integer() : f.text()).optional().readOnly(), name: f.text().readOnly(), email: mine(f.text().optional()), phone: mine(f.text().optional()), score: mine(f.integer()), company_id: mine(f.relation('companies').optional()),
       // Ours alone, which the map does not name.
       note: f.text().optional(), local_status: f.text().dbDefault(), deleted_at: f.timestamp().optional().readOnly(),
     })
@@ -134,8 +136,8 @@ const resources = (url: string, options: AppOptions) => {
   return [contacts, companies]
 }
 
-const tables = ({ idAs = 'text' }: { idAs?: string }) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique, number integer generated always as (id + 1000) stored unique);
-  create table contacts (id integer generated always as identity primary key, external_id ${idAs} unique, name text not null default '', email text, phone text, score integer not null default 1 check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open', deleted_at timestamptz);
+const tables = ({ idAs, keyAs }: AppOptions) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique, number integer generated always as (id + 1000) stored unique);
+  create table contacts (id ${keyAs === 'text' ? `text primary key default 'a/b c%2F,' || gen_random_uuid()` : 'integer generated always as identity primary key'}, external_id ${idAs ?? 'text'} unique, name text not null default '', email text, phone text, score integer not null default 1 check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open', deleted_at timestamptz);
   create index on contacts (company_id);`
 
 /** An app with contacts and companies synced from a mock CRM, on a Postgres database of its own, with its real jobs. */
