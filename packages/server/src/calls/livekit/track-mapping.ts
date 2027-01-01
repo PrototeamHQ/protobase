@@ -21,6 +21,13 @@ export const callSource = (source: TrackSource, type: TrackType): CallTrackSourc
 
 export const liveKitQuality = (quality: CallVideoLayer['quality']) => ({ low: VideoQuality.LOW, medium: VideoQuality.MEDIUM, high: VideoQuality.HIGH })[quality]
 
+export const callQuality = (quality: VideoQuality): CallVideoLayer['quality'][] => {
+  if (quality === VideoQuality.LOW) return ['low']
+  if (quality === VideoQuality.MEDIUM) return ['medium']
+  if (quality === VideoQuality.HIGH) return ['high']
+  return []
+}
+
 const remoteTrack = (member: string, track: TrackInfo): CallRemoteTrack => ({
   sid: track.sid,
   member,

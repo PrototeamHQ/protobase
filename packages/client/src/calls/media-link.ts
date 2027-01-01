@@ -1,15 +1,16 @@
 import type { CallConnection } from './connection-stats'
-import type { CallClientMessage, CallRemoteTrack, CallResume, CallServerMessage, CallTrackSource } from '@protobase/schema/internal'
+import type { CallClientMessage, CallRemoteTrack, CallResume, CallServerMessage, CallSound, CallTrackSource } from '@protobase/schema/internal'
 
 /** A track of another member, with its media once the browser receives it. */
 export type CallTrack = CallRemoteTrack & { track?: MediaStreamTrack }
 
-/** How a published video track is sent: with a media server, simulcast sends it in three sizes the server picks from. */
+/** How a published video track is sent: with a media server, simulcast sends it in two or three sizes the server picks from. */
 export type PublishOptions = { simulcast?: boolean }
 
 /** What a media link is made with: how it talks to Protobase and what it tells the page. */
 export type MediaLinkInput = {
   iceServers: RTCIceServer[]
+  sound?: () => CallSound
   onPathLost?: () => void
   send: (message: CallClientMessage) => void
   onTracks: (tracks: CallTrack[]) => void
@@ -26,6 +27,7 @@ export type MediaLink = {
   /** A message of the server; one at a time, in order. */
   receive: (message: CallServerMessage) => Promise<void>
   publish: (tracks: Partial<Record<CallTrackSource, MediaStreamTrack>>, options?: PublishOptions) => Promise<void>
+  replace: (source: 'microphone' | 'camera', track: MediaStreamTrack) => Promise<void>
   unpublish: (source: CallTrackSource) => Promise<void>
   mute: (source: CallTrackSource, muted: boolean) => void
   restartIce: () => Promise<void>

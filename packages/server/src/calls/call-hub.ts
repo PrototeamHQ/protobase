@@ -97,6 +97,7 @@ export const callHub = ({ store, manyProcesses, report, lobbies }: CallHubOption
 
   const deliver = (call: string, to: string, from: string, body: SignalBody) => {
     const target = ofCall(call).find((local) => local.member === to)
+    if (body.wanted) return target?.link.send({ type: 'wanted', by: from, ...body.wanted })
     target?.link.send({ type: 'signal', from, ...(body.description && { description: body.description }), ...(body.candidate && { candidate: body.candidate }) })
   }
 

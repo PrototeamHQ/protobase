@@ -75,6 +75,32 @@ describe('the size of a call', () => {
 })
 
 describe('signaling in a call', () => {
+  it('passes the sound preference on join and resume, and sends sizes only for admitted video', async () => {
+    const { member } = callHarness()
+    const ann = await member('ann')
+    const rights = { publish: false, sound: 'lowest-delay' as const, hears: (track: { sid: string }) => track.sid !== 'secret' }
+    const bob = await member('bob', { rights })
+    await ann.send({ type: 'join' })
+    await bob.send({ type: 'join' })
+    const joined = bob.last('joined')!
+    expect(joined.sound).toBe('lowest-delay')
+    await ann.send({ type: 'publish', tracks: [
+      { cid: 'cam', kind: 'video', source: 'camera' },
+      { cid: 'secret', kind: 'video', source: 'screen' },
+      { cid: 'mic', kind: 'audio', source: 'microphone' },
+    ] })
+    await bob.send({ type: 'view', sids: ['cam', 'secret', 'mic'], width: 160, height: 90 })
+    await bob.send({ type: 'view', sids: ['cam'], width: 0, height: 0, hidden: true })
+    expect(ann.sent.filter((message) => message.type === 'wanted')).toEqual([
+      { type: 'wanted', by: 'bob', sid: 'cam', height: 90 },
+      { type: 'wanted', by: 'bob', sid: 'cam', height: 0 },
+    ])
+    await bob.closed(1006)
+    const again = await member('bob', { rights })
+    await again.send({ type: 'resume', call: joined.call, participant: joined.participant, tracks: [] })
+    expect(again.last('resumed')?.sound).toBe('lowest-delay')
+  })
+
   it('reaches only a member of the same call, from the member who sent it', async () => {
     const { member } = callHarness()
     const ann = await member('ann')

@@ -57,7 +57,12 @@ describe('the call view with a media server', () => {
   it.concurrent('tells someone who may send nothing that they only listen', async ({ expect }) => {
     const vera = await join(`as=vera&call=${crypto.randomUUID()}&role=listener`)
     await expect.poll(() => notices(vera)).toEqual(['You can only listen in this call.'])
-    expect(await vera.getByRole('button').count()).toBe(0)
+    // A listener can choose a speaker, but has no microphone, camera or sharing controls.
+    await vera.getByRole('button', { name: 'Devices' }).click()
+    const dialog = vera.getByRole('dialog')
+    await dialog.getByRole('combobox', { name: 'Speaker' }).waitFor()
+    expect(await dialog.getByRole('combobox').count()).toBe(1)
+    expect(await vera.getByRole('toolbar', { includeHidden: true }).locator('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))).toEqual(['Devices'])
   })
 
   it.concurrent('shows each person once, by their name', async ({ expect }) => {
