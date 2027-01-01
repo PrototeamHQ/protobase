@@ -34,7 +34,7 @@ export const SyncDialog = ({ onClose, ...props }: SyncDialogProps) => {
   const change = (of: Side, who: string, verb: string, at: string | null, before: unknown, after: unknown): SideChange => ({ side: of, who, verb, ...(at !== null && { at }), fields: [{ name: item.field, label, before: show(before) || '—', after: show(after) || '—' }] })
   const changes = [
     change('mine', author, text('changedHere'), item.changed_at, item.old_value, item.new_value),
-    ...(item.source_at === null && !choosesSide ? [] : [change('theirs', item.source_by ?? source, text('changedThere', { source }), item.source_at, item.old_value, item.source_value)]),
+    ...(item.state !== 'conflict' && item.source_at === null ? [] : [change('theirs', item.source_by ?? source, text('changedThere', { source }), item.source_at, item.old_value, item.source_value)]),
   ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
   return (
     <ResponsiveDialog

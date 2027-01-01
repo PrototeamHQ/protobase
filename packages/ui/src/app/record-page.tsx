@@ -411,7 +411,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
       </Button>
       {leavesForm && (
         // Cancel drops the changes when it leaves the form here, not when it opens the record in another tab
-        <AppLink to={readAddress} className={cn(buttonClass(), 'max-md:min-h-11 md:w-full')} onClick={(event) => inApp(event) && editor.discard()}>
+        <AppLink to={readAddress} className={cn(buttonClass(), 'max-md:min-h-11 md:w-full')} onClick={(event) => inApp(event) && synced.discard()}>
           {text('cancel')}
         </AppLink>
       )}
@@ -515,7 +515,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             <span>{text('unsavedKept')}</span>
             <span className="flex gap-2">
               <AppLink to={editAddress} className={buttonClass({ size: 'sm' })}>{text('continueEditing')}</AppLink>
-              <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
+              <Button size="sm" onClick={synced.discard}>{text('discard')}</Button>
             </span>
           </div>
         )}
@@ -524,7 +524,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             <span>{text('unsavedRestored')}</span>
             <span className="flex gap-2">
               <Button size="sm" onClick={editor.dismissRestored}>{text('keep')}</Button>
-              <Button size="sm" onClick={editor.discard}>{text('discard')}</Button>
+              <Button size="sm" onClick={synced.discard}>{text('discard')}</Button>
             </span>
           </div>
         )}

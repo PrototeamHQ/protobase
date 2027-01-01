@@ -13,5 +13,5 @@ export const useSides = (items: ReadonlyMap<string, SyncItem>) => {
   const sideOf = (name: string): Side => (theirs[name] !== undefined && theirs[name] === items.get(name)?.changed_at ? 'theirs' : 'mine')
   const choose = (name: string, side: Side) =>
     setTheirs(({ [name]: _, ...others }) => (side === 'theirs' ? { ...others, [name]: items.get(name)!.changed_at } : others))
-  return { sideOf, choose }
+  return { sideOf, choose, reset: () => setTheirs({}) }
 }

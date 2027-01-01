@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createStaticSession, type RecordSync, type SyncItem } from '@protobase/client'
+import { ApiError, createStaticSession, type Client, type RecordSync, type SyncItem } from '@protobase/client'
 import { f, l, resource, syncSource, view } from '@protobase/schema'
 import { App } from './app'
 import { fakeApi } from './testing/fake-api'
@@ -24,6 +24,7 @@ const contacts = resource('contacts')
 const contactsView = view<typeof contacts>('contacts').title((r) => r.name).icon('users').names({ singular: 'Contact', plural: 'Contacts' }).list((r) => ({ columns: [r.name] }))
 const plain = contactsView.layout((r) => [l.section('Contact', [r.name, r.score, r.phone])])
 const grouped = contactsView.layout((r) => [l.section('Contact', [r.name]), l.group('More', [l.section('Rating', [r.score])], { collapsed: true }), l.group('Other', [l.section('Reach', [r.phone])], { collapsed: true })])
+const readFirst = contactsView.recordMode('read').layout((r) => [l.section('Contact', [r.name, r.score, r.phone])])
 const factsView = contactsView.recordMode('read').fields((r) => ({ score: r.score.icon('star') })).layout((r) => [l.section('Contact', [r.score, r.phone], { presentation: 'facts' })])
 
 const change = (field: string, values: Partial<SyncItem>): SyncItem => ({
@@ -34,17 +35,22 @@ const conflict = change('score', {})
 const phoneConflict = change('phone', { old_value: '1', new_value: '020 555 6666', source_value: '020 555 1111' })
 const refused = change('score', { state: 'failed', refusal: 'invalid', reason: 'Score must be between 0 and 100', new_value: 500, source_value: 47, source_by: null, source_at: null })
 
-type Props = { items: SyncItem[]; shownAs?: typeof plain; reader?: 'ada' | 'eve'; mayEdit?: boolean; more?: Partial<RecordSync>; choices?: (all: unknown[]) => void }
+type Props = { items: SyncItem[]; shownAs?: typeof plain; reader?: 'ada' | 'eve'; mayEdit?: boolean; more?: Partial<RecordSync>; choices?: (all: unknown[]) => void; connect?: (client: Client) => void }
 
-const Contact = ({ items, shownAs = plain, reader = 'ada', mayEdit = true, more, choices }: Props) => {
+const Contact = ({ items, shownAs = plain, reader = 'ada', mayEdit = true, more, choices, connect }: Props) => {
   const [client] = useState(() => {
     const values = Object.fromEntries(items.map((item) => [item.field, item.new_value]))
     const { client: api } = fakeApi({
       resources: [contacts.toModel()], views: [shownAs.toModel()], rows: { contacts: [{ id: 1, external_id: 'c1', name: 'Grace Hopper', score: 47, phone: '1', ...values }] },
       permissions: { contacts: { read: true, create: false, update: mayEdit, delete: false, conditional: [] } },
+      // The app's own rule
+      beforeWrite: (_resource, row) => {
+        if (Number(row.score) > 1000) throw new ApiError({ type: 'urn:protobase:problem:invalid-record', title: 'Bad Request', status: 400, errors: [{ field: 'score', code: 'too_big', message: 'At most 1000' }] })
+      },
     })
     const sync = fakeSync(api, { source: 'crm', held: false, in_source: true, items, ...more })
     choices?.(sync.choices)
+    connect?.(sync.client)
     return sync.client
   })
   return (
@@ -55,6 +61,7 @@ const Contact = ({ items, shownAs = plain, reader = 'ada', mayEdit = true, more,
 }
 
 let made: unknown[] = []
+let elsewhere: Client
 const keep = (all: unknown[]) => { made = all }
 const body = () => within(document.body)
 const score = () => body().findByRole<HTMLInputElement>('textbox', { name: 'Score' })
@@ -104,6 +111,86 @@ export const TypingChoosesMine: StoryObj = {
     await userEvent.click(body().getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(made).toEqual([{ keep: { score: 'ours' } }]))
     expect(await score()).toHaveValue('43')
+  },
+}
+
+/** A side shown goes back to one's own value once someone else settles the field, as there is no sign any more to change it with. */
+export const SettledElsewhere: StoryObj = {
+  tags: ['play'],
+  // One is on its way, so the page looks again by itself.
+  render: () => <Contact items={[conflict, { ...phoneConflict, state: 'waiting' }]} connect={(client) => { elsewhere = client }} />,
+  play: async () => {
+    const menu = await openMenu('Score: also changed in CRM')
+    await userEvent.click(menu.getByRole('button', { name: 'CRM' }))
+    await userEvent.keyboard('{Escape}')
+    expect(await score()).toHaveValue('71')
+    await elsewhere.settle('contacts', '1', { keep: { score: 'ours' } })
+    await body().findByRole('button', { name: 'Score: not in CRM yet' }, { timeout: 8000 })
+    expect(await score()).toHaveValue('55')
+  },
+}
+
+/** Cancel drops the side that was chosen with the rest of the form, so it is not saved later. */
+export const CancelDropsTheSide: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact shownAs={readFirst} items={[conflict]} />,
+  play: async () => {
+    await userEvent.click(await body().findByRole('link', { name: 'Edit' }))
+    const menu = await openMenu('Score: also changed in CRM')
+    await userEvent.click(menu.getByRole('button', { name: 'CRM' }))
+    await userEvent.keyboard('{Escape}')
+    expect(await score()).toHaveValue('71')
+    await userEvent.click(body().getByRole('link', { name: 'Cancel' }))
+    await userEvent.click(await body().findByRole('link', { name: 'Edit' }))
+    expect(await score()).toHaveValue('55')
+  },
+}
+
+/** A save of a field nothing waited for shows at once that it is on its way. */
+export const Saved: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact items={[]} />,
+  play: async () => {
+    await userEvent.clear(await score())
+    await userEvent.type(await score(), '48')
+    await userEvent.click(body().getByRole('button', { name: 'Save' }))
+    expect(await body().findByRole('button', { name: 'Score: not in CRM yet' })).toBeVisible()
+  },
+}
+
+/** The app's own problem with a value goes with the value. */
+export const RevertedAfterAnError: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact items={[refused]} />,
+  play: async () => {
+    await body().findByRole('button', { name: 'Score: not saved in CRM' })
+    await userEvent.clear(await score())
+    await userEvent.type(await score(), '5000')
+    await userEvent.click(body().getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect(await score()).toBeInvalid())
+    const menu = await openMenu('Score: not saved in CRM')
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Revert value' }))
+    await waitFor(async () => expect(await score()).toHaveValue('47'))
+    expect(await score()).toBeValid()
+  },
+}
+
+/** A refused value that is corrected is sent by the save alone. Where the other system changed the field too, it asks which value stays. */
+export const Corrected: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact items={[refused, change('phone', { state: 'failed', refusal: 'invalid', old_value: '1', new_value: 'none', source_value: '020 555 1111' })]} choices={keep} />,
+  play: async () => {
+    await body().findByRole('button', { name: 'Score: not saved in CRM' })
+    await userEvent.clear(await score())
+    await userEvent.type(await score(), '90')
+    const phone = body().getByRole('textbox', { name: 'Phone' })
+    await userEvent.clear(phone)
+    await userEvent.type(phone, '020 555 6666')
+    await userEvent.click(body().getByRole('button', { name: 'Save' }))
+    expect(await body().findByRole('button', { name: 'Score: not in CRM yet' })).toBeVisible()
+    expect(body().getByRole('button', { name: 'Phone: also changed in CRM' })).toBeVisible()
+    expect(await score()).toHaveValue('90')
+    expect(made).toEqual([])
   },
 }
 
@@ -162,13 +249,17 @@ export const SomeoneElseChooses: StoryObj = {
 /** Whoever may not change the field reads what happened, and has nothing to choose. */
 export const ReadOnly: StoryObj = {
   tags: ['play'],
-  render: () => <Contact reader="eve" mayEdit={false} items={[conflict]} />,
+  render: () => <Contact reader="eve" mayEdit={false} items={[conflict, { ...phoneConflict, source_at: null }]} />,
   play: async () => {
     await userEvent.click(await body().findByRole('button', { name: 'Score: also changed in CRM' }))
     const dialog = within(await body().findByRole('dialog', { name: 'Score: also changed in CRM' }))
     expect(dialog.getByText('You may not change this field, so someone else has to choose.')).toBeVisible()
     expect(dialog.queryByRole('radio')).toBeNull()
     expect(dialog.getAllByRole('listitem')).toHaveLength(2)
+    await userEvent.click(dialog.getAllByRole('button', { name: 'Close' })[0]!)
+    await userEvent.click(body().getByRole('button', { name: 'Phone: also changed in CRM' }))
+    const undated = within(await body().findByRole('dialog', { name: 'Phone: also changed in CRM' }))
+    expect(undated.getAllByRole('listitem')).toHaveLength(2)
   },
 }
 
@@ -193,6 +284,31 @@ export const NotThereYet: StoryObj = {
     const menu = await openMenu('Score: not saved in CRM')
     expect(menu.queryByRole('group', { name: 'Value in the field' })).toBeNull()
     expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Ignore', 'What happened'])
+  },
+}
+
+const gone = { ...refused, refusal: 'gone' as const, reason: null }
+
+/** A record the other system no longer has gives no value to go back to either. */
+export const Gone: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact items={[gone]} />,
+  play: async () => {
+    const menu = await openMenu('Score: not saved in CRM')
+    expect(menu.getByText('CRM no longer has this record, so the value saved earlier is not there.')).toBeVisible()
+    expect(menu.queryByRole('group', { name: 'Value in the field' })).toBeNull()
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Ignore', 'What happened'])
+  },
+}
+
+/** Nor does it for someone else, who reads what happened. */
+export const GoneForSomeoneElse: StoryObj = {
+  tags: ['play'],
+  render: () => <Contact reader="eve" items={[gone]} />,
+  play: async () => {
+    await userEvent.click(await body().findByRole('button', { name: 'Score: not saved in CRM' }))
+    const dialog = within(await body().findByRole('dialog', { name: 'Score: not saved in CRM' }))
+    expect(dialog.queryByRole('button', { name: 'Revert value' })).toBeNull()
   },
 }
 

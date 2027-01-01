@@ -161,6 +161,7 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     change,
     save,
     dirty,
+    isChanged: (name: string) => changed.some(([other]) => other === name),
     /** Whether anything else than these fields changed. */
     dirtyBeside: (names: readonly string[]) => changed.some(([name]) => !names.includes(name)) || Boolean(lines?.dirty),
     discard,
@@ -178,6 +179,7 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
     rejections,
     keepMine: (name: string) => setConflicts((current) => without(current, name)),
     useTheirs: (name: string) => {
+      setErrors((current) => without(current, name))
       setConflicts((current) => without(current, name))
       setDraft((current) => without(current, name))
     },

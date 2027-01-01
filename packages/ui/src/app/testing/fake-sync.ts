@@ -1,8 +1,8 @@
-import type { Client, RecordSync } from '@protobase/client'
+import type { Client, RecordSync, SyncItem } from '@protobase/client'
 
 type Choice = Parameters<Client['settle']>[2]
 
-/** A fake API whose one synced record has changes its source does not have yet (`start`), which settling changes as the server does; `choices` are the ones made. */
+/** A fake API whose one synced record has changes its source does not have yet (`start`), which saving and settling change as the server does; `choices` are the ones made. */
 export const fakeSync = (client: Client, start: RecordSync) => {
   let sync = start
   const choices: Choice[] = []
@@ -15,5 +15,18 @@ export const fakeSync = (client: Client, start: RecordSync) => {
     sync = { ...sync, items }
     return sync
   }
-  return { choices, client: { ...client, recordSync: async () => sync, settle } }
+  // A refused value saved anew waits to be sent, or is a conflict when the source changed the field since.
+  const saved = (item: SyncItem, value: unknown): SyncItem => ({
+    ...item, new_value: value, ignored: false, changed_at: new Date().toISOString(), ...(item.state === 'failed' && { state: item.source_at === null ? 'waiting' : 'conflict', refusal: null, reason: null }),
+  })
+  const update: Client['update'] = async (resource, key, patch, etag) => {
+    const record = await client.update(resource, key, patch, etag)
+    const known = sync.items.map((item) => (Object.hasOwn(patch, item.field) ? saved(item, (patch as Record<string, unknown>)[item.field]) : item))
+    const fresh = Object.entries(patch).filter(([field]) => !known.some((item) => item.field === field)).map(([field, value]): SyncItem => ({
+      field, state: 'waiting', refusal: null, reason: null, ignored: false, old_value: null, new_value: value, source_value: null, changed_by: null, changed_at: new Date().toISOString(), source_by: null, source_at: null,
+    }))
+    sync = { ...sync, items: [...known, ...fresh] }
+    return record
+  }
+  return { choices, client: { ...client, recordSync: async () => sync, settle, update } }
 }

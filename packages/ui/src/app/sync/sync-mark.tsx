@@ -37,10 +37,10 @@ export const SyncMark = ({ choice, canChoose, ...dialog }: Props) => {
           heading={
             <>
               <p>{whatHappened(item, dialog)}</p>
-              {inSource && item.refusal !== 'gone' && (
-                <p className="mt-2">
+              {inSource && (
+                <div className="mt-2">
                   <Segmented label={text('valueShown')} value={choice.side} options={[{ value: 'mine', label: text('mine') }, { value: 'theirs', label: source }]} onChange={choice.onSide} />
-                </p>
+                </div>
               )}
             </>
           }
