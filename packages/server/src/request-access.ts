@@ -1,5 +1,6 @@
 import { recordFilter } from './record-grants/predicate'
 import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, type CheckedFilter, type FieldModel, type FilterExpr, type ResolvedAccess, type ResourceModel } from '@protobase/schema'
+import { roleDecision } from '@protobase/schema/internal'
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
 import { checkedFilter } from './filter-input'
@@ -261,7 +262,8 @@ export const recordDecision = async (access: RequestAccess, operation: AccessAct
   const stored = record && maskEncrypted(full, record)
   const context = ruleContext(session, entry, deps)
   if (roleOnly) delete context.recordFilter
-  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...context, model: full, operation, record: stored }, stored, input)
+  const asked = { user: { id: session.user.id, roles: session.user.roles }, ...context, model: full }
+  const result = await rule({ ...asked, operation, record: stored, byRole: roleDecision(full, deps.accessOptions, asked) }, stored, input)
   if (typeof result === 'boolean') return result
   return asFilter(access, result, operation)
 }

@@ -210,6 +210,7 @@ export type { CheckOptions, EvaluateOptions, FilterLimits, FilterParse, CheckRes
 export {
   defineRoles,
   anonymousRole,
+  byRole,
   rule,
   pickView,
   resolveAccess,

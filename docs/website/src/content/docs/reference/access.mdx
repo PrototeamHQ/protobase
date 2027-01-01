@@ -372,6 +372,20 @@ A list cannot run such a rule on each row without breaking its pages and counts,
 
 <gap>A resource whose read rule reads the record cannot be listed because declaring a row filter as the rule's list form is not implemented.</gap> <gap>A rollup of a readable record counts and adds up related records that their read rule or row filter hides because rollups are not computed per caller.</gap> These rules apply to `/api/v1` and what is built on it; `/api/sb/rest/v1` and its realtime use the tables' grants and RLS policies only.
 
+## Rules that build on the roles
+
+A resource with a rule of its own no longer follows what the roles grant on it. `byRole()` is the rule an operation without one follows, so a resource can narrow that grant without naming the roles, as a [module](/reference/app-modules/) has to. `byRole('create')` asks for another operation than the one decided:
+
+```ts
+.access({
+  // Who reads reports reads those sent, and their own drafts
+  read: byRole().and((ctx) => where.or(where.eq('status', 'sent'), where.eq('author_id', ctx.user.id))),
+  // Who makes reports changes their own drafts, and who updates reports those sent
+  update: byRole('create').and((ctx, row) => row.status === 'draft' && row.author_id === ctx.user.id)
+    .or(byRole('update').and((_, row) => row.status === 'sent')),
+})
+```
+
 ## Restricted model and row filters
 
 [`resolveAccess`](/api/schema/functions/resolveaccess/) returns everything a request may do. Use [`restrictModel(model, access)`](/api/schema/functions/restrictmodel/) for everything user-facing (checking filters and sorts, queries, OpenAPI, `/meta`): hidden fields are gone, so they cannot be referenced, searched, sorted or leaked. Key columns always stay, because records are addressed by them.

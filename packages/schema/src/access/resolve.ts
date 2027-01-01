@@ -104,13 +104,20 @@ const anonymousCaller = (options: ResolveOptions, user: AccessUser | undefined) 
 
 // Without a rule, the options decide: a boolean, or the capability check when roles are configured, which is all an
 // anonymous caller gets.
-const ruleFor = (source: AccessSource, model: ResourceModel, operation: AccessAction, options: ResolveOptions, anonymous = false): AccessFn | boolean => {
-  const explicit = explicitRule(source, operation)
-  if (explicit) return explicit
+const ruleFor = (source: AccessSource, model: ResourceModel, operation: AccessAction, options: ResolveOptions, anonymous = false): AccessFn | boolean =>
+  explicitRule(source, operation) ?? roleRule(model, operation, options, anonymous)
+
+const roleRule = (model: ResourceModel, operation: AccessAction, options: ResolveOptions, anonymous = false): AccessFn | boolean => {
   if (anonymous) return options.roles!.can(capabilityOf(model, operation))
   if (options.defaultAccess) return options.defaultAccess === 'allow'
   if (!options.roles) return true
   return options.roles.can(capabilityOf(model, operation))
+}
+
+/** `AccessContext.byRole`: what the options give `ctx.user` on `model` where the resource has no rule of its own. */
+export const roleDecision = (model: ResourceModel, options: ResolveOptions, ctx: AccessContext): NonNullable<AccessContext['byRole']> => (operation) => {
+  const rule = roleRule(model, operation, options, anonymousCaller(options, ctx.user))
+  return typeof rule === 'boolean' ? rule : rule({ ...ctx, model, operation })
 }
 
 // Filters from access rules are trusted, so they may use columns that are not `filterable` for users. An encrypted field
@@ -190,7 +197,7 @@ export const resolveAccess = async (
       allowed.list = allowed.read
       continue
     }
-    const context = { ...ctx, model, operation }
+    const context = { ...ctx, model, operation, byRole: roleDecision(model, options, ctx) }
     const rule = beyondTenant && !explicitRule(source, operation) ? true : ruleFor(source, model, operation, options, anonymous)
     const decision = typeof rule === 'boolean' ? rule : await decide(rule, context)
     // An explicit rule may allow anyone, so an anonymous caller's capability, with its row filter, is ANDed in.
@@ -281,7 +288,7 @@ export const checkRecord = async (
   const found = ruleFor(source, model, operation, options, anonymous)
   const rule = anonymous && explicitRule(source, operation) ? options.roles!.can(capabilityOf(model, operation)).and(found as AccessFn) : found
   if (typeof rule === 'boolean') return rule
-  const result = normalize(await rule({ ...ctx, model, operation, record }, record, input))
+  const result = normalize(await rule({ ...ctx, model, operation, record, byRole: roleDecision(model, options, ctx) }, record, input))
   if (typeof result === 'boolean') return result
   const subject = operation === 'create' ? input : record
   if (!subject) throw new Error(`Checking a ${operation} filter for "${model.name}" needs ${operation === 'create' ? 'the input' : 'the record'}`)

@@ -7,7 +7,7 @@ import { restrictModel } from './restrict'
 import { accessWarnings, checkRecord, fieldsUsedBy, resolveAccess } from './resolve'
 import { defineRoles } from './roles'
 import { pickView } from './pick-view'
-import { rule } from './rule'
+import { byRole, rule } from './rule'
 
 const orders = (rules: Parameters<ReturnType<typeof base>['access']>[0] = {}) => base().access(rules)
 const base = () =>
@@ -390,5 +390,26 @@ describe('restrictModel', () => {
     expect(Object.keys(restricted.fields)).toEqual(['id', 'status'])
     expect(restricted.owner).toBeUndefined()
     expect(restricted.primaryKey).toEqual(['id'])
+  })
+})
+
+describe('byRole()', () => {
+  const roles = defineRoles<'orders'>({ sales: ['orders.read.own', 'orders.create'], lead: ['orders.read', 'orders.update'], guest: [] })
+  const source = orders({
+    read: byRole().and(() => where.eq('status', 'paid')),
+    update: byRole('create').and((_, row) => row!.status === 'draft').or(byRole().and((_, row) => row!.status === 'paid')),
+  })
+  const access = (role: string) => resolveAccess(source, user(7, role), { roles })
+
+  it('narrows what the roles grant, with their own rows, and opens nothing to a role without it', async () => {
+    expect((await access('sales')).rowFilter.read).toMatchObject({ kind: 'and', args: [{ field: { name: 'ownerId' } }, { field: { name: 'status' } }] })
+    expect((await access('lead')).rowFilter.read).toMatchObject({ field: { name: 'status' } })
+    expect((await access('guest')).operations).toMatchObject({ read: false, list: false, update: false })
+  })
+
+  it('asks for another operation than the one decided, and is what an operation without a rule gets where there are no roles', async () => {
+    const updates = (role: string, status: string, options: object = { roles }) => checkRecord(source, user(7, role), 'update', { status }, undefined, options)
+    expect(await Promise.all([updates('sales', 'draft'), updates('sales', 'paid'), updates('lead', 'paid'), updates('lead', 'draft')])).toEqual([true, false, true, false])
+    expect([await updates('lead', 'draft', {}), await updates('lead', 'draft', { defaultAccess: 'deny' })]).toEqual([true, false])
   })
 })
