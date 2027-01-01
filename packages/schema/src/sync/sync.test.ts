@@ -5,8 +5,9 @@ const crm = syncSource({ name: 'crm', label: 'CRM', url: 'https://crm.test', eve
 
 const contacts = (map: Record<string, SyncRule>, into = 'external_id', push?: SyncPush) =>
   resource('contacts').table('contacts')
-    .fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), email: f.text().optional().readOnly(), note: f.text().optional(), photo: f.file().optional().readOnly(), secret: f.text().optional().readOnly().sensitive() })
+    .fields({ id: f.integer().readOnly(), external_id: f.text().optional().readOnly(), email: f.text().optional().readOnly(), note: f.text().optional(), photo: f.file().optional().readOnly(), secret: f.text().optional().readOnly().sensitive(), twice: f.integer().optional().formula('id * 2'), place: f.relation('places').columns(['land', 'code']).optional().readOnly(), deleted_at: f.timestamp().optional().readOnly() })
     .primaryKey((r) => r.id)
+    .softDelete((r) => r.deleted_at)
     .sync(crm, { path: 'contacts', rows: 'rows', key: { from: 'id', into }, everything: () => ({}), changed: () => ({}), map, ...(push && { push }) })
 
 describe('a resource with a sync', () => {
@@ -47,6 +48,11 @@ describe('a resource with a sync', () => {
     [contacts({}, 'remote'), 'keeps the source\'s id in "remote", which is not a field'],
     [contacts({}, 'note'), 'keeps the source\'s id in "note", which must be readOnly(), as Protobase writes it'],
     [contacts({}, 'id'), 'keeps the source\'s id in "id", which is the key'],
+    [contacts({}, 'photo'), 'keeps the source\'s id in "photo", which is a file field: a sync cannot fill one'],
+    [contacts({}, 'secret'), 'keeps the source\'s id in "secret", which is sensitive or computed'],
+    [contacts({}, 'twice'), 'keeps the source\'s id in "twice", which is sensitive or computed'],
+    [contacts({}, 'place'), 'keeps the source\'s id in "place", which is a relation of several columns: a sync cannot fill one'],
+    [contacts({}, 'deleted_at'), 'keeps the source\'s id in "deleted_at", which says when a record was deleted'],
   ])('is refused for what cannot be kept in step', (built, problem) => {
     expect(() => built.toModel()).toThrow(`Resource "contacts": sync with "crm" ${problem}`)
   })

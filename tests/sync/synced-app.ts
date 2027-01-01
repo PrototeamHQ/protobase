@@ -103,7 +103,7 @@ const resources = (url: string, options: AppOptions) => {
     ...(users && { users: { path: 'people', rows: 'people', id: 'id', email: 'mail', name: 'name', cursor: 'next', ask: ({ cursor }) => ({ after: cursor }), match: async (emails) => Object.fromEntries(emails.flatMap((email) => (accounts[email] ? [[email, accounts[email]!]] : []))) } }),
   })
   const bare = resource('companies').table('companies')
-    .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional() })
+    .fields({ id: f.integer().readOnly().dbDefault(), external_id: f.text().optional().readOnly(), name: f.text().readOnly(), code: f.uuid().optional(), number: f.integer().optional().formula('id + 1000') })
     .primaryKey((r) => r.id)
     .access({ list: ({ user }) => user?.roles?.includes('admin') ?? false })
   const companies = options.companies === false ? bare : bare.sync(crm, { path: 'companies', ...lists(options), ...searches('companies', options), map: { name: 'name' } })
@@ -126,7 +126,7 @@ const resources = (url: string, options: AppOptions) => {
   return [contacts, companies]
 }
 
-const tables = ({ idAs = 'text' }: { idAs?: string }) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique);
+const tables = ({ idAs = 'text' }: { idAs?: string }) => `create table companies (id integer generated always as identity primary key, external_id text unique, name text not null, code uuid unique, number integer generated always as (id + 1000) stored unique);
   create table contacts (id integer generated always as identity primary key, external_id ${idAs} unique, name text not null default '', email text, phone text, score integer not null default 1 check (score < 1000), company_id integer references companies on delete set null, note text, local_status text not null default 'open', deleted_at timestamptz);
   create index on contacts (company_id);`
 
