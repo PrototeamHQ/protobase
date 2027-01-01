@@ -211,9 +211,6 @@
         {
           "type": "object",
           "properties": {
-            "sql": {
-              "type": "boolean"
-            },
             "writes": {
               "anyOf": [
                 {

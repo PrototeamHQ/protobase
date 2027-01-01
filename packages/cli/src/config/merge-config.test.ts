@@ -89,13 +89,13 @@ describe('mergeConfig', () => {
   it("offers every folder's mcp/tools.ts on the MCP endpoint, the extensions' first, and assistant/tools.ts only in the dock", async () => {
     const tool = (name: string) => defineTool({ name, description: name, parameters: { type: 'object' }, run: async () => name })
     const [usage, invoice, ask] = [tool('usage'), tool('invoice'), tool('ask')]
-    const mcpOn = { auth: { mcp: true as const }, mcpEndpoint: { sql: true } }
+    const mcpOn = { auth: { mcp: true as const }, mcpEndpoint: { writes: true } }
     const extension = source('cloud', {}, folder({ modules: { 'mcp/tools.ts': [usage] } }))
     const app = (modules: Record<string, unknown>, config: ProtobaseConfig = mcpOn) => source('app', config, folder({ modules }))
     const options = await projectOptions(mergeConfig(extension, app({ 'mcp/tools.ts': [invoice], 'assistant/tools.ts': [ask] })))
-    expect(options.mcp).toEqual({ sql: true, tools: [usage, invoice] })
+    expect(options.mcp).toEqual({ writes: true, tools: [usage, invoice] })
     expect(options.assistant).toEqual({ tools: [ask] })
-    expect((await projectOptions(mergeConfig(app({ 'assistant/tools.ts': [ask] })))).mcp).toEqual({ sql: true })
+    expect((await projectOptions(mergeConfig(app({ 'assistant/tools.ts': [ask] })))).mcp).toEqual({ writes: true })
     // Without the endpoint, the file offers nothing.
     expect((await projectOptions(mergeConfig(app({ 'mcp/tools.ts': [invoice] }, {})))).mcp).toBeUndefined()
     expect((await projectOptions(mergeConfig(app({ 'mcp/tools.ts': [invoice] }, { auth: { mcp: true }, mcpEndpoint: false })))).mcp).toBe(false)
