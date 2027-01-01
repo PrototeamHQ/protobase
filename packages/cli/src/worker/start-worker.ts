@@ -1,8 +1,7 @@
 import path from 'node:path'
 import pg from 'pg'
-import { isCaptured, startJobs } from '@protobase/server'
+import { startJobs } from '@protobase/server'
 import { checkMigrationRecord } from '@protobase/server/internal/migrations'
-import { configExports, hasBuckets } from '@protobase/server/internal/project'
 import { buildProject, type AppDatabase } from '../config/build-project'
 import { builtRuntimeModel } from '../config/project-modules'
 import type { MergedConfig } from '../config/merge-config'
@@ -34,14 +33,8 @@ export const startWorker = async ({ config, databaseUrl, builtAt, openDb = (url)
   const { db } = database
   const start = async () => {
     const project = await buildProject(config, database)
-    // Events and history are captured, mentions in comments mailed, AI fields filled and time rollups refreshed by
-    // Protobase's own jobs.
-    const builtIn = project.auth?.openIdProvider || configExports(project.config).resources.some((resource) => {
-      const model = resource.toModel()
-      return isCaptured(model) || model.live || model.comments || Object.values(model.fields).some((field) => field.ai) || hasBuckets(model)
-    })
-    if (project.jobs.length === 0 && !builtIn) throw new Error('The bundle has no jobs: name their module in protobase.config.ts as `jobs`, or give a resource events, history, comments or an AI field, or declare a time rollup')
     const { admin, jobs: definitions } = await projectAdmin(project, db)
+    if (definitions.length === 0) throw new Error('The bundle has no jobs: declare jobs in protobase.config.ts or enable a feature that runs jobs')
     await checkMigrationRecord(db, builtRuntimeModel(project), protobaseVersion)
     return { definitions, runtime: await startJobs({ db, scope: await admin.organizationScope(), jobs: definitions, ...(builtAt !== undefined && { builtAt }), decryptField: admin.decryptField, documents: admin.documents, ...(project.mailer && { mailer: project.mailer }), ...(admin.unsubscribe && { unsubscribe: admin.unsubscribe }), onError: (error) => console.error(error) }) }
   }

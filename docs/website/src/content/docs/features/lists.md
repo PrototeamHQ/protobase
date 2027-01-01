@@ -5,6 +5,7 @@ description: The list page of each resource, with its columns, filters, charts, 
 
 - [List page tree](/reference/ui-config/#the-list-page): The list page is a tree of list blocks, such as the header, the filters and the display, served with the app's config so every client draws it the same way.
 - [Arranged list pages](/reference/ui-config/#arranging-the-list-page): A view arranges its list page from the same blocks, such as the filters under the table or the search beside the title, without drawing any of them again.
+- [List buttons in the title's place](/reference/ui-config/#the-list-page): On a phone whose top bar shows the list's title, the page shows its buttons in one row instead of the title again, with those that do not fit in a menu.
 - [Names and columns](/reference/ui-config/#names-and-columns): Each resource gets singular and plural names and a title field, and a list shows the columns you choose, with a starting sort and search.
 - [Field display hints](/reference/ui-config/#names-and-columns): Labels, help lines, badges, codes, percentages, currencies, units, decimals and relative times such as "5 minutes ago".
 - [Sizes in bytes and icon flags](/reference/ui-config/#names-and-columns): A count of bytes shows in its binary unit, such as 1.5 GiB, with the exact count on hover, and a yes-or-no field can show as an icon only while it is true, such as a question mark on cards not yet shaped.

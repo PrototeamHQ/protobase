@@ -1,3 +1,4 @@
+import { senderVerificationOn } from './project-verifiers'
 import { configExports, consentRecordsSettings } from '@protobase/server/internal/project'
 import { neededModules, runtimeModel, storeNames } from '@protobase/server/internal/migrations'
 import { authTarget } from '../migration/snapshot/auth-target'
@@ -24,6 +25,7 @@ export const builtModules = (project: BuiltProject) =>
     jobs: project.jobs,
     signIn: Boolean(project.auth),
     openIdProvider: project.auth?.openIdProvider,
+    senderVerification: Boolean(project.auth?.senderVerificationJobs.length),
     ...(project.auth && { authStore: storeNames(project.auth) }),
     mailFeedback: project.mailFeedback,
     unsubscribe: Boolean(project.unsubscribe),
@@ -50,6 +52,7 @@ export const configModules = async (config: MergedConfig, env: Record<string, st
   return neededModules({
     ...models(resources),
     jobs: projectJobs(config),
+    senderVerification: await senderVerificationOn(config),
     signIn: Boolean(config.auth),
     openIdProvider: Boolean(config.auth && config.auth.openIdProvider),
     ...(auth && { authStore: auth.names }),

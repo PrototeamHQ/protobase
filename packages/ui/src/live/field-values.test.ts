@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldModel } from '@protobase/schema'
-import { differs, fromDraft, isEditable, isRequiredOnEdit, toDraft, toFieldDraft, toPatchValue } from './field-values'
+import { differs, fromDraft, isEditable, isRequiredOnEdit, comparedValue, toDraft, toFieldDraft, toPatchValue } from './field-values'
 
 const field = (type: FieldModel['type'], extra: Partial<FieldModel> = {}) =>
   ({ name: 'x', column: 'x', type, nullable: false, readOnly: false, filterable: false, sortable: false, aliases: [], ...extra }) as FieldModel
 
 describe('field values', () => {
+  it('compares a number as it is sent, whatever the language it is typed in', () => {
+    expect(comparedValue(field('decimal'), '35,5', ',')).toBe('35.5')
+    expect(comparedValue(field('decimal'), ' 1.234,000001 ', ',')).toBe('1234.000001')
+    expect(comparedValue(field('integer'), '1,234', '.')).toBe('1234')
+    // What is no number yet, and what is none at all, stay as they are
+    expect(comparedValue(field('decimal'), '35,', ',')).toBe('35,')
+    expect(comparedValue(field('text'), '35,5', ',')).toBe('35,5')
+    expect(comparedValue(field('integer'), 7, ',')).toBe(7)
+    expect(comparedValue(undefined, '35,5', ',')).toBe('35,5')
+  })
+
   it('turns stored values into draft text', () => {
     expect(toDraft(null)).toBe('')
     expect(toDraft('12.50')).toBe('12.50')

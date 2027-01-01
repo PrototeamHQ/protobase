@@ -42,7 +42,7 @@ export const projectResources = async (config: MergedConfig, { builtIn = true, a
   const sources = await Promise.all(config.sources.flatMap((source) =>
     source.files.resources ? [source.files.resources().then((exports) => ({ ...source, exports }))] : []))
   const configured = configuredResourceModules(config)
-  const effective = allowUnmetDependencies ? sources : composeResourceExtensions(config, configured, sources)
+  const effective = allowUnmetDependencies ? sources : await composeResourceExtensions(config, configured, sources)
   const modules = effective.map(({ exports, label }) => ({ module: exports, label }))
   return mergedModule([...(builtIn ? configured : []), ...modules])
 }

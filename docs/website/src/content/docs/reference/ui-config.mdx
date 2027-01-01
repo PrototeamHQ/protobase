@@ -386,6 +386,8 @@ A resource's list page, `/<resource>`, is a tree of the [list page blocks](/refe
 
 The server makes it once as it starts and serves it in `/api/meta` as the view's `listPage`, so every client draws the list page from it. `defaultListPage()` from `@protobase/layout` gives it.
 
+Where [a phone's top bar](/reference/sidebar/#the-top-bar-on-phones) shows the list's title, the page does not repeat it: `ListHeader` puts the list's buttons in its place, in one row, with the Filters button of the page's `ListFilters`. They are icons there, and those without room are in a menu at the end. The heading stays for screen readers. On the first tab of a [bottom bar](/reference/bottom-bar/#search-and-more), whose top bar shows the app's logo and name, and on wider screens the page shows its title with the buttons beside it.
+
 ### Arranging the list page
 
 `.listPage(tree)` gives the view a list page of its own, made of the same blocks in any order and arranged with `Row`, `Column`, `Box`, `Text` and `Link`. Nothing is passed in and nothing is drawn again: a block with no props draws what the view declares. This one puts the search beside the title and the filters under the table:

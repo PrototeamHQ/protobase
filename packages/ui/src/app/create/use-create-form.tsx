@@ -8,8 +8,10 @@ import { queryText } from '../dialogs/flow-steps'
 import { filledValue } from '../dialogs/form-scope'
 import type { AppAddress } from '@protobase/schema'
 import { useClient, useResourceClient } from '../../data/api-provider'
+import { invalidateResource } from '../../data/query-keys'
 import { humanize } from '../../live/naming'
 import { recordKey } from '../../live/model-helpers'
+import { comparedValue } from '../../live/field-values'
 import { fetchLabels } from '../../live/relation-labels'
 import { Field } from '../../record-view/field'
 import { FieldEditor } from '../field-editor'
@@ -324,7 +326,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
         if (Object.keys(found).length > 0) setRejections((count) => count + 1)
         throw error
       }
-      for (const prefix of ['page', 'list', 'first-page', 'map', 'facets', 'series', 'aggregate', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, resource] })
+      void invalidateResource(queryClient, [resource])
       const [first] = made
       const opens: AppAddress = made.length === 1 ? { kind: 'record', resource, key: recordKey(model, first!.record) } : { kind: 'list', resource }
       onCreated(first?.record, opens, made)
@@ -387,7 +389,8 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const sections = shape.map((section) => ({ title: section.title, help: section.help, fields: section.fields.flatMap((name) => fieldOf(name) ?? []) }))
 
   const counting = counted ? { [counted.name]: count } : {}
-  const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
+  const compared = names.map((name) => comparedValue(model.fields[name], formValue(current[name])))
+  const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name, at) => [name, compared[at]])), ...counting }), [JSON.stringify(compared), count])
   // How many it makes, out of range once Create was pressed, is refused until it is put right
   const refusedCount = submitted && counted && countProblem ? { [counted.name]: countProblem } : {}
   const refused = new Set([...Object.keys(errors), ...Object.keys(refusedCount)])

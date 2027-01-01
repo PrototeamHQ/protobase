@@ -41,18 +41,18 @@
   "one-click unsubscribe > is read by the baseline at its last step, and refused without the unique index an opt-out is recorded on": {
     "(hooks)#0": [
       {"sql":"select to_regclass($1) is not null as found","params":["mail.unsubscribes"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["mail","unsubscribes"],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["mail","unsubscribes"],"result":{"command":"SELECT","rowCount":4,"columns":[["name",19]],"rows":[
+        ["unsubscribes_created_at"],
         ["unsubscribes_pkey"],
         ["unsubscribes_recipient_topic"],
-        ["unsubscribes_topic"],
-        ["unsubscribes_created_at"]
+        ["unsubscribes_topic"]
       ]}},
       {"sql":"drop index mail.unsubscribes_recipient_topic","result":{"command":"DROP","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1) is not null as found","params":["mail.unsubscribes"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["mail","unsubscribes"],"result":{"command":"SELECT","rowCount":3,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["mail","unsubscribes"],"result":{"command":"SELECT","rowCount":3,"columns":[["name",19]],"rows":[
+        ["unsubscribes_created_at"],
         ["unsubscribes_pkey"],
-        ["unsubscribes_topic"],
-        ["unsubscribes_created_at"]
+        ["unsubscribes_topic"]
       ]}},
       {"sql":"create unique index unsubscribes_recipient_topic on mail.unsubscribes (recipient, topic)","result":{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}}
     ]

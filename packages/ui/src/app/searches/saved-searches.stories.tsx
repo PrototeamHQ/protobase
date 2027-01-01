@@ -275,6 +275,54 @@ export const MemberSaveAsNewChecks: StoryObj = {
   },
 }
 
+// No bottom bar, so the top bar shows the title and the list's buttons are in one row; the long display name and the button for a new home leave room for the menu alone
+const overflowApi = () =>
+  fakeApi({
+    resources: [homes.toModel(), searches.toModel()],
+    views: [homesView.list((r, d) => ({ columns: [r.address], displays: [d.cards({ title: r.address }, { label: 'Cards per neighbourhood' })] })).toModel(homes.toModel()), searchesView.toModel(searches.toModel())],
+    rows: { homes: homeRows, searches: searchRows },
+    permissions: { homes: own, searches: own },
+  })
+
+/** From the menu of a phone's list, a saved search is updated, taken off and saved again, its dialogs open once the menu is gone. */
+export const MemberMenuChecks: StoryObj = {
+  name: "Member: saving from a phone's menu (checks)",
+  tags: ['play', 'phone', '!dev'],
+  render: () => <Portal api={overflowApi} auth={member} at={changedGardens} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(document.body)
+    const openMenu = async () => {
+      await userEvent.click(await canvas.findByRole('button', { name: 'Actions' }))
+      return within(await body.findByRole('menu', { name: 'Actions' }))
+    }
+    const closed = (role: 'menu' | 'dialog') => waitFor(() => expect(body.queryByRole(role)).toBeNull())
+    // Reads the menu again until the last write has reached the saved searches
+    const savedIs = (saved: boolean) =>
+      waitFor(async () => {
+        const item = (await openMenu()).queryByRole('menuitemcheckbox', { name: 'Save search' })
+        await userEvent.keyboard('{Escape}')
+        await closed('menu')
+        expect(item).toHaveAttribute('aria-checked', String(saved))
+      }, { timeout: 8000 })
+
+    const update = await (await openMenu()).findByRole('menuitem', { name: 'Update Gardens' })
+    await waitFor(() => expect(update).toBeEnabled())
+    await userEvent.click(update)
+    await userEvent.click(within(await body.findByRole('dialog', { name: 'Update Gardens?' })).getByRole('button', { name: 'Update' }))
+    await closed('dialog')
+    await savedIs(true)
+
+    await userEvent.click((await openMenu()).getByRole('menuitemcheckbox', { name: 'Save search' }))
+    await savedIs(false)
+
+    await userEvent.click((await openMenu()).getByRole('menuitemcheckbox', { name: 'Save search' }))
+    await userEvent.click(within(await body.findByRole('dialog', { name: 'Save search' })).getByRole('button', { name: 'Save' }))
+    await closed('dialog')
+    await savedIs(true)
+  },
+}
+
 // Sixty homes with a garden, one published each day before 12 October, and a search of them last looked at on 1 October
 const manyHomes = Array.from({ length: 60 }, (_, index) => ({
   id: 100 + index,

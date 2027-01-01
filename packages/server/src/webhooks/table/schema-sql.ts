@@ -5,7 +5,7 @@ import { jobsSchema } from '../../jobs/schema'
  * The version of the functions and the view below (`webhooksSchemaModule`'s replaceable): bumped whenever they change,
  * so the next migration writes them again. The tables and their indexes are its steps, frozen once released.
  */
-export const webhooksVersion = 2
+export const webhooksVersion = 3
 
 /**
  * The oldest version whose functions and views this one serves on: 2 only added indexes, which speed reads up, so a
@@ -81,11 +81,7 @@ export const subscriptionsIndexes = subscriptionsIndexList.map(([name]) => name)
 export const subscriptionsIndexesSql = (schema: string) =>
   `create extension if not exists pg_trgm;\n${subscriptionsIndexList.map(([name, columns]) => `create index if not exists "${name}" on ${quoteIdent(schema)}."subscriptions" ${columns}`).join(';\n')}`
 
-// A failed job runs once more, from now, as the failed jobs page retries it.
-const retryJobs = (where: string) => `update ${jobsSchema}.job
-    set state = 'retry', retry_limit = retry_limit + 1, completed_on = null,
-      start_after = greatest(start_after, ${jobsSchema}.job_now()), keep_until = greatest(keep_until, ${jobsSchema}.job_now() + interval '14 days')
-    where name = any(array['${deliveryJobs.join("', '")}']) and state = 'failed' and ${where}`
+const deliveryQueues = `array['${deliveryJobs.join("', '")}']`
 
 /** The commands of the subscriptions table, and a re-enabled subscription starting afresh. */
 export const commandsSql = (schema: string) => `create or replace function ${quoteIdent(schema)}."subscription_commands"() returns trigger
@@ -102,7 +98,7 @@ begin
     new.send_test := false;
   end if;
   if new.resend_failed then
-    ${retryJobs(`data ->> 'subscription' = 'ui:' || new.id::text`)};
+    perform ${jobsSchema}.retry(${deliveryQueues}, null, jsonb_build_object('subscription', 'ui:' || new.id::text));
     new.resend_failed := false;
   end if;
   if new.enabled and not old.enabled then
@@ -133,12 +129,12 @@ select j.id, s.id as subscription_id, s.tenant_id,
   j.created_on as created_at,
   false as resend
 from ${jobsSchema}.job j join ${quoteIdent(schema)}."subscriptions" s on j.data ->> 'subscription' = 'ui:' || s.id::text
-where j.name = any(array['${deliveryJobs.join("', '")}']) and j.state in ('created', 'retry', 'failed');
+where j.name = any(${deliveryQueues}) and j.state in ('created', 'retry', 'failed');
 create or replace function ${quoteIdent(schema)}."deliveries_resend"() returns trigger
 language plpgsql as $$
 begin
   if new.resend then
-    ${retryJobs('id = old.id')};
+    perform ${jobsSchema}.retry(${deliveryQueues}, old.id);
   end if;
   return new;
 end

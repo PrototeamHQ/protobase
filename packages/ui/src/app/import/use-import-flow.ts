@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { useResourceClients } from '../../data/api-provider'
+import { invalidateResource } from '../../data/query-keys'
 import type { ConvertOptions } from './convert'
 import { localeFormats } from './locale-formats'
 import { createLookups } from './lookups'
@@ -132,7 +133,7 @@ export const useImportFlow = ({ model, resources, views, sourceFor = workerSheet
     setStep({ kind: 'importing', progress: emptyProgress, total, cancelling: false })
     let latest = emptyProgress
     const refresh = () => {
-      for (const prefix of ['page', 'list', 'first-page', 'map', 'facets', 'series', 'aggregate', 'count']) void queryClient.invalidateQueries({ queryKey: [prefix, model.name] })
+      void invalidateResource(queryClient, [model.name], { includeRecord: true })
     }
     runImport(file.source, sheet, plan(), context(), {
       client: clientFor(model.name),
