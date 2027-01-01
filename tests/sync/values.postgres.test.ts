@@ -46,6 +46,19 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.contact(kept!.id)).toBeDefined()
   })
 
+  it('looks up what waited for a related record as a changed map says, not as the old one did', async () => {
+    const app = await open({ hiddenDeletes: true }, { overlap: '1 second' })
+    const gone = app.crm.create('contacts', { company: { id: 'not a uuid', name: '' } })
+    await app.poll()
+    const waiting = () => app.all(sqlOf('select remote_key, value from sync.unmatched'))
+    expect(await waiting()).toEqual([{ remote_key: gone.id, value: 'not a uuid' }])
+    // No list has it any more, so no read replaces what was kept of it.
+    app.crm.remove('contacts', gone.id)
+    await app.restart({ map: { company_id: { from: 'company.id', matchBy: 'code' } } })
+    await app.poll()
+    expect(await waiting()).toEqual([])
+  })
+
   it('only keeps which records there are when the map fills nothing', async () => {
     const app = await open({}, { map: {} })
     for (let n = 0; n < 3; n++) app.crm.create('contacts', { first: '', last: '' })
