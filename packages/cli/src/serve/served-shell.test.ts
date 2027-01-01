@@ -8,7 +8,7 @@ describe('servedShell', () => {
   let dir: string
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'protobase-own-shell-'))
-    await writeFile(path.join(dir, 'protobase.shell.json'), JSON.stringify({ protobase: '0.12.5', paths: ['/index.html', '/assets'] }))
+    await writeFile(path.join(dir, 'protobase.shell.json'), JSON.stringify({ protobase: '0.12.5', paths: ['/index.html', '/assets'], builtAt: 1_700_000_000_000, native: {} }))
   })
   afterAll(() => rm(dir, { recursive: true, force: true }))
 

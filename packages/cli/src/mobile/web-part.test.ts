@@ -32,16 +32,6 @@ describe('buildWebPart', () => {
     expect(existsSync(path.join(ws, 'bundle'))).toBe(false)
   })
 
-  it('gives no order for a bundle that names no build time, so the live updater is left out', async () => {
-    ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
-    const build = async ({ outDir }: { outDir: string }) => {
-      mkdirSync(path.join(outDir, 'public'), { recursive: true })
-      writeFileSync(path.join(outDir, manifestFile), JSON.stringify(manifest({})))
-      writeFileSync(path.join(outDir, 'public', 'index.html'), '<!doctype html><head></head>')
-    }
-    expect(await buildWebPart({ projectDir: '/project', ws, extensions: [], build })).toEqual({ builtInOrder: undefined })
-  })
-
   it('refuses a page the app cannot name its API origin in', async () => {
     ws = mkdtempSync(path.join(tmpdir(), 'protobase-web-part-'))
     const build = async ({ outDir }: { outDir: string }) => {

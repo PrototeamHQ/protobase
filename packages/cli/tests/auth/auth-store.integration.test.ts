@@ -350,7 +350,7 @@ delete from auth_steps where module = 'mail_senders' and step = 3`,
 
   // An older bundle whose config has `organizations`, served at this release.
   const bundleWith = async (bundle: string, organizations: unknown) => {
-    const manifest = { version: 3, protobase: '0.127.5', server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell: { protobase: '0.127.5', paths: ['/index.html'] } }
+    const manifest = { version: 3, protobase: '0.127.5', builtAt: 1_800_000_000_000, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell: { protobase: '0.127.5', paths: ['/index.html'], builtAt: 1_700_000_000_000 }, icons: { favicon: false, png: [] }, native: {}, changes: { resources: {} }, access: '00'.repeat(32) }
     await writeFile(path.join(bundle, manifestFile), JSON.stringify(manifest))
     const config = { url: 'http://localhost:1', secret, auth: { ...storeAuth, organizations } }
     await writeFile(path.join(bundle, 'protobase.config.js'), `export const own = { config: ${JSON.stringify(config)}, label: 'app', files: { functions: {}, modules: {} } }\nexport const extensions = []\nexport const packages = {}\n`)

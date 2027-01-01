@@ -16,16 +16,13 @@ export const bundleConfigFile = async (bundle: string) => {
 
 /**
  * The prebuilt app the bundle's `public` holds a copy of: the Protobase version it is, the paths that are its
- * files, and when it was built (ms; a shell built before it names none). A host that has a shell of its own serves
- * those paths from it instead.
+ * files, and when it was built (ms). A host that has a shell of its own serves those paths from it instead.
  */
-export type BundleShell = { protobase: string; paths: string[]; builtAt?: number }
+export type BundleShell = { protobase: string; paths: string[]; builtAt: number }
 
-// `appId` is the app id the binaries are built with, which a signed release's statement binds; a bundle built before it
-// names none, and a host that takes it from here offers such a bundle no signed release. `push` is whether the app has
-// `notifications()`, with which its binaries compile native push in; a bundle built before it names none, as no binary
-// had push then.
-export type BundleMobile = { appId?: string; plugins: Record<string, string>; push?: boolean }
+// `appId` is the app id the binaries are built with, which a signed release's statement binds; `push` is whether the
+// app has `notifications()`, with which its binaries compile native push in.
+export type BundleMobile = { appId: string; plugins: Record<string, string>; push: boolean }
 
 // The app's part of its entry in the realtime relay's apps file, as `relayAppPart` makes it: its client events by channel
 // resource and, with presence, the path of its presence endpoint and the reports' grace, without any address or key.
@@ -37,8 +34,8 @@ export type BundleManifest = {
   // The Protobase version of the copies the bundle was built with, the building CLI's in a bundled project and the
   // installed ones in a locked project: the runtime a host serves the bundle on.
   protobase: string
-  // When `protobase build` built it (ms), its mobile release's order. A bundle built before it names none.
-  builtAt?: number
+  // When `protobase build` built it (ms), its mobile release's order.
+  builtAt: number
   // The config module for the serve runtime, relative to the bundle.
   server: string
   // The app, relative to the bundle.
@@ -51,11 +48,11 @@ export type BundleManifest = {
   theme: string
   shell: BundleShell
   // The icons inside `public` that are the project's own rather than Protobase's, which the server's web manifest and
-  // `/meta` name. A bundle built before it names none.
-  icons?: AppIcons
+  // `/meta` name.
+  icons: AppIcons
   // The native packages, name → version, that the bundle's copy of the shell runs on in the mobile app (those
-  // @protobase/mobile pins). A bundle built before it names none.
-  native?: Record<string, string>
+  // @protobase/mobile pins).
+  native: Record<string, string>
   // With the project's `mobile` section, and only then: its plugins, name → the spec it gives, empty when it gives none,
   // whether it has native push, and its app id.
   mobile?: BundleMobile
@@ -69,12 +66,11 @@ export type BundleManifest = {
   // the relay completes with the app's address, id and keys.
   realtime?: BundleRealtime
   // The change model a reader of the database's WAL maps rows by (`bundleChanges`): each resource's table, key, tenant
-  // and personal columns. A bundle built before it names none.
-  changes?: BundleChanges
+  // and personal columns.
+  changes: BundleChanges
   // The SHA-256 of the config module (`server`), which holds every access rule: the runtime's `migrate` revokes the live
-  // tokens given under the config before when the database holds another (`rotateLiveAccess`). A bundle built before it
-  // names none.
-  access?: string
+  // tokens given under the config before when the database holds another (`rotateLiveAccess`).
+  access: string
   // The frame elements the config draws, by name: each one's page inside `public`, named by its hash, and its SHA-256,
   // which `/meta` names and the app checks a page by before it draws it. Only in a bundle that has some.
   frames?: Record<string, BundleFrame>
@@ -107,7 +103,7 @@ const isStringList = (value: unknown): value is string[] => Array.isArray(value)
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isShell = (value: unknown): value is BundleShell =>
-  isObject(value) && typeof value.protobase === 'string' && isStringList(value.paths) && (value.builtAt === undefined || isTime(value.builtAt))
+  isObject(value) && typeof value.protobase === 'string' && isStringList(value.paths) && isTime(value.builtAt)
 
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
@@ -143,36 +139,36 @@ export const parseManifest = (value: unknown, file: string): BundleLayout => {
   if (typeof server !== 'string' || typeof publicDir !== 'string' || typeof spa !== 'string' || typeof theme !== 'string' || !isStringList(api)) {
     throw new Error(`${file} needs server, public, spa and theme paths and an api list`)
   }
-  if (!isShell(shell)) throw new Error(`${file} needs a shell with its protobase version and paths`)
-  if (builtAt !== undefined && !isTime(builtAt)) throw new Error(`${file} has a builtAt that is no time in ms`)
-  if (icons !== undefined && !isIcons(icons)) throw new Error(`${file} has icons that are not a favicon flag and a list of PNG icons`)
-  if (native !== undefined && !isVersions(native)) throw new Error(`${file} has a native that is not a map of package names to versions`)
-  if (mobile !== undefined && !(isObject(mobile) && isVersions(mobile.plugins) && (mobile.appId === undefined || typeof mobile.appId === 'string') && (mobile.push === undefined || typeof mobile.push === 'boolean'))) {
+  if (!isShell(shell)) throw new Error(`${file} needs a shell with its protobase version, paths and builtAt`)
+  if (!isTime(builtAt)) throw new Error(`${file} has a builtAt that is no time in ms`)
+  if (!isIcons(icons)) throw new Error(`${file} has icons that are not a favicon flag and a list of PNG icons`)
+  if (!isVersions(native)) throw new Error(`${file} has a native that is not a map of package names to versions`)
+  if (mobile !== undefined && !(isObject(mobile) && typeof mobile.appId === 'string' && isVersions(mobile.plugins) && typeof mobile.push === 'boolean')) {
     throw new Error(`${file} has a mobile that is not { appId, plugins, push } with an app id, a map of package names to versions and true or false`)
   }
   if (nodeModules !== undefined && typeof nodeModules !== 'string') throw new Error(`${file} has a nodeModules that is no path`)
   if (migrations !== undefined && typeof migrations !== 'string') throw new Error(`${file} has a migrations that is no path`)
   if (realtime !== undefined && !isRealtime(realtime)) throw new Error(`${file} has a realtime that is not { client_events, open_channels, presence } with its channels, open prefixes and budget, and a presence path and grace`)
-  if (changes !== undefined && !isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
-  if (access !== undefined && (typeof access !== 'string' || !/^[0-9a-f]{64}$/.test(access))) throw new Error(`${file} has an access that is no SHA-256 in hex`)
+  if (!isChanges(changes)) throw new Error(`${file} has a changes that is not { resources } with each resource's table, key, tenant and personal columns`)
+  if (typeof access !== 'string' || !/^[0-9a-f]{64}$/.test(access)) throw new Error(`${file} has an access that is no SHA-256 in hex`)
   if (frames !== undefined && !isFrames(frames)) throw new Error(`${file} has frames that are not each { file, sha256 } with a path and a SHA-256 in hex`)
   return {
     version: 3,
-    ...(builtAt !== undefined && { builtAt }),
+    builtAt,
     server,
     public: publicDir,
     api,
     spa,
     theme,
     shell,
-    ...(icons && { icons }),
-    ...(native && { native }),
+    icons,
+    native,
     ...(mobile && { mobile }),
     ...(nodeModules === undefined ? {} : { nodeModules }),
     ...(migrations === undefined ? {} : { migrations }),
     ...(realtime && { realtime }),
-    ...(changes && { changes }),
-    ...(access !== undefined && { access }),
+    changes,
+    access,
     ...(frames && { frames }),
   }
 }
