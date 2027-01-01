@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import type { ResourceModel, ViewModel } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
-import { PageHeader } from '../../app-shell'
 import { recordKey } from '../../live/model-helpers'
 import { humanize } from '../../live/naming'
 import { Skeleton } from '../../primitives/skeleton'
 import { useDeleteFlow } from '../delete/use-delete-flow'
 import { ErrorBanner } from '../error-banner'
+import { ListHeading } from '../list-heading'
 import { Notice, useAdminMeta, usePermissions } from '../meta-gate'
 import { can } from '../permissions'
 import { AppLink } from '../use-app-address'
@@ -31,7 +31,7 @@ export const SavedSearches = ({ model, view }: { model: ResourceModel; view: Vie
   const frame = (body: ReactNode) => (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
       {remove.dialogs}
-      <PageHeader title={plural} subtitle={view.help} />
+      <ListHeading title={plural} subtitle={view.help} />
       {body}
     </div>
   )

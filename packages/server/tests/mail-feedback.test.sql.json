@@ -8,14 +8,14 @@
   "mail feedback > has its table once the migrations ran, which the baseline reads at its last step": {
     "(hooks)#0": [
       {"sql":"select to_regclass($1) is not null as found","params":["mail.feedback"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["mail","feedback"],"result":{"command":"SELECT","rowCount":7,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["mail","feedback"],"result":{"command":"SELECT","rowCount":7,"columns":[["name",19]],"rows":[
+        ["feedback_created_at"],
+        ["feedback_message_id"],
         ["feedback_pkey"],
         ["feedback_provider_event_recipient_once"],
-        ["feedback_recipient"],
-        ["feedback_message_id"],
         ["feedback_provider_message_id"],
-        ["feedback_type"],
-        ["feedback_created_at"]
+        ["feedback_recipient"],
+        ["feedback_type"]
       ]}}
     ]
   },
@@ -82,14 +82,14 @@
     "an earlier version's mail feedback table > is refused by the baseline, which no step records#0": [
       {"sql":"create schema if not exists \"mail\";\ncreate table if not exists mail.feedback (\n  \"id\" bigint generated always as identity primary key,\n  \"provider\" text not null,\n  \"event_id\" text not null,\n  \"type\" text not null check (\"type\" in ('bounce', 'complaint')),\n  \"bounce_type\" text check (\"bounce_type\" is null or (\"bounce_type\" in ('hard', 'soft') and \"type\" = 'bounce')),\n  \"recipient\" text not null check (\"recipient\" = lower(\"recipient\")),\n  \"message_id\" text,\n  \"provider_message_id\" text,\n  \"reason\" text,\n  \"occurred_at\" timestamptz,\n  \"created_at\" timestamptz not null\n);\ncreate unique index if not exists \"feedback_provider_event_recipient\" on mail.feedback (\"provider\", \"event_id\", \"recipient\");\ncreate index if not exists \"feedback_recipient\" on mail.feedback (\"recipient\");\ncreate index if not exists \"feedback_message_id\" on mail.feedback (\"message_id\");\ncreate index if not exists \"feedback_provider_message_id\" on mail.feedback (\"provider_message_id\");\ncreate index if not exists \"feedback_type\" on mail.feedback (\"type\");\ncreate index if not exists \"feedback_created_at\" on mail.feedback (\"created_at\");","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
       {"sql":"select to_regclass($1) is not null as found","params":["mail.feedback"],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["mail","feedback"],"result":{"command":"SELECT","rowCount":7,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["mail","feedback"],"result":{"command":"SELECT","rowCount":7,"columns":[["name",19]],"rows":[
+        ["feedback_created_at"],
+        ["feedback_message_id"],
         ["feedback_pkey"],
         ["feedback_provider_event_recipient"],
-        ["feedback_recipient"],
-        ["feedback_message_id"],
         ["feedback_provider_message_id"],
-        ["feedback_type"],
-        ["feedback_created_at"]
+        ["feedback_recipient"],
+        ["feedback_type"]
       ]}}
     ]
   }

@@ -16,7 +16,7 @@ const serve = (locale?: 'en' | 'nl') => {
 }
 
 const path = (url: string) => new URL(url).pathname
-const ada = path(links.url({ recipient: 'ada@example.com', topic: 'newsletter' }))
+const ada = path(await links.url({ recipient: 'ada@example.com', topic: 'newsletter' }))
 const oneClick = (body: string, type = 'application/x-www-form-urlencoded') => ({ method: 'POST', body, headers: { 'content-type': type } })
 
 describe('the unsubscribe endpoint', () => {
@@ -60,7 +60,7 @@ describe('the unsubscribe endpoint', () => {
 
   it('escapes what the token names on its pages', async () => {
     const { app } = serve()
-    const page = await (await app.request(path(links.url({ recipient: '<b>@example.com', topic: 'newsletter' })))).text()
+    const page = await (await app.request(path(await links.url({ recipient: '<b>@example.com', topic: 'newsletter' })))).text()
     expect(page).not.toContain('<b>@')
     expect(page).toContain('&lt;b&gt;@example.com')
   })

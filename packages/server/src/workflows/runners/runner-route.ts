@@ -6,6 +6,7 @@ import { clientAddress } from '../../forms/rate-limit'
 import type { Limiter } from '../../limits/limiter'
 import { addressRefusals } from '../address-refusals'
 import { badRequest, HttpProblem, problemResponse } from '../../problem'
+import { bearerToken } from '../../secrets/bearer-token'
 import { readBody } from '../hooks/read-body'
 import { register } from './registration'
 import { completionOf, logLinesOf, registrationOf, runnerStateOf } from './runner-bodies'
@@ -84,7 +85,7 @@ export const runnerRoute = ({ limiter, db, schema, broker, jobs, files, report }
 
   // The runner a call's token opens: registered, and neither revoked nor deleted.
   const runnerOf = async (c: Context, refused: (problem: HttpProblem) => HttpProblem): Promise<Runner> => {
-    const token = /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? ''
+    const token = bearerToken(c.req.header('authorization')) ?? ''
     const invalid = () => refused(new HttpProblem(401, 'invalid-runner-token', 'Unauthorized', 'Send the runner\'s own token as Authorization: Bearer pbr_...; a revoked or deleted runner\'s is refused', {}, { 'www-authenticate': 'Bearer' }))
     if (!runnerTokenPattern.test(token)) throw invalid()
     const { rows } = await sql<Runner>`select id, tenant_id, labels from ${sql.id(schema, 'runners')} where token_hash = ${await runnerTokenHash(token)} and not revoked`.execute(db())

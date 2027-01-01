@@ -1,9 +1,10 @@
 import { APIError } from 'better-auth/api'
+import { sameSecret } from '../../secrets/same-secret'
 import type { AuthContext } from '../organizations/store'
 import { codeLifetimeSeconds } from '../sign-in-mail'
 
 // The code that proves someone reads the address they sign up with, kept in Better Auth's verification table: hashed,
-// for as long as every emailed code works, and for three tries; a fourth try finds it gone. Web Crypto only, like the rest of the server.
+// for as long as every emailed code works, and for three tries; a fourth try finds it gone.
 
 const allowedAttempts = 3
 
@@ -46,7 +47,7 @@ export const consumeSignUpCode = async (context: AuthContext, email: string, cod
   const separator = consumed.value.lastIndexOf(':')
   const hash = consumed.value.slice(0, separator)
   const attempts = Number(consumed.value.slice(separator + 1)) + 1
-  if (hash === (await hashOf(code))) return
+  if (await sameSecret(hash, await hashOf(code))) return
   if (attempts < allowedAttempts) await context.internalAdapter.createVerificationValue({ identifier, value: `${hash}:${attempts}`, expiresAt: new Date(consumed.expiresAt) })
   throw invalidCode()
 }

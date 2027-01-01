@@ -5,7 +5,7 @@ import type { TableNames } from './table-names'
 // What the notifications modules' `read` finds of a table in the catalogue. Only reads.
 
 const columnsOf = async (db: Db, oid: number) =>
-  (await sql<{ name: string; num: number }>`select attname as name, attnum as num from pg_attribute where attrelid = ${oid} and attnum > 0 and not attisdropped`.execute(db)).rows
+  (await sql<{ name: string; num: number }>`select attname as name, attnum as num from pg_attribute where attrelid = ${oid} and attnum > 0 and not attisdropped order by attnum`.execute(db)).rows
 
 /** Each column of `names` by its number in the table, `undefined` for one the table lacks. */
 export const columnNumbers = async <C extends string>(db: Db, oid: number, names: TableNames<C>) => {

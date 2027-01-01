@@ -9,10 +9,10 @@ import type { Issue } from './check'
  * of `webhooks` and the workflow ones of `workflows`, then Failed jobs, Activity and Comments by what the app's resources use, Unsubscribes with `unsubscribe` and Mail feedback with `mailFeedback`. Doctor checks them as it checks
  * the app's own.
  */
-export const builtInModels = (config: MergedConfig, models: ResourceModel[]) => {
+export const builtInModels = (config: MergedConfig, models: ResourceModel[], senderVerification = false) => {
   const configured = configuredResourceModules(config).map(({ module }) => configExports(module))
   const moduleModels = configured.flatMap(({ resources }) => resources.map((resource) => resource.toModel()))
-  const added = projectFrameworkResources(config, [...moduleModels, ...models])
+  const added = projectFrameworkResources(config, [...moduleModels, ...models], senderVerification)
   return {
     models: [...moduleModels, ...added.resources.map((resource) => resource.toModel())],
     views: [...configured.flatMap(({ views }) => views), ...added.views].map((view) => view.toModel()),

@@ -23,6 +23,7 @@ describe('readServeEnv', () => {
 
   it('refuses a PORT that is not a port number', () => {
     expect(() => readServeEnv({ PORT: 'http' })).toThrow('PORT must be a port number, not "http"')
+    expect(() => readServeEnv({ PROTOBASE_JOBS_DRAIN_TOKEN: 'two words' })).toThrow('PROTOBASE_JOBS_DRAIN_TOKEN must hold no spaces')
     expect(() => readServeEnv({ PORT: '70000' })).toThrow('PORT must be a port number')
     expect(() => readServeEnv({ PROTOBASE_HOST: 'localhost' })).toThrow('PROTOBASE_HOST must be an IP address, such as 127.0.0.1, not "localhost"')
     expect(() => readServeEnv({ PROTOBASE_FILES_CLEANUP_MINUTES: 'hourly' })).toThrow('PROTOBASE_FILES_CLEANUP_MINUTES must be a whole number of minutes, not "hourly"')

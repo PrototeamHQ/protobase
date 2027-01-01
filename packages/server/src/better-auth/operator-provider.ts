@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose'
+import { toBase64Url } from '@protobase/schema/internal'
 import { staffSignInMaxAgeSeconds, type StaffClaims } from './staff-checks'
 
 /**
@@ -66,12 +67,10 @@ export type ResolvedOperator = ReturnType<typeof resolveOperator>
 
 type Discovery = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string }
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-
 /** A random value for `state`, `nonce` and the PKCE verifier. */
-export const randomValue = () => base64url(crypto.getRandomValues(new Uint8Array(32)))
+export const randomValue = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
 
-const challengeOf = async (verifier: string) => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+const challengeOf = async (verifier: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
 
 /**
  * An OpenID Connect client of the operator provider: the authorization code flow with PKCE, a client secret, and an

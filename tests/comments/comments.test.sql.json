@@ -9,22 +9,22 @@
       {"sql":"select to_regclass($1) is not null as found","params":["\"comments\".\"comments\""],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["f"]]}},
       {"repeated":0},
       {"sql":"select to_regclass($1) is not null as found","params":["\"comments\".\"comments\""],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["comments","comments"],"result":{"command":"SELECT","rowCount":6,"columns":[["name",19]],"rows":[
-        ["comments_pkey"],
-        ["comments_record"],
-        ["comments_tenant"],
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["comments","comments"],"result":{"command":"SELECT","rowCount":6,"columns":[["name",19]],"rows":[
         ["comments_author"],
         ["comments_created_at"],
-        ["comments_record_key"]
+        ["comments_pkey"],
+        ["comments_record"],
+        ["comments_record_key"],
+        ["comments_tenant"]
       ]}},
       {"sql":"drop index comments.comments_record_key","result":{"command":"DROP","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select to_regclass($1) is not null as found","params":["\"comments\".\"comments\""],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["comments","comments"],"result":{"command":"SELECT","rowCount":5,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["comments","comments"],"result":{"command":"SELECT","rowCount":5,"columns":[["name",19]],"rows":[
+        ["comments_author"],
+        ["comments_created_at"],
         ["comments_pkey"],
         ["comments_record"],
-        ["comments_tenant"],
-        ["comments_author"],
-        ["comments_created_at"]
+        ["comments_tenant"]
       ]}},
       {"repeated":0},
       {"sql":"SELECT version()","result":{"command":"SELECT","rowCount":1,"columns":[["version",25]],"rows":[["PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"]]}},

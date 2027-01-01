@@ -8,6 +8,7 @@ import { betterAuthOwnerRoles } from '../src/webhooks/table/owner-roles'
 import { moduleDifference } from '../src/schema-modules/module-difference'
 import { webhooksSchemaSql } from '../src/schema-modules/feature-schemas-sql'
 import { webhookDeliveryLogModule } from '../src/webhooks/table/delivery-log-module'
+import { webhooksVersion } from '../src/webhooks/table/schema-sql'
 import { webhooksSchemaModule } from '../src/webhooks/table/webhooks-schema-module'
 import { webhooksTargets } from '../src/webhooks/table/webhooks-targets'
 import { tableSubscriptions } from '../src/webhooks/table/table-subscriptions'
@@ -38,7 +39,7 @@ describe('the webhooks schema', () => {
     const db = new Kysely<any>({ dialect: pg.dialect })
     expect(await webhooksSchemaModule.read(db, targets.webhooks)).toBeUndefined()
     await pg.exec(webhooksSchemaSql())
-    expect(await webhooksSchemaModule.read(db, targets.webhooks)).toEqual({ lastStep: 1, replaceables: { functions: 2 }, names: { schema: 'webhooks', changes: 'changes' } })
+    expect(await webhooksSchemaModule.read(db, targets.webhooks)).toEqual({ lastStep: 1, replaceables: { functions: webhooksVersion }, names: { schema: 'webhooks', changes: 'changes' } })
     expect(await webhookDeliveryLogModule.read(db, targets.webhook_delivery_log!)).toBeUndefined()
     const log = moduleDifference(webhookDeliveryLogModule, targets.webhook_delivery_log!, undefined).sql!
     expect(log).toContain('create table if not exists "webhooks"."delivery_log"')
@@ -86,7 +87,7 @@ describe('the webhooks schema', () => {
     expect(difference.sql).toMatch(/^-- The subscriptions' commands and the deliveries view\.\ncreate or replace function "webhooks"\."subscription_commands"\(\)/)
     expect(difference.breaks).toEqual([])
     await pg.exec(difference.sql!)
-    expect((await webhooksSchemaModule.read(db, targets.webhooks))!.replaceables).toEqual({ functions: 2 })
+    expect((await webhooksSchemaModule.read(db, targets.webhooks))!.replaceables).toEqual({ functions: webhooksVersion })
     await db.destroy()
   })
 
