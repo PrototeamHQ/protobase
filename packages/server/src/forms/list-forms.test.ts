@@ -25,4 +25,11 @@ describe('the forms listed at an address that opens another', () => {
     expect([...(await takenOf(undefined as never, { forms: new Map(), sources: [first, first] } as unknown as FormsRuntime, 1, asked.slice(0, 3)))]).toEqual([addressOf({ name: 'form-1' })])
     expect(first.find).toHaveBeenCalledTimes(3)
   })
+
+  it('tell two saved forms of one name apart', async () => {
+    const begun = [{ name: 'visit', submission: '1' }, { name: 'visit', submission: '2' }, { name: 'visit' }]
+    const first: FormSource = { kind: 'form_source', find: async () => undefined, opens: async (_, all) => all.filter(({ submission }) => submission === '2').map((each) => ({ ...each })) }
+    const taken = await takenOf(undefined as never, { forms: new Map(), sources: [first, first] } as unknown as FormsRuntime, 1, begun)
+    expect(begun.map((each) => taken.has(addressOf(each)))).toEqual([false, true, false])
+  })
 })

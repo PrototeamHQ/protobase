@@ -30,7 +30,7 @@ const opensIn = async (trx: Kysely<any>, source: FormSource, asked: readonly For
 }
 
 // An address by what it says, as a source may answer with objects of its own
-export const addressOf = ({ name, version, about }: FormAsked) => JSON.stringify([name, version, about])
+export const addressOf = ({ name, version, submission, about }: FormAsked) => JSON.stringify([name, version, submission, about])
 
 // Which of the addresses forms of source `index` are listed under open another form: a template of the config, or a form of an
 // earlier source, which `findSourcedForm` asks first
