@@ -1,7 +1,7 @@
 import { anonymousRole, pickView, type FormSource, type FormTemplateModel, type RoleLimit, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { createFormChallenges, type Difficulty } from './challenge'
-import { checkForms } from './check-forms'
+import { checkForms, checkSources } from './check-forms'
 import type { FormTreeCheck } from './visitor-tree'
 
 export type FormsRuntimeInput = {
@@ -39,6 +39,7 @@ const viewFor = (views: readonly ViewModel[]) => (resource: string): ViewModel =
  */
 export const createFormsRuntime = ({ registry, templates, sources = [], views, limits, check, env, secret: appSecret, difficulty }: FormsRuntimeInput) => {
   if (templates.length + sources.length === 0) return undefined
+  checkSources(registry, sources)
   const forms = checkForms({ registry, templates, viewOf: viewFor(views), anonymousCreates: anonymousCreates(limits), check })
   const secret = env.PROTOBASE_FORMS_SECRET ?? appSecret ?? env.PROTOBASE_SECRET
   if (!secret) throw new Error('Public forms need a secret to sign their bot checks: set secret in protobase.config.ts, or PROTOBASE_FORMS_SECRET')

@@ -4,6 +4,8 @@ alter table forms.templates add column about text;
 create index templates_about_idx on forms.templates (organization_id, about, name);
 
 alter table forms.submissions add column about jsonb not null default '[]' check (jsonb_typeof(about) = 'array');
+-- A stored generated column, so Postgres writes each form filled in so far again, with the table locked: seconds for a
+-- hundred thousand, longer for more.
 alter table forms.submissions add column has_about boolean not null generated always as (about <> '[]') stored;
 
 -- The records a submission is about, each as a row of its own, which a record's page lists its forms by. They may be of

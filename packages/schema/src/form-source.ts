@@ -70,6 +70,8 @@ export type ListedForm = {
 
 /** What `formSource(...)` takes. */
 export type FormSourceInput = {
+  /** The resources whose records its forms are about, each with its one primary key field, which the app checks as it starts. */
+  about?: Readonly<Record<string, string>>
   /** The form at a name, read from the app's database; `undefined` when there is none. */
   find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
   /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none. */

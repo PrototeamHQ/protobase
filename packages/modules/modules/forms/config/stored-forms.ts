@@ -11,6 +11,7 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
  * about records of a resource that is no longer among `about` is not filled in.
  */
 export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
+  about: Object.fromEntries(about.map(({ resource, key }) => [resource, key])),
   find: async (db, { name, version, about: resource }) => {
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions
@@ -39,10 +40,10 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
     return rows.map((row) => ({ ...row, creates: 'form_submissions' }))
   },
   opens: async (db, asked) => {
-    const { rows } = await sql<{ name: string; about: string | null }>`
-      select t.slug as name, t.about from forms.templates t
-      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))}) and exists (select from forms.versions where template_id = t.id)`.execute(db)
-    const open = new Map(rows.filter((row) => isAboutNow(about, row.about)).map((row) => [row.name, row.about]))
-    return asked.filter(({ name, about: resource }) => open.has(name) && (resource === undefined || open.get(name) === resource))
+    const { rows } = await sql<{ name: string; about: string | null; versions: string[] }>`
+      select t.slug as name, t.about, array(select id::text from forms.versions where template_id = t.id) as versions from forms.templates t
+      where not t.archived and t.slug in (${sql.join(asked.map(({ name }) => name))})`.execute(db)
+    const open = rows.filter((row) => row.versions.length > 0 && isAboutNow(about, row.about))
+    return asked.filter(({ name, version, about: resource }) => open.some((row) => row.name === name && (version === undefined || row.versions.includes(version)) && (resource === undefined || row.about === resource)))
   },
 })

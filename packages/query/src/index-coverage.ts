@@ -179,8 +179,7 @@ const unique = (columns: UncoveredColumn[]) =>
 /**
  * The columns a read of the resource would read without an index serving them; empty when every one is served. The
  * filter's and the access row filter's columns each need an index of the kind their operator uses, the sort's first
- * field, a grouped field and each relation to a parent the caller must read, or the field that names its resource, a
- * btree index; the parent's own reads are
+ * field, a grouped field and each relation to a parent the caller must read a btree index; the parent's own reads are
  * judged against its table by a call of their own. Tenant, soft delete and `=` terms pin columns, so a later key of a
  * btree index serves under them. The tenant needs a btree index itself, unless the read is of every tenant: whatever
  * else a read names, one that names nothing walks the tenant's rows. A `related()` term is judged as a parent is and pins its relation as `in()` does, unless negated, and
@@ -216,7 +215,7 @@ export const uncoveredColumns = (model: ResourceModel, table: TableIndexes, quer
   return unique([
     ...(perField ? perNeed(ctx('per'), perField, sortField, pinned) : []),
     ...(scope?.rowFilter ? walk(ctx('access', full), scope.rowFilter, pinned, false) : []),
-    ...(scope?.parents ?? []).flatMap((read) => need(ctx(read.related ? 'related' : 'parent', full), read.among?.of ?? read.field, 'btree', pinned)),
+    ...(scope?.parents ?? []).flatMap((read) => need(ctx(read.related ? 'related' : 'parent', full), read.field, 'btree', pinned)),
     ...(query.filter ? walk(ctx('filter'), query.filter, pinned, false) : []),
     ...(scope?.within ? walk(ctx('filter', full), scope.within, pinned, false) : []),
     ...(query.selects ? need(ctx('related', full), query.selects, 'btree', pinned) : []),
