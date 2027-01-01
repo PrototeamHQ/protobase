@@ -796,6 +796,9 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.63.0-noble
+    # Firefox refuses to start as root unless root owns its home folder.
+    env:
+      HOME: /root
     services:
       postgres:
         image: postgres:18

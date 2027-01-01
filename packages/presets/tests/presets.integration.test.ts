@@ -1,8 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import postgres from 'postgres'
@@ -10,62 +8,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { connectServer, serverReachable, serverUrl } from '../../../scripts/test-db/templates'
 import { presets } from '../src/presets'
 import { writePreset } from '../src/write-preset'
+import { startPackedRegistry } from './packed-registry'
 
 // Each preset as an app gets it: written out at this repository's version (resolved from a local registry of packed
 // tarballs when PROTOBASE_PACKED_PACKAGES is set, or from npm otherwise), in a folder outside this repository below one
 // that holds sharp, as the protobase-dev image's /node_modules does, on a database of its own whose role is what the
 // platform provisions: no superuser, CREATE on its own database only.
 const { version: repositoryVersion } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8'))
-
-type Packed = { name: string; version: string; tarball: string }
-
-const startPackedRegistry = async (dir: string) => {
-  const archives = path.resolve(dir)
-  const packed: Packed[] = JSON.parse(readFileSync(path.join(archives, 'packages.json'), 'utf8'))
-  const manifests = new Map<string, { manifest: Record<string, unknown>; file: string; tarball: string; integrity: string }>()
-  for (const item of packed) {
-    const file = path.join(archives, item.tarball)
-    const manifest = JSON.parse(execFileSync('tar', ['-xzf', file, '-O', 'package/package.json'], { encoding: 'utf8' })) as Record<string, unknown>
-    const integrity = `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`
-    manifests.set(item.name, { manifest, file, tarball: item.tarball, integrity })
-  }
-  const server: Server = createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname)
-    if (pathname.startsWith('/tarballs/')) {
-      const tarball = pathname.slice('/tarballs/'.length)
-      const entry = [...manifests.values()].find((item) => item.tarball === tarball)
-      if (!entry) {
-        res.writeHead(404).end()
-        return
-      }
-      res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(readFileSync(entry.file))
-      return
-    }
-    const name = pathname.slice(1)
-    const entry = manifests.get(name)
-    if (!entry) {
-      res.writeHead(404).end()
-      return
-    }
-    const { port } = server.address() as AddressInfo
-    const version = String(entry.manifest.version)
-    const tarballUrl = `http://127.0.0.1:${port}/tarballs/${encodeURIComponent(entry.tarball)}`
-    res.writeHead(200, { 'content-type': 'application/json' }).end(
-      JSON.stringify({
-        name,
-        'dist-tags': { latest: version },
-        versions: { [version]: { ...entry.manifest, dist: { tarball: tarballUrl, integrity: entry.integrity } } },
-      }),
-    )
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address() as AddressInfo
-  return {
-    version: packed[0]!.version,
-    url: `http://127.0.0.1:${port}/`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  }
-}
 
 // The provisioner's statements (protobase-cloud src/databases/provisioner.ts), for one database and its role.
 const provision = async (name: string, password: string) => {
@@ -96,6 +45,9 @@ const drop = async (name: string) => {
 // The presets that start without resources or data: scratch and automations.
 const startsEmpty = (name: string) => name === 'scratch' || name === 'automations'
 
+// The property portal has sample data but no organizations, so no base data either.
+const hasOrganizations = (name: string) => !startsEmpty(name) && name !== 'property-portal'
+
 const reachable = await serverReachable()
 if (!reachable && process.env.CI) throw new Error('No Postgres at TEST_POSTGRES_URL: CI must run the presets tests against a Postgres service')
 
@@ -111,8 +63,8 @@ describe.skipIf(!reachable)('presets', () => {
     cacheDir = mkdtempSync(path.join(tmpdir(), 'protobase-preset-cache-'))
   })
 
-  afterAll(async () => {
-    await registry?.close()
+  afterAll(() => {
+    registry?.close()
     if (cacheDir) rmSync(cacheDir, { recursive: true, force: true })
   })
 
@@ -160,7 +112,7 @@ describe.skipIf(!reachable)('presets', () => {
       expect(auth!.tables).toBeGreaterThan(0)
     })
 
-    it.skipIf(startsEmpty(preset.name))('seeds its base data, with organization 1 named after the app', async () => {
+    it.runIf(hasOrganizations(preset.name))('seeds its base data, with organization 1 named after the app', async () => {
       run('bun', 'run', 'db:seed:base', '--name', 'Acme Holding')
       const sql = postgres(env.DATABASE_URL!, { max: 1 })
       const [organization] = await sql`select id, name from core.organizations`
@@ -172,10 +124,12 @@ describe.skipIf(!reachable)('presets', () => {
     it.skipIf(startsEmpty(preset.name))('loads its sample data as the tenant role', async () => {
       run('bun', 'run', 'db:seed', '--scale', 'small')
       const sql = postgres(env.DATABASE_URL!, { max: 1 })
-      const [organizations] = await sql`select count(*)::int as count from core.organizations`
+      const [loaded] = hasOrganizations(preset.name)
+        ? await sql`select count(*) = 2 as complete from core.organizations`
+        : await sql`select count(*) > 0 as complete from market.listings`
       const [triggers] = await sql`select count(*)::int as disabled from pg_trigger where not tgisinternal and tgenabled = 'D'`
       await sql.end()
-      expect({ ...organizations, ...triggers }).toEqual({ count: 2, disabled: 0 })
+      expect({ ...loaded, ...triggers }).toEqual({ complete: true, disabled: 0 })
     })
 
     it('typechecks and passes its own unit tests', () => {
