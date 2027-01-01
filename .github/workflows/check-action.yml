@@ -20,6 +20,9 @@ on:
       - .github/workflows/check-action.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-action:
     runs-on: ubuntu-latest

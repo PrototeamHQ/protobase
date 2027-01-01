@@ -1,6 +1,7 @@
 import type { RequestAccess } from '../request-access'
 import type { Row } from '../types'
 import { fail, type FieldError } from '../validate-body'
+import { activeOrganization } from './active-organization'
 import type { MailSender } from './mail-sender'
 
 const sameAddress = (a: unknown, b: unknown) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -31,7 +32,7 @@ export const checkMailSenders = async (access: RequestAccess, values: Row, curre
 
   // A visitor has no mailbox, and neither has anyone on an app without personal mail.
   const { session, deps } = access
-  const senders: MailSender[] = deps.mailSenders && !session.anonymous ? await deps.mailSenders(String(session.user.id)) : []
+  const senders: MailSender[] = deps.mailSenders && !session.anonymous ? await deps.mailSenders(String(session.user.id), activeOrganization(session)) : []
   const errors: FieldError[] = []
   for (const name of changed) {
     const address = String(values[name])

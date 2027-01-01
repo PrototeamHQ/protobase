@@ -59,6 +59,7 @@ create table products (
   id integer generated always as identity primary key, organization_id integer not null, name text not null,
   image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz
 );
+create index on products (organization_id);
 create table avatars (id integer generated always as identity primary key, name text not null, picture text);
 `
 

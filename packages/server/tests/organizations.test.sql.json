@@ -1,6 +1,6 @@
 {
   "(repeated)": [
-    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":34,"columns":[["module",25],["step",23],["target",25]],"rows":[
+    {"sql":"select \"module\" as module, \"step\" as step, \"target\" as target from \"auth_steps\" order by 1, 2, 3","result":{"command":"SELECT","rowCount":35,"columns":[["module",25],["step",23],["target",25]],"rows":[
       ["auth","1","auth"],
       ["auth","2","auth"],
       ["auth","3","auth"],
@@ -18,6 +18,7 @@
       ["mail_senders","3","mail_senders"],
       ["mail_senders","4","mail_senders"],
       ["mail_senders","5","mail_senders"],
+      ["mail_senders","6","mail_senders"],
       ["mcp","1","mcp"],
       ["mcp","2","mcp"],
       ["organizations","1","auth"],
@@ -82,8 +83,7 @@
         ["user.last_organization_id"]
       ]}},
       {"sql":"select to_regclass($1) is not null as found","params":["\"auth_steps\""],"result":{"command":"SELECT","rowCount":1,"columns":[["found",16]],"rows":[["t"]]}},
-      {"repeated":0},
-      {"sql":"select exists (select from \"organization\" where id = cast('default' as text)) as made","result":{"command":"SELECT","rowCount":1,"columns":[["made",16]],"rows":[["t"]]}}
+      {"repeated":0}
     ]
   },
   "the auth schema with organizations > writes no step once organizations are off, the store keeping their tables": {

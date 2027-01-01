@@ -78,7 +78,7 @@ It connects read-only and names the database and its Postgres version, then asks
 
 Then it runs that `scaffold` in the project and prints the next steps. Without a terminal it asks nothing: the folder is the database's name, and every table gets a resource and a `ui.ts`. Quote the URL, as a shell reads `?` and `&` in it. `--preset` is refused with a URL: the project starts from scratch.
 
-It never writes to the database. The first of the next steps does: `bun run db:migrate`, which runs `protobase migrate`, adds the `auth` schema that sign-in keeps its users in, as `protobase.snapshot.json` records it, and the `migrations` schema, where it records the migrations it applied in `migrations.applied`. A `public.schema_migrations` another migration tool keeps, without Protobase's `name` and `applied_at` columns, is left as it is.
+It never writes to the database. The first of the next steps does: `bun run db:migrate`, which runs `protobase migrate`, adds the `auth` schema that sign-in keeps its users in, as `protobase.snapshot.json` records it, and the `migrations` schema, where it records the migrations it applied in `migrations.applied`. A `public.schema_migrations` another migration tool keeps is left as it is.
 
 ```sh
 cd shop

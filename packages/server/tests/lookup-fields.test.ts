@@ -77,6 +77,7 @@ beforeAll(async () => {
     create index on customers (tenant_id, name);
     create index on customers (region);
     create table orders (id integer primary key, tenant_id integer not null, customer_id integer references customers, number text not null);
+    create index on orders (tenant_id);
     create index on orders (customer_id);
     create table apps (id integer primary key, name text not null);
     create table app_runtimes (app_id integer primary key references apps, release text not null);

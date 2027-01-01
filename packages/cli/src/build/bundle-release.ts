@@ -34,7 +34,7 @@ export const writeBundleRelease = async ({ publicDir, spa, appId, mobile, native
   const page = files.find((file) => file.href === spa)
   const problem = page ? appPageProblem(page.content) : `the bundle has no ${spa}`
   if (problem) throw new Error(`The mobile app's release cannot be written: ${problem}`)
-  const { bytes, signature } = composeRelease(files, { key: signingKey, order: builtAt, appId, fingerprint: nativeFingerprint(native, mobile.plugins, { push: mobile.push ?? false }) })
+  const { bytes, signature } = composeRelease(files, { key: signingKey, order: builtAt, appId, fingerprint: nativeFingerprint(native, mobile.plugins, { push: mobile.push }) })
   await writeFile(path.join(publicDir, releaseStatementFile), bytes)
   await writeFile(path.join(publicDir, releaseSignatureFile), signature)
 }

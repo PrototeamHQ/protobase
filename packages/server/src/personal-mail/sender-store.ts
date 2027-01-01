@@ -22,6 +22,7 @@ export type MailSenderRow = {
   address: string
   name: string | null
   sharedAt: Date | null
+  sharedOrganizationId: string | null
   signature: string | null
   isDefault: boolean
   createdAt: Date
@@ -41,8 +42,8 @@ export type SharedSenderRow = MailSenderRow & {
   provedAt: Date | null
 }
 
-/** The addresses others shared with `userId`, oldest first, or the one of them `id` names (see `sharedSenderReader`). */
-export type SharedSenderReader = (userId: string, id?: string) => Promise<SharedSenderRow[]>
+/** The addresses others shared with `userId` (in `organizationId` when organizations are on), oldest first, or the one of them `id` names (see `sharedSenderReader`). */
+export type SharedSenderReader = (userId: string, id?: string, organizationId?: string | null) => Promise<SharedSenderRow[]>
 
 /** An address as its owner types it, on the connection it goes out through. */
 export type TypedSender = { userId: string; connectionId: string; address: string; name: string | null; signature: string | null }
@@ -75,8 +76,8 @@ export type MailSenderStore = {
   clearDefault: (userId: string) => Promise<void>
   /** Records that the person removed the address `id` at `at`; it is their default no longer, and shared no longer. */
   remove: (userId: string, id: string, at: Date) => Promise<void>
-  /** Shares the person's address `id` with the app's other senders, as of `at` unless it is shared already; `null` unshares it. */
-  share: (userId: string, id: string, at: Date | null) => Promise<MailSenderRow | undefined>
+  /** Shares the person's address `id` with the app's other senders (in `organizationId` when organizations are on), as of `at` unless already shared there; `null` unshares it. */
+  share: (userId: string, id: string, at: Date | null, organizationId?: string | null) => Promise<MailSenderRow | undefined>
   /** What the app's verifiers proved of the person's addresses, when it has any (see `verificationStore`). */
   proofsOf?: (userId: string) => Promise<SenderProof[]>
   /** The addresses others shared with the person, or the one of them `id` names (see `sharedSenderReader`). */
@@ -93,6 +94,7 @@ const columns = (store: StoreSql) => {
     sql`${c.address} as address`,
     sql`${c.name} as name`,
     sql`${c.shared_at} as "sharedAt"`,
+    sql`${c.shared_organization_id} as "sharedOrganizationId"`,
     sql`${c.signature} as signature`,
     sql`${c.is_default} as "isDefault"`,
     sql`${c.created_at} as "createdAt"`,
@@ -168,13 +170,14 @@ where ${c.connection_id} = ${connectionId} and ${c.user_id} = ${userId} and ${c.
   remove: async (userId, id, at) => {
     const s = await store()
     const { table, c } = columns(s)
-    await sql`update ${table} set ${c.removed_at} = ${at}, ${c.is_default} = false, ${c.shared_at} = null where id = ${id} and ${c.user_id} = ${userId}`.execute(s.db)
+    await sql`update ${table} set ${c.removed_at} = ${at}, ${c.is_default} = false, ${c.shared_at} = null, ${c.shared_organization_id} = null where id = ${id} and ${c.user_id} = ${userId}`.execute(s.db)
   },
-  share: async (userId, id, at) => {
+  share: async (userId, id, at, organizationId = null) => {
     const s = await store()
     const { table, c, selected } = columns(s)
-    const sharedAt = at === null ? sql`null` : sql`coalesce(${c.shared_at}, ${at})`
-    const { rows } = await sql<MailSenderRow>`update ${table} set ${c.shared_at} = ${sharedAt} where id = ${id} and ${c.user_id} = ${userId} returning ${selected}`.execute(s.db)
+    const org = at === null ? null : organizationId
+    const sharedAt = at === null ? sql`null` : sql`case when ${c.shared_organization_id} is distinct from ${org} then ${at} else coalesce(${c.shared_at}, ${at}) end`
+    const { rows } = await sql<MailSenderRow>`update ${table} set ${c.shared_at} = ${sharedAt}, ${c.shared_organization_id} = ${org} where id = ${id} and ${c.user_id} = ${userId} returning ${selected}`.execute(s.db)
     return rows[0]
   },
 })

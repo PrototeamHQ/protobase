@@ -5,7 +5,6 @@ import type { Step } from '../step'
 export const organizationIndex: Step = {
   step: 2,
   name: 'organization_index',
-  version: 13,
   title: 'The index that pages through the organizations',
   tables: [],
   statements: ({ table }) => {

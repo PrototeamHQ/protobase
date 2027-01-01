@@ -100,23 +100,32 @@ describe('sharing a From address', () => {
     }
   })
 
-  it('reaches, with organizations, only the people who share one with its owner', async () => {
+  it('reaches, with organizations, only members of the organization it was shared in, never another org the owner belongs to', async () => {
     const { app, billing, share, prove, anaId } = await sharing()
     await prove()
     expect((await share(billing)).status).toBe(200)
     const boId = await app.userId('bo@example.com')
     const rootId = await app.userId('root@example.com')
     await app.store.query(`insert into organization (id, name, slug, created_at) values ('o1', 'Shop', 'shop', '2026-08-01'), ('o2', 'Other', 'other', '2026-08-01')`)
-    await app.store.query(`insert into member (id, organization_id, user_id, role, created_at) values ('m1', 'o1', $1, 'member', '2026-08-01'), ('m2', 'o1', $2, 'member', '2026-08-01'), ('m3', 'o2', $3, 'member', '2026-08-01')`, [anaId, boId, rootId])
+    // Ana belongs to BOTH o1 and o2; Bo is in o1; root is in o2. Sharing in o1 must never expose Ana's sender to o2.
+    await app.store.query(
+      `insert into member (id, organization_id, user_id, role, created_at) values ('m1', 'o1', $1, 'member', '2026-08-01'), ('m1b', 'o2', $1, 'member', '2026-08-01'), ('m2', 'o1', $2, 'member', '2026-08-01'), ('m3', 'o2', $3, 'member', '2026-08-01')`,
+      [anaId, boId, rootId],
+    )
     const context = await app.auth.$context
     // The app has organizations off; the reader over the same store with their tables named, as an app with them on reads it.
     const store = storeSqlOf(context)
     const members = resolveNames({ ...namesOf(context).input, modules: [...namesOf(context).modules, 'organizations'] })
     const read = sharedSenderReader(async () => ({ ...store, table: members.table }), { organizations: true, verifiers: ['test-mail'] })
-    expect((await read(boId)).map(({ id, provedAt }) => ({ id, proved: provedAt !== null }))).toEqual([{ id: billing, proved: true }])
-    expect(await read(rootId)).toEqual([])
-    expect(await read(rootId, billing)).toEqual([])
-    expect(await read(anaId)).toEqual([])
+    // Unscoped row (shared_organization_id is NULL) is never visible with organizations enabled.
+    expect(await read(boId, undefined, 'o1')).toEqual([])
+    await app.store.query(`update mail_sender set shared_organization_id = 'o1' where id = $1`, [billing])
+    expect((await read(boId, undefined, 'o1')).map(({ id, provedAt }) => ({ id, proved: provedAt !== null }))).toEqual([{ id: billing, proved: true }])
+    expect(await read(boId)).toEqual([])
+    expect(await read(boId, billing, 'o2')).toEqual([])
+    expect(await read(rootId, undefined, 'o2')).toEqual([])
+    expect(await read(rootId, billing, 'o2')).toEqual([])
+    expect(await read(anaId, undefined, 'o1')).toEqual([])
     // Without organizations, every other sender of the app.
     const everyone = sharedSenderReader(async () => storeSqlOf(context), { organizations: false, verifiers: [] })
     expect((await everyone(rootId)).map(({ id }) => id)).toEqual([billing])

@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** Passkeys, each with the RP ID it was made for. */
 export const passkeys: Step = {
   step: 1,
-  version: 3,
   name: 'passkeys',
   title: "The users' passkeys",
   tables: ['passkey'],

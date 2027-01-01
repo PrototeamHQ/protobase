@@ -451,9 +451,6 @@
         {
           "type": "object",
           "properties": {
-            "sql": {
-              "type": "boolean"
-            },
             "writes": {
               "anyOf": [
                 {
@@ -5207,6 +5204,16 @@
                   ]
                 },
                 "shared_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/definitions/EnvValue"
+                    }
+                  ]
+                },
+                "shared_organization_id": {
                   "anyOf": [
                     {
                       "type": "string"

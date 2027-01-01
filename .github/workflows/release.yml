@@ -39,6 +39,8 @@ jobs:
   plan:
     if: ${{ !inputs.tag }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
     steps:
@@ -157,6 +159,8 @@ jobs:
   # release.
   check:
     if: ${{ !inputs.tag }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci.yml
     with:
       postgres: true

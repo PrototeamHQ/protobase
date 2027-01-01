@@ -49,6 +49,6 @@ export const migrateBundle = async (bundle: string, env: Record<string, string |
   const framework = await configFramework(await loadBundle(file, 'tool'), migrations, env.DATABASE_URL)
   // Its own connection: the pool of db/connect.ts opens read-only sessions.
   const sql = postgres(env.DATABASE_URL, { max: 1, onnotice: () => {} })
-  await applyMigrations(sql, migrations, out, { framework, access: { ...(manifest.access && { config: manifest.access }) } })
+  await applyMigrations(sql, migrations, out, { framework, access: { config: manifest.access } })
   await sql.end()
 }

@@ -1,7 +1,4 @@
 import type { Translations } from '@protobase/layout'
-import type { Db } from '@protobase/query'
-import { seesAssistant } from '../assistant/assistant-settings'
-import { readOnlyQueryTool } from '../assistant/query-tools'
 import { readRecordTools } from '../assistant/record-tools'
 import type { McpTool } from '../assistant/tools'
 import { writeRecordTools, type WriteRecordToolsInput } from '../assistant/write-record-tools'
@@ -12,7 +9,6 @@ import { getActionTool } from '../assistant/actions/get-action-tool'
 import { runActionTool } from '../assistant/actions/run-action-tool'
 import { pageTextTool } from '../assistant/page-text/page-text-tool'
 import type { SessionFact } from '../shell/session-facts'
-import type { Session } from '../types'
 import type { McpWrites } from './mcp-writes'
 import { workflowReadTools, type WorkflowCatalog } from '../workflows/mcp/workflow-read-tools'
 import { workflowWriteTools } from '../workflows/mcp/workflow-write-tools'
@@ -21,9 +17,6 @@ import { taskTools } from '../workflows/mcp/task-tools'
 import { customStepReadTools, customStepWriteTools, type CustomStepCalls } from '../workflows/mcp/custom-step-tools'
 
 export type McpToolsInput = {
-  db: Db
-  /** Offers `run_read_only_query` to callers who see the assistant (`admin` or `ai`); it reads outside the access rules. */
-  sql: boolean
   /**
    * Offers `create_record`, `update_record`, `delete_record` and `batch_write`, on the listed resources only when given
    * `{ resources }`; each write still needs the caller's role, and their approval in the client unless they hold one of
@@ -59,7 +52,7 @@ const writeTools = (input: WriteRecordToolsInput) => [...writeRecordTools(input)
 const notCalled: CustomStepCalls = { test: () => Promise.reject(new Error('Not called')), online: () => Promise.reject(new Error('Not called')), register: () => Promise.reject(new Error('Not called')), mayIssue: () => Promise.reject(new Error('Not called')) }
 
 // When the endpoint serves built-in tools, it reserves every name that turning an option on would offer.
-export const builtInNames = (db: Db) => new Set([...readRecordTools(), getActionTool(), pageTextTool(), ...writeTools({}), ...commentTools({ commented: ['comments'] }, {}), readOnlyQueryTool(db), ...workflowReadTools({ types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] }), ...workflowWriteTools(), ...webhookTools({}, () => Promise.reject(new Error('Not called'))), ...taskTools({}, () => Promise.reject(new Error('Not called'))), ...customStepReadTools(notCalled), ...customStepWriteTools(notCalled)].map((tool) => tool.name))
+export const builtInNames = () => new Set([...readRecordTools(), getActionTool(), pageTextTool(), ...writeTools({}), ...commentTools({ commented: ['comments'] }, {}), ...workflowReadTools({ types: [], checkWith: () => ({ resources: [], triggers: {} }), readTrace: async () => [] }), ...workflowWriteTools(), ...webhookTools({}, () => Promise.reject(new Error('Not called'))), ...taskTools({}, () => Promise.reject(new Error('Not called'))), ...customStepReadTools(notCalled), ...customStepWriteTools(notCalled)].map((tool) => tool.name))
 
 export const checkBuiltInNames = (builtIn: Set<string>, own: McpTool[]) => {
   const taken = own.find((tool) => builtIn.has(tool.name))
@@ -67,24 +60,18 @@ export const checkBuiltInNames = (builtIn: Set<string>, own: McpTool[]) => {
 }
 
 /**
- * The MCP tools for a caller: the record tools, `get_action` and `page_text`, the write tools and `run_action` when `writes` is on, the comment tools when a resource
- * takes comments, the workflow tools with `workflows`, read-only SQL when `sql` is on and the caller sees the
- * assistant, then the app's own tools. With `ownOnly`, just the app's own tools. The
- * tools are built once and only chosen per session: the MCP server compiles each tool's schema, and a schema object made
- * per request would be compiled again.
+ * The MCP endpoint's tools, the same for every caller: the record tools, `get_action` and `page_text`, the write tools and `run_action` when `writes` is on, the comment tools when a resource
+ * takes comments, the workflow tools with `workflows`, then the app's own tools. With `ownOnly`, just the app's own tools. They
+ * are built once: the MCP server compiles each tool's schema, and a schema object made per request would be compiled again.
  */
-export const mcpTools = ({ db, sql, writes, commented = [], workflows, own = [], ownOnly, translations, sessionFacts }: McpToolsInput) => {
-  if (ownOnly) {
-    const tools = checkedTools(own)
-    return () => tools
-  }
-  checkBuiltInNames(builtInNames(db), own)
+export const mcpTools = ({ writes, commented = [], workflows, own = [], ownOnly, translations, sessionFacts }: McpToolsInput): McpTool[] => {
+  if (ownOnly) return checkedTools(own)
+  checkBuiltInNames(builtInNames(), own)
   const ownTools = checkedTools(own)
   const read = [...readRecordTools(), getActionTool(), pageTextTool(translations, sessionFacts)]
   const limits = writes === false ? false : writes === true || !writes.resources ? {} : { resources: writes.resources }
   const write = limits === false ? [] : writeTools(limits)
   const comments = commentTools({ commented }, limits)
   const flows = workflows ? [...workflowReadTools(workflows), ...(limits === false ? [] : [...workflowWriteTools(limits, workflows), ...webhookTools(limits, workflows.issueWebhook), ...(workflows.answerTask ? taskTools(limits, workflows.answerTask) : []), ...(workflows.customSteps ? customStepWriteTools(workflows.customSteps, limits) : [])])] : []
-  const query = sql ? [readOnlyQueryTool(db)] : []
-  return (session: Session): McpTool[] => [...read, ...write, ...comments, ...flows, ...(seesAssistant(session.user.roles) ? query : []), ...ownTools]
+  return [...read, ...write, ...comments, ...flows, ...ownTools]
 }

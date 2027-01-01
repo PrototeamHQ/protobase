@@ -18,7 +18,8 @@ const writePackage = (sourceDir: string, range: string, outDir: string) => {
   writeFileSync(path.join(outDir, 'package.json'), `${JSON.stringify(presetPackage(source, range), null, 2)}\n`)
 }
 
-const lock = (outDir: string) => execFileSync('bun', ['install', '--lockfile-only'], { cwd: outDir, stdio: 'inherit' })
+const lock = (outDir: string, env?: NodeJS.ProcessEnv) =>
+  execFileSync('bun', ['install', '--lockfile-only'], { cwd: outDir, env, stdio: 'inherit' })
 
 const writeTsconfig = (sourceDir: string, outDir: string) => {
   const source = JSON.parse(readFileSync(path.join(sourceDir, 'tsconfig.json'), 'utf8'))
@@ -58,13 +59,14 @@ export const writeStandalonePreset = (preset: Preset, range: string, outDir: str
 
 /**
  * Writes one preset to `outDir`: its files in `version`'s caret range (see caretRange), so the app takes the updates
- * semver calls compatible, and its own bun.lock, which bun resolves from the registry at exactly `version`, so those packages must be
- * published at that version.
+ * semver calls compatible, and its own bun.lock, which bun resolves from the registry at exactly `version`, so those
+ * packages must be published at that version (or served by `options.registry` for packed local tarballs).
  */
-export const writePreset = (preset: Preset, version: string, outDir: string) => {
+export const writePreset = (preset: Preset, version: string, outDir: string, options?: { registry?: string; env?: NodeJS.ProcessEnv }) => {
   // Locked at exactly `version` first; bun keeps that locked version when the range then widens around it.
   writePresetFiles(preset, version, outDir)
-  lock(outDir)
+  if (options?.registry) writeFileSync(path.join(outDir, '.npmrc'), `@protobase:registry=${options.registry}\n`)
+  lock(outDir, options?.env)
   writePackage(path.join(root, preset.source), caretRange(version), outDir)
-  lock(outDir)
+  lock(outDir, options?.env)
 }

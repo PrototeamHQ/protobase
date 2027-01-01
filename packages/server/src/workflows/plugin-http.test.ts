@@ -147,10 +147,10 @@ describe('the app:http step, run through the plugin interface', () => {
   it('refuses a host that resolves to a private address, and private addresses in any spelling, before it connects', async () => {
     const before = seen.length
     const guarded = httpStep({ resolve: async () => ['93.184.215.14', '10.0.0.7'] })
-    expect(await failure(guarded({ url: `http://inside.test:${(server.address() as AddressInfo).port}/` }, context()))).toEqual(['Http.AddressRefused', 'inside.test is a private address (10.0.0.7); requests reach public addresses only'])
+    expect(await failure(guarded({ url: `http://inside.test:${(server.address() as AddressInfo).port}/` }, context()))).toEqual(['Http.AddressRefused', 'inside.test is a private address; requests reach public addresses only'])
     const step = httpStep()
     for (const [url, address] of [[`${base}/items`, '127.0.0.1'], ['http://169.254.169.254/latest/meta-data', '169.254.169.254'], ['http://2130706433/', '127.0.0.1'], ['http://[::ffff:127.0.0.1]/', '::ffff:7f00:1'], ['http://[fe80::1]/', 'fe80::1']]) {
-      expect(await failure(step({ url }, context()))).toEqual(['Http.AddressRefused', `${address} is a private address (${address}); requests reach public addresses only`])
+      expect(await failure(step({ url }, context()))).toEqual(['Http.AddressRefused', `${address} is a private address; requests reach public addresses only`])
     }
     expect(seen.length).toBe(before)
   })

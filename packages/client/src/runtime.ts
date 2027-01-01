@@ -1,4 +1,4 @@
-import { ApiError, readProblem } from './problem'
+import { readProblem } from './problem'
 
 export type RuntimePolicy = 'immediate' | 'weekly' | 'scheduled' | 'manual'
 
@@ -17,8 +17,8 @@ export type RuntimeLastUpdate = {
 /**
  * What the runtime endpoint answers: the app's pinned `version`, the `latest` release, whether to show that an update
  * is available (`indicator`), when the `policy` applies `latest` (`nextUpdateAt`, null when it never will or nothing
- * is pending) and whether an update is running. A newer endpoint also names the running update's stage and start, and
- * how the last one ended; an older one leaves them out.
+ * is pending) and whether an update is running. An endpoint may also name the running update's stage and start, and how
+ * the last one ended.
  */
 export type RuntimeStatus = {
   version: string
@@ -48,20 +48,6 @@ export type RuntimeClient = {
   update: () => Promise<RuntimeStatus>
 }
 
-type Refusal = { error: { code: string; message: string } }
-
-const isRefusal = (body: unknown): body is Refusal =>
-  typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'object' && body.error !== null && 'code' in body.error && 'message' in body.error
-
-// The endpoint refuses with `{ error: { code, message } }` or with problem+json; either becomes an `ApiError` whose
-// `detail` is the endpoint's own message.
-const readRefusal = async (response: Response) => {
-  const isJson = response.headers.get('content-type')?.includes('json') ?? false
-  const body: unknown = isJson ? await response.clone().json() : undefined
-  if (!isRefusal(body)) return readProblem(response)
-  return new ApiError({ type: `urn:protobase:problem:${body.error.code}`, title: response.statusText || 'Request failed', status: response.status, detail: body.error.message })
-}
-
 /** A client of the runtime endpoint, with the user's token. */
 export const createRuntimeClient = (options: RuntimeClientOptions): RuntimeClient => {
   const base = options.url.replace(/\/+$/, '')
@@ -70,7 +56,7 @@ export const createRuntimeClient = (options: RuntimeClientOptions): RuntimeClien
   const request = async (path: string, method: 'GET' | 'POST') => {
     const token = await options.token()
     const response = await doFetch(`${base}${path}`, { method, headers: { accept: 'application/json', ...(token && { authorization: `Bearer ${token}` }) } })
-    if (!response.ok) throw await readRefusal(response)
+    if (!response.ok) throw await readProblem(response)
     return (await response.json()) as RuntimeStatus
   }
 

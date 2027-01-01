@@ -7,8 +7,9 @@ const filterOn = (field: FieldModel) => (field.type === 'json' ? holds(field) : 
 
 /**
  * What the API takes of a resource from any caller, whatever the views show: a filter on each `.filterable()` field, a
- * sort by each `.sortable()` one, `search("...")` over its search fields, the rows of a role limited to its own
- * records, which `.owner()` names, and the records whose parent the caller reads, which `.parent(fk, 'read')` names.
+ * sort by each `.sortable()` one, `search("...")` over its search fields, the rows of one tenant, which `.tenant()`
+ * names, the rows of a role limited to its own records, which `.owner()` names, and the records whose parent the caller
+ * reads, which `.parent(fk, 'read')` names.
  */
 export const fieldShapes = (model: ResourceModel): ReadShape[] => {
   const fields = Object.values(model.fields)
@@ -17,11 +18,15 @@ export const fieldShapes = (model: ResourceModel): ReadShape[] => {
     ...fields.filter((field) => field.sortable).map((field): ReadShape => ({ resource: model.name, request: `${at}?order_by=${field.name} asc`, from: `"${field.name}" is sortable`, query: { sort: [[field.name, 'asc']] } })),
     ...fields.filter((field) => field.filterable).map((field): ReadShape => ({ resource: model.name, request: `${at}?filter=${field.name} = …`, from: `"${field.name}" is filterable`, query: { filter: filterOn(field) } })),
     ...(model.search?.length ? [{ resource: model.name, request: `${at}?filter=search("…")`, from: `the search over ${model.search.join(', ')}`, query: { filter: searchFor } }] : []),
+    ...tenantShapes(model),
     ...ownerShapes(model),
     ...parentShapes(model),
     ...linkShapes(model),
   ]
 }
+
+const tenantShapes = (model: ResourceModel): ReadShape[] =>
+  model.tenant ? [{ resource: model.name, request: `GET /${model.name}`, from: `"${model.tenant}" is the tenant`, query: {} }] : []
 
 // A list under a record reads a link by one side for the keys on the other.
 const linkShapes = (model: ResourceModel): ReadShape[] => {

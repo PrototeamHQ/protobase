@@ -8,12 +8,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { connectServer, serverReachable, serverUrl } from '../../../scripts/test-db/templates'
 import { presets } from '../src/presets'
 import { writePreset } from '../src/write-preset'
+import { startPackedRegistry } from './packed-registry'
 
-// Each preset as an app gets it: written out at this repository's version (so bun installs the @protobase packages from
-// npm, which must have that version), in a folder outside this repository below one that holds sharp, as the
-// protobase-dev image's /node_modules does, on a database of its own whose role is
-// what the platform provisions: no superuser, CREATE on its own database only.
-const { version } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8'))
+// Each preset as an app gets it: written out at this repository's version (resolved from a local registry of packed
+// tarballs when PROTOBASE_PACKED_PACKAGES is set, or from npm otherwise), in a folder outside this repository below one
+// that holds sharp, as the protobase-dev image's /node_modules does, on a database of its own whose role is what the
+// platform provisions: no superuser, CREATE on its own database only.
+const { version: repositoryVersion } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8'))
 
 // The provisioner's statements (protobase-cloud src/databases/provisioner.ts), for one database and its role.
 const provision = async (name: string, password: string) => {
@@ -44,75 +45,109 @@ const drop = async (name: string) => {
 // The presets that start without resources or data: scratch and automations.
 const startsEmpty = (name: string) => name === 'scratch' || name === 'automations'
 
-describe.skipIf(!(await serverReachable())).each(presets)('the $name preset', (preset) => {
-  const parent = mkdtempSync(path.join(tmpdir(), `protobase-preset-${preset.name}-`))
-  const dir = path.join(parent, 'app')
-  const database = `preset_${preset.name.replace('-', '_')}_${randomBytes(4).toString('hex')}`
-  let env: NodeJS.ProcessEnv = {}
-  const run = (command: string, ...args: string[]) => {
-    const result = spawnSync(command, args, { cwd: dir, env, encoding: 'utf8' })
-    expect(result.status, `${command} ${args.join(' ')}\n${result.stdout}${result.stderr}`).toBe(0)
-  }
+// The property portal has sample data but no organizations, so no base data either.
+const hasOrganizations = (name: string) => !startsEmpty(name) && name !== 'property-portal'
+
+const reachable = await serverReachable()
+if (!reachable && process.env.CI) throw new Error('No Postgres at TEST_POSTGRES_URL: CI must run the presets tests against a Postgres service')
+
+describe.skipIf(!reachable)('presets', () => {
+  const packedDir = process.env.PROTOBASE_PACKED_PACKAGES
+  let registry: Awaited<ReturnType<typeof startPackedRegistry>> | undefined
+  let cacheDir: string | undefined
 
   beforeAll(async () => {
-    writePreset(preset, version, dir)
-    mkdirSync(path.join(parent, 'node_modules'))
-    symlinkSync(realpathSync(path.join(import.meta.dirname, '../../../node_modules/sharp')), path.join(parent, 'node_modules/sharp'))
-    const url = await provision(database, randomBytes(16).toString('hex'))
-    // Only what a job passes: nothing of this repository's environment.
-    env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, DATABASE_URL: url, PROTOBASE_SECRET: randomBytes(32).toString('base64') }
+    if (!packedDir) return
+    registry = await startPackedRegistry(packedDir)
+    // A fresh cache keeps Bun from reusing an earlier npm tarball of the same repository version.
+    cacheDir = mkdtempSync(path.join(tmpdir(), 'protobase-preset-cache-'))
   })
 
-  afterAll(async () => {
-    await drop(database)
-    rmSync(parent, { recursive: true, force: true })
+  afterAll(() => {
+    registry?.close()
+    if (cacheDir) rmSync(cacheDir, { recursive: true, force: true })
   })
 
-  it('installs from its bun.lock unchanged', () => {
-    run('bun', 'install', '--frozen-lockfile')
-  })
+  describe.each(presets)('the $name preset', (preset) => {
+    const parent = mkdtempSync(path.join(tmpdir(), `protobase-preset-${preset.name}-`))
+    const dir = path.join(parent, 'app')
+    const database = `preset_${preset.name.replace('-', '_')}_${randomBytes(4).toString('hex')}`
+    let env: NodeJS.ProcessEnv = {}
+    const run = (command: string, ...args: string[]) => {
+      const result = spawnSync(command, args, { cwd: dir, env, encoding: 'utf8' })
+      expect(result.status, `${command} ${args.join(' ')}\n${result.stdout}${result.stderr}`).toBe(0)
+    }
 
-  it('migrates its tables and the auth tables as the tenant role, in one go', async () => {
-    run('bun', 'run', 'db:migrate')
-    const sql = postgres(env.DATABASE_URL!, { max: 1 })
-    const [auth] = await sql`select count(*)::int as tables from information_schema.tables where table_schema = 'auth'`
-    await sql.end()
-    expect(auth!.tables).toBeGreaterThan(0)
-  })
+    beforeAll(async () => {
+      const lockEnv = cacheDir ? { ...process.env, BUN_INSTALL_CACHE_DIR: cacheDir } : undefined
+      writePreset(preset, registry?.version ?? repositoryVersion, dir, registry ? { registry: registry.url, env: lockEnv } : undefined)
+      mkdirSync(path.join(parent, 'node_modules'))
+      symlinkSync(realpathSync(path.join(import.meta.dirname, '../../../node_modules/sharp')), path.join(parent, 'node_modules/sharp'))
+      const url = await provision(database, randomBytes(16).toString('hex'))
+      // Only what a job passes: nothing of this repository's environment.
+      env = {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        TMPDIR: process.env.TMPDIR,
+        ...(cacheDir && { BUN_INSTALL_CACHE_DIR: cacheDir }),
+        DATABASE_URL: url,
+        PROTOBASE_SECRET: randomBytes(32).toString('base64'),
+      }
+    })
 
-  it.skipIf(startsEmpty(preset.name))('seeds its base data, with organization 1 named after the app', async () => {
-    run('bun', 'run', 'db:seed:base', '--name', 'Acme Holding')
-    const sql = postgres(env.DATABASE_URL!, { max: 1 })
-    const [organization] = await sql`select id, name from core.organizations`
-    await sql.end()
-    expect(organization).toEqual({ id: 1, name: 'Acme Holding' })
-  })
+    afterAll(async () => {
+      await drop(database)
+      rmSync(parent, { recursive: true, force: true })
+    })
 
-  // What an app that opts into sample data gets at creation: foreign keys checked, its own triggers switched off and on.
-  it.skipIf(startsEmpty(preset.name))('loads its sample data as the tenant role', async () => {
-    run('bun', 'run', 'db:seed', '--scale', 'small')
-    const sql = postgres(env.DATABASE_URL!, { max: 1 })
-    const [organizations] = await sql`select count(*)::int as count from core.organizations`
-    const [triggers] = await sql`select count(*)::int as disabled from pg_trigger where not tgisinternal and tgenabled = 'D'`
-    await sql.end()
-    expect({ ...organizations, ...triggers }).toEqual({ count: 2, disabled: 0 })
-  })
+    it('installs from its bun.lock unchanged', () => {
+      run('bun', 'install', '--frozen-lockfile')
+    })
 
-  it('typechecks and passes its own unit tests', () => {
-    run('bun', 'run', 'typecheck')
-    run('bun', 'run', 'test')
-  })
+    it('migrates its tables and the auth tables as the tenant role, in one go', async () => {
+      run('bun', 'run', 'db:migrate')
+      const sql = postgres(env.DATABASE_URL!, { max: 1 })
+      const [auth] = await sql`select count(*)::int as tables from information_schema.tables where table_schema = 'auth'`
+      await sql.end()
+      expect(auth!.tables).toBeGreaterThan(0)
+    })
 
-  // A preset without resources yet is refused by doctor.
-  it.skipIf(startsEmpty(preset.name))('matches its database according to protobase doctor', () => {
-    const result = spawnSync('bun', ['run', 'protobase', 'doctor', '--env', 'DATABASE_URL'], { cwd: dir, env, encoding: 'utf8' })
-    expect(result.stdout, result.stderr).toContain('Checked ')
-    const errors = result.stdout.split('\n').filter((line) => line.startsWith('  error')).map((line) => line.replace(/^ +error +/, ''))
-    expect(errors).toEqual([])
-  })
+    it.runIf(hasOrganizations(preset.name))('seeds its base data, with organization 1 named after the app', async () => {
+      run('bun', 'run', 'db:seed:base', '--name', 'Acme Holding')
+      const sql = postgres(env.DATABASE_URL!, { max: 1 })
+      const [organization] = await sql`select id, name from core.organizations`
+      await sql.end()
+      expect(organization).toEqual({ id: 1, name: 'Acme Holding' })
+    })
 
-  it('builds its deploy bundle', () => {
-    run('bun', 'run', 'build')
-    expect(existsSync(path.join(dir, 'dist', 'protobase.bundle.json'))).toBe(true)
+    // What an app that opts into sample data gets at creation: foreign keys checked, its own triggers switched off and on.
+    it.skipIf(startsEmpty(preset.name))('loads its sample data as the tenant role', async () => {
+      run('bun', 'run', 'db:seed', '--scale', 'small')
+      const sql = postgres(env.DATABASE_URL!, { max: 1 })
+      const [loaded] = hasOrganizations(preset.name)
+        ? await sql`select count(*) = 2 as complete from core.organizations`
+        : await sql`select count(*) > 0 as complete from market.listings`
+      const [triggers] = await sql`select count(*)::int as disabled from pg_trigger where not tgisinternal and tgenabled = 'D'`
+      await sql.end()
+      expect({ ...loaded, ...triggers }).toEqual({ complete: true, disabled: 0 })
+    })
+
+    it('typechecks and passes its own unit tests', () => {
+      run('bun', 'run', 'typecheck')
+      run('bun', 'run', 'test')
+    })
+
+    // A preset without resources yet is refused by doctor.
+    it.skipIf(startsEmpty(preset.name))('matches its database according to protobase doctor', () => {
+      const result = spawnSync('bun', ['run', 'protobase', 'doctor', '--env', 'DATABASE_URL'], { cwd: dir, env, encoding: 'utf8' })
+      expect(result.stdout, result.stderr).toContain('Checked ')
+      const errors = result.stdout.split('\n').filter((line) => line.startsWith('  error')).map((line) => line.replace(/^ +error +/, ''))
+      expect(errors).toEqual([])
+    })
+
+    it('builds its deploy bundle', () => {
+      run('bun', 'run', 'build')
+      expect(existsSync(path.join(dir, 'dist', 'protobase.bundle.json'))).toBe(true)
+    })
   })
 })

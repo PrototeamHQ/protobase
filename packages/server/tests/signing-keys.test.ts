@@ -102,24 +102,22 @@ describe('signing key rotation', () => {
   })
 })
 
-describe('a key made before keys rotated', () => {
-  // A key as the app stored it before: its private half encrypted with the bare secret, and no expiry.
+describe('a key already in the store', () => {
+  // A key that signs for 30 days from `createdAt`, its private half encrypted with the bare secret.
   const storeOldKey = async (store: SnapshotDb, createdAt: Date) => {
     const { publicWebKey, privateWebKey } = await generateExportedKeyPair()
     const privateKey = JSON.stringify(await symmetricEncrypt({ key: oldSecret, data: JSON.stringify(privateWebKey) }))
-    await store.query('insert into jwks (id, public_key, private_key, created_at, alg, crv) values ($1, $2, $3, $4, $5, $6)', ['old-key', JSON.stringify(publicWebKey), privateKey, createdAt, 'EdDSA', 'Ed25519'])
+    await store.query('insert into jwks (id, public_key, private_key, created_at, expires_at, alg, crv) values ($1, $2, $3, $4, $5, $6, $7)', ['old-key', JSON.stringify(publicWebKey), privateKey, createdAt, new Date(createdAt.getTime() + 30 * day), 'EdDSA', 'Ed25519'])
   }
 
-  it('keeps signing, encrypted with the secret before the current one, and expires 30 days after it was made', async () => {
+  it('keeps signing, encrypted with the secret before the current one', async () => {
     const { store } = await withUser()
     await storeOldKey(store, new Date(Date.now() - 20 * day))
     const auth = authOver(store, { secret: newSecret, previousSecrets: [oldSecret] })
     expect(headerOf(await dayToken(auth)).kid).toBe('old-key')
-    const { rows } = await store.query<{ expires_at: Date }>("select expires_at from jwks where id = 'old-key'")
-    expect(rows[0]!.expires_at.getTime()).toBe(Date.now() + 10 * day)
   })
 
-  it('is replaced at once when it is older than that, and deleted once its grace period is over too', async () => {
+  it('is replaced at once when it expired, and deleted once its grace period is over too', async () => {
     const { store, auth } = await withUser()
     await storeOldKey(store, new Date(Date.now() - 40 * day))
     const next = headerOf(await dayToken(auth))

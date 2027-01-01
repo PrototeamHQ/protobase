@@ -28,18 +28,11 @@ const cronJob = (job: PlannedCronJob) => `${job.name ?? 'unnamed'}, ${code(job.s
  */
 export type ImportTarget = { dir: string; env: string; applied: string }
 
-/**
- * The statements that record `applied` in `migrations.applied`, which make that table with an earlier Protobase's record
- * from `public.schema_migrations` when it has none, as the first `protobase migrate` would (`adoptPublicRecord`).
- */
+/** The statements that record `applied` in `migrations.applied`. */
 const recordApplied = (applied: string) =>
   [
     'create schema if not exists migrations;',
-    "do $$ begin if to_regclass('migrations.applied') is null then",
-    'create table migrations.applied (name text primary key, applied_at timestamptz not null default now());',
-    "if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) = 2 then",
-    'insert into migrations.applied (name, applied_at) select name, applied_at from public.schema_migrations;',
-    'end if; end if; end $$;',
+    'create table if not exists migrations.applied (name text primary key, applied_at timestamptz not null default now());',
     `insert into migrations.applied (name) values ('${applied}') on conflict do nothing;`,
   ].join(' ')
 
@@ -51,7 +44,7 @@ const recordApplied = (applied: string) =>
  */
 const applying = ({ dir, env, applied }: ImportTarget) => {
   const moved = dir === migrationsDir ? '' : `move the import's migrations from \`${dir}\` into \`${migrationsDir}\`, which \`protobase migrate\` applies; `
-  const adopted = `if a runner other than \`protobase migrate\` applied \`${applied}\`, record it as applied, so it is not applied again, with what an earlier Protobase recorded in \`public.schema_migrations\`, which \`protobase migrate\` copies only into a \`migrations.applied\` it makes itself: \`${recordApplied(applied)}\`; then `
+  const adopted = `if a runner other than \`protobase migrate\` applied \`${applied}\`, record it as applied, so it is not applied again: \`${recordApplied(applied)}\`; then `
   // `migration` compares with the database DATABASE_URL names, so it reads the one `migrate` applies to.
   const recording = env === 'DATABASE_URL' ? '`protobase migration`' : `\`protobase migration\` with \`DATABASE_URL\` set to \`${env}\`'s URL`
   return `${moved}${adopted}run ${recording}, then \`protobase migrate${env === 'DATABASE_URL' ? '' : ` --env ${env}`}\``

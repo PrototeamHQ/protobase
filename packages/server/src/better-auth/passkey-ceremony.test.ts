@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AuthContext } from './organizations/store'
 import { passkeyCeremony } from './passkey-ceremony'
 
-const ceremony = passkeyCeremony({ domain: 'app.example.com', hosts: ['app.example.com', 'www.example.com'], formerDomain: 'app.example.com', origins: ['https://app.example.com'] })
+const ceremony = passkeyCeremony({ domain: 'app.example.com', hosts: ['app.example.com', 'www.example.com'], origins: ['https://app.example.com'] })
 const createVerificationValue = vi.fn()
 const context = { internalAdapter: { createVerificationValue } } as unknown as AuthContext
 

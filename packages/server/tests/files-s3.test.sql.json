@@ -1,7 +1,7 @@
 {
   "file fields in a bucket > store uploads in the bucket, and redirect a private download to a presigned link once the row is checked": {
     "file fields in a bucket > store uploads in the bucket, and redirect a private download to a presigned link once the row is checked#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"admin\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
@@ -28,7 +28,7 @@
   },
   "file fields in a bucket > serve an app read from the app, never a redirect, up to the read limit, once the row is checked": {
     "file fields in a bucket > serve an app read from the app, never a redirect, up to the read limit, once the row is checked#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"admin\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
@@ -54,7 +54,7 @@
   },
   "file fields in a bucket > link public files from the bucket's own address": {
     "file fields in a bucket > link public files from the bucket's own address#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"admin\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
@@ -64,7 +64,7 @@
   },
   "file fields in a bucket > answer an upload past the provider's limit with 507": {
     "file fields in a bucket > answer an upload past the provider's limit with 507#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
     ]
   }
 }

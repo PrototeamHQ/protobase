@@ -27,8 +27,8 @@ const serve = async (options: Partial<CreateAuthOptions> = {}) => {
   const [user] = await adapter.findMany<{ id: string }>({ model: 'user' })
   const app = createAdmin({ resources: [], db: appDb, authenticate: betterAuthAuthenticator({ auth }), auth })
 
-  // A passkey of root's as a registration would store it: `rpID` left out gets the passkey domain, `null` is one made
-  // before passkeys kept their RP ID.
+  // A passkey of root's as a registration would store it: `rpID` left out gets the passkey domain, `null` keeps
+  // none.
   const addPasskey = async (key: SoftwarePasskey, rpID?: string | null) => {
     const data = { userId: user!.id, credentialID: key.id, publicKey: key.publicKey, counter: 0, deviceType: 'singleDevice', backedUp: false, transports: 'internal', createdAt: new Date() }
     await adapter.create({ model: 'passkey', data: rpID === undefined ? data : { ...data, rpID } })
@@ -85,15 +85,21 @@ describe('passkeys on an app with several origins', () => {
 
   it('checks each passkey against the RP ID it was made for, so changing the passkey domain breaks none', async () => {
     const { addPasskey, signIn } = await serve({ origins: [custom], passkeyDomain: 'admin.shop.com' })
-    const before = softwarePasskey()
-    const made = softwarePasskey()
-    await addPasskey(before, null)
-    await addPasskey(made, 'erp-x1.protobase.net')
-    for (const key of [before, made]) {
-      expect((await signIn({ at: custom, key, rpId: 'erp-x1.protobase.net' })).status).toBe(200)
-      // Answered for another RP ID than the passkey's own.
-      expect((await signIn({ at: custom, key, rpId: 'erp-x1.protobase.net', answerFor: 'admin.shop.com' })).status).toBe(401)
-    }
+    const key = softwarePasskey()
+    await addPasskey(key, 'erp-x1.protobase.net')
+    expect((await signIn({ at: custom, key, rpId: 'erp-x1.protobase.net' })).status).toBe(200)
+    // Answered for another RP ID than the passkey's own.
+    expect((await signIn({ at: custom, key, rpId: 'erp-x1.protobase.net', answerFor: 'admin.shop.com' })).status).toBe(401)
+  })
+
+  it('refuses a passkey stored without an RP ID, and names no domain for it', async () => {
+    const { addPasskey, signIn, status } = await serve({ origins: [custom], passkeyDomain: 'admin.shop.com' })
+    const key = softwarePasskey()
+    await addPasskey(key, null)
+    const response = await signIn({ at: custom, key, rpId: 'erp-x1.protobase.net' })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: 'AUTHENTICATION_FAILED' })
+    expect(await status()).not.toHaveProperty('passkeyDomains')
   })
 
   it('asks only for the app\'s own hosts', async () => {
@@ -108,7 +114,7 @@ describe('passkeys on an app with several origins', () => {
     expect(await status()).not.toHaveProperty('passkeyDomains')
     await addPasskey(softwarePasskey())
     expect(await status()).not.toHaveProperty('passkeyDomains')
-    await addPasskey(softwarePasskey(), null)
+    await addPasskey(softwarePasskey(), 'erp-x1.protobase.net')
     expect((await status()).passkeyDomains).toEqual(['admin.shop.com', 'erp-x1.protobase.net'])
   })
 
