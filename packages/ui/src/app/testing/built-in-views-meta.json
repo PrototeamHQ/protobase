@@ -468,6 +468,184 @@
       ]
     },
     {
+      "name": "sync_issues",
+      "table": {
+        "schema": "sync",
+        "name": "issues"
+      },
+      "fields": {
+        "id": {
+          "name": "id",
+          "column": "id",
+          "type": "text",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "resource": {
+          "name": "resource",
+          "column": "resource",
+          "type": "text",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "kind": {
+          "name": "kind",
+          "column": "kind",
+          "type": "enum",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "enumValues": [
+            "stopped",
+            "not_taken"
+          ]
+        },
+        "remote_key": {
+          "name": "remote_key",
+          "column": "remote_key",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "reason": {
+          "name": "reason",
+          "column": "reason",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "column": "opened_at",
+          "type": "timestamp",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": true,
+          "aliases": []
+        }
+      },
+      "primaryKey": [
+        "id"
+      ]
+    },
+    {
+      "name": "sync_log",
+      "table": {
+        "schema": "sync",
+        "name": "log"
+      },
+      "fields": {
+        "id": {
+          "name": "id",
+          "column": "id",
+          "type": "bigint",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": true,
+          "aliases": []
+        },
+        "at": {
+          "name": "at",
+          "column": "at",
+          "type": "timestamp",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "source": {
+          "name": "source",
+          "column": "source",
+          "type": "text",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "event": {
+          "name": "event",
+          "column": "event",
+          "type": "enum",
+          "nullable": false,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "enumValues": [
+            "stopped",
+            "recovered",
+            "not_taken"
+          ]
+        },
+        "resource": {
+          "name": "resource",
+          "column": "resource",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "remote_key": {
+          "name": "remote_key",
+          "column": "remote_key",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "reason": {
+          "name": "reason",
+          "column": "reason",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": []
+        },
+        "system": {
+          "name": "system",
+          "column": "system",
+          "type": "text",
+          "nullable": true,
+          "readOnly": true,
+          "filterable": false,
+          "sortable": false,
+          "aliases": [],
+          "reader": {
+            "reads": [
+              "source"
+            ]
+          }
+        }
+      },
+      "primaryKey": [
+        "id"
+      ]
+    },
+    {
       "name": "mail_unsubscribes",
       "table": {
         "schema": "mail",
@@ -1271,6 +1449,325 @@
           "key",
           "error",
           "failed_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resource": "sync_issues",
+      "fields": {
+        "resource": {
+          "label": "Resource"
+        },
+        "kind": {
+          "label": "What",
+          "valueLabels": {
+            "stopped": "Sync stopped",
+            "not_taken": "Row not taken"
+          },
+          "valueColors": {
+            "stopped": "red",
+            "not_taken": "amber"
+          }
+        },
+        "remote_key": {
+          "label": "Id there"
+        },
+        "reason": {
+          "label": "Reason"
+        },
+        "opened_at": {
+          "label": "Since"
+        }
+      },
+      "filters": [],
+      "layout": [
+        {
+          "kind": "section",
+          "title": "What happened",
+          "fields": [
+            "kind",
+            "reason"
+          ]
+        },
+        {
+          "kind": "sidebar",
+          "fields": [
+            "resource",
+            "remote_key",
+            "opened_at"
+          ]
+        }
+      ],
+      "actions": [],
+      "names": {
+        "singular": "Sync issue",
+        "plural": "Sync issues"
+      },
+      "icon": "refresh-cw-off",
+      "title": "resource",
+      "help": "Syncs with another system that stopped, and rows of it that could not be taken, oldest first. An entry goes by itself once it is over.",
+      "list": {
+        "sort": [
+          [
+            "opened_at",
+            "asc"
+          ]
+        ],
+        "columns": [
+          "kind",
+          "resource",
+          "remote_key",
+          "reason",
+          "opened_at"
+        ]
+      },
+      "listPage": {
+        "type": "ListPage",
+        "props": {},
+        "children": [
+          {
+            "type": "ListHeader",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListChart",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListFilters",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "ListDisplay",
+            "props": {},
+            "children": []
+          }
+        ]
+      },
+      "recordPage": {
+        "type": "RecordPage",
+        "props": {},
+        "children": [
+          {
+            "type": "RecordTitle",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordNotices",
+            "props": {},
+            "children": []
+          },
+          {
+            "type": "RecordColumns",
+            "props": {},
+            "children": [
+              {
+                "type": "RecordMain",
+                "props": {},
+                "children": []
+              },
+              {
+                "type": "RecordSidebar",
+                "props": {},
+                "children": [
+                  {
+                    "type": "SaveControls",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordActions",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "RecordSummary",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "Timestamps",
+                    "props": {},
+                    "children": []
+                  },
+                  {
+                    "type": "IncomingRecords",
+                    "props": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resource": "sync_log",
+      "fields": {
+        "at": {
+          "label": "When"
+        },
+        "system": {
+          "label": "System"
+        },
+        "source": {
+          "label": "Source"
+        },
+        "event": {
+          "label": "What",
+          "valueLabels": {
+            "stopped": "Sync stopped",
+            "recovered": "Sync works again",
+            "not_taken": "Row not taken"
+          },
+          "valueColors": {
+            "stopped": "red",
+            "recovered": "green",
+            "not_taken": "amber"
+          }
+        },
+        "resource": {
+          "label": "Resource"
+        },
+        "remote_key": {
+          "label": "Id there"
+        },
+        "reason": {
+          "label": "Reason"
+        }
+      },
+      "filters": [],
+      "layout": [
+        {
+          "kind": "section",
+          "title": "What happened",
+          "fields": [
+            "event",
+            "reason"
+          ]
+        },
+        {
+          "kind": "sidebar",
+          "fields": [
+            "at",
+            "system",
+            "source",
+            "resource",
+            "remote_key"
+          ]
+        }
+      ],
+      "actions": [],
+      "names": {
+        "singular": "Sync event",
+        "plural": "Sync log"
+      },
+      "icon": "list-checks",
+      "title": "event",
+      "help": "When a sync with another system stopped and worked again, and the rows of it that could not be taken, newest first. What came from the other system is in the history of the record.",
+      "list": {
+        "sort": [
+          [
+            "id",
+            "desc"
+          ]
+        ],
+        "columns": [
+          "at",
+          "event",
+          "system",
+          "resource",
+          "remote_key",
+          "reason"
         ]
       },
       "listPage": {

@@ -27,6 +27,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('records the source does
     expect(await app.differences()).toEqual(equal(2))
   })
 
+  it('lists a row that could not be taken while the source has it, without its id too, and no longer', async () => {
+    const app = await open({ hiddenDeletes: true }, { recheck: '1 second' })
+    const unfit = app.crm.create('contacts', { score: 5_000_000_000 })
+    for (const id of ['', 'fits']) app.crm.create('contacts', { id })
+    const recheck = async () => {
+      await wait(1100)
+      await app.poll()
+      return [(await app.issues()).map((one) => one.remote_key).sort(), (await app.log()).filter((one) => one.event === 'not_taken').length]
+    }
+    await app.poll()
+    expect(await recheck()).toEqual([['', unfit.id], 2])
+    for (const id of ['', unfit.id]) app.crm.remove('contacts', id)
+    expect(await recheck()).toEqual([[], 2])
+  })
+
+  it('keeps why a record could not be deleted that the source does not list', async () => {
+    const app = await open({ hiddenDeletes: true }, { recheck: '1 second' })
+    const [held] = Array.from({ length: 5 }, () => app.crm.create('contacts', {}))
+    await app.poll()
+    await app.all(sqlOf('create table calls (contact_id integer references contacts)'))
+    await app.all(sqlOf(`insert into calls select id from contacts where external_id = '${held!.id}'`))
+    app.crm.remove('contacts', held!.id)
+    await wait(1100)
+    await app.poll()
+    expect(await app.issues()).toMatchObject([{ remote_key: held!.id, reason: expect.stringContaining('violates foreign key constraint') }])
+  })
+
   it('asks nothing more, and deletes nothing, for a job that waited while the last page was read', async () => {
     const app = await open({}, { recheck: '1 second' })
     for (let n = 0; n < 3; n++) app.crm.create('contacts', {})

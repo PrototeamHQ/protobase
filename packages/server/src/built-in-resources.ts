@@ -9,6 +9,8 @@ import { hasEffects } from './effects/effects-module'
 import { activityResource, activityView } from './history/activity'
 import { failedJobs, failedJobsView } from './jobs/failed-jobs'
 import { mailFeedbackResource, mailFeedbackView } from './mail/feedback/mail-feedback-resource'
+import { syncIssues, syncIssuesView } from './sync/issues-resource'
+import { syncLog, syncLogView } from './sync/log-resource'
 import { unsubscribesResource, unsubscribesView } from './mail/unsubscribe/unsubscribes-resource'
 
 export type BuiltInInput = {
@@ -27,7 +29,7 @@ export type BuiltInInput = {
 /**
  * The resources and views the API adds beside the app's own, by what the app uses: Failed jobs once anything runs
  * jobs (events, history, comments, AI fields, notifications, time rollups or the app's jobs), Activity with history, Comments
- * with comments, Dead letters with effects, Unsubscribes with `unsubscribe`, and Mail feedback, whose events are raised by
+ * with comments, Dead letters with effects, Sync issues and Sync log with a sync, Unsubscribes with `unsubscribe`, and Mail feedback, whose events are raised by
  * jobs, with `mailFeedback`.
  */
 export const builtInResources = ({ models, jobs, notifications, unsubscribe = false, mailFeedback = false, events }: BuiltInInput) => {
@@ -35,14 +37,16 @@ export const builtInResources = ({ models, jobs, notifications, unsubscribe = fa
   const withJobs = jobs || models.some(capturedBy(models)) || withComments || hasAiFields(models) || notifications || models.some(hasBuckets) || mailFeedback
   const withHistory = models.some((model) => model.history)
   const withEffects = models.some(hasEffects)
+  const synced = models.flatMap(({ name, sync }) => (sync ? [{ name, ...sync }] : []))
   const resources = [
     ...(withJobs ? [failedJobs] : []),
     ...(withHistory ? [activityResource(changesSchema(events), { tenant: models.some((model) => model.history && model.tenant) })] : []),
     ...(withComments ? [commentsResource({ tenant: models.some((model) => model.comments && model.tenant) })] : []),
     ...(withEffects ? [deadLetters] : []),
+    ...(synced.length > 0 ? [syncIssues(synced.map(({ name }) => name)), syncLog(Object.fromEntries(synced.map(({ source, label }) => [source, label])))] : []),
     ...(unsubscribe ? [unsubscribesResource] : []),
     ...(mailFeedback ? [mailFeedbackResource] : []),
   ]
-  const views = [...(withJobs ? [failedJobsView] : []), ...(withHistory ? [activityView] : []), ...(withComments ? [commentsView] : []), ...(withEffects ? [deadLettersView] : []), ...(unsubscribe ? [unsubscribesView] : []), ...(mailFeedback ? [mailFeedbackView] : [])]
+  const views = [...(withJobs ? [failedJobsView] : []), ...(withHistory ? [activityView] : []), ...(withComments ? [commentsView] : []), ...(withEffects ? [deadLettersView] : []), ...(synced.length > 0 ? [syncIssuesView, syncLogView] : []), ...(unsubscribe ? [unsubscribesView] : []), ...(mailFeedback ? [mailFeedbackView] : [])]
   return { resources, views }
 }

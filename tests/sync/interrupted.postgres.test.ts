@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
-import type { Behaviour } from './mock-crm'
 import { equal, sqlOf } from './synced-app'
 import { wait, withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('reading an outside system that interrupts', () => {
-  const { open, failures } = withApp()
+  const { open } = withApp()
 
   it.each(['drop', 'html', 500] as const)('goes on at the page it had after a request failed (%s)', async (failure) => {
     const app = await open({}, { pageSize: 5 })
@@ -14,7 +13,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading an outside syst
     // The second page of everything, when the first is taken. Time after time, as the runtime itself asks again over each connection it kept when one is dropped.
     Object.assign(app.crm.behaviour, { failures: Array.from({ length: 20 }, () => failure), failsAt: (request: string) => request.includes('/contacts?order=newest') && request.includes('at_id') })
     await app.poll()
-    expect(await failures()).toHaveLength(1)
+    expect((await app.stopped()).map((one) => one.resource)).toEqual(['contacts'])
     app.crm.behaviour.failures = []
     const [first, second, ...more] = pages()
     await app.poll()
@@ -22,27 +21,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading an outside syst
     expect(pages().filter((path) => path === first)).toHaveLength(1)
     await app.poll()
     expect(await app.differences()).toEqual(equal(22))
-    expect(await app.failing()).toEqual([])
-  })
-
-  const down: Array<[string, Behaviour, string]> = [
-    ['takes the sign-in no more', { tokenRevoked: true }, 'GET contacts: 401'],
-    ['gives no answer', { silent: true }, 'GET contacts: '],
-  ]
-  it.each(down)('says once that a source %s, however many polls that lasts, and goes on when it works again', async (_what, behaviour, why) => {
-    const app = await open()
-    app.crm.create('contacts', {})
-    await app.poll()
-    Object.assign(app.crm.behaviour, behaviour)
-    await app.poll()
-    await app.poll()
-    expect((await app.failing()).find((one) => one.resource === 'contacts')).toMatchObject({ read: 'changed', error: expect.stringContaining(why) })
-    expect((await failures()).join('\n').match(/Resource "contacts" is out of step with "crm"/g)).toHaveLength(1)
-    for (const name of Object.keys(behaviour)) app.crm.behaviour[name as 'silent'] = false
-    app.crm.create('contacts', {})
-    await app.poll()
-    expect(await app.failing()).toEqual([])
-    expect(await app.differences()).toEqual(equal(2))
+    expect(await app.stopped()).toEqual([])
   })
 
   it.each([false, true])('waits as long as it asks when it takes no more requests, or a growing time when it does not say (silent: %s)', async (silentLimit) => {

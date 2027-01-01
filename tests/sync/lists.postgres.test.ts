@@ -32,9 +32,8 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     for (let n = 0; n < 12; n++) app.crm.create('contacts', {})
     await app.poll()
     const why = 'contacts gave the same page twice: its query does not go on from the page before'
-    expect(await app.failing()).toEqual(['changed', 'everything'].map((read) => ({ resource: 'contacts', read, error: why })))
-    const failed = `Resource "contacts" is out of step with "crm": ${why}`
-    expect(await failures()).toEqual([failed, failed])
+    expect(await app.failing()).toEqual(['changed', 'everything'].map((read) => ({ resource: 'contacts', read, error: why, cause: 'other' })))
+    expect(await app.issues()).toMatchObject([{ kind: 'stopped', resource: 'contacts', reason: why }])
   })
 
   it('finds a delete no list shows when everything is read again', async () => {
@@ -58,8 +57,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     await app.poll()
     expect((await app.differences()).count).toBe(count)
     const why = `The source no longer lists ${count} of ${count} records, so none was deleted`
-    expect(await app.failing()).toEqual([{ resource: 'contacts', read: 'everything', error: why }])
-    expect(await failures()).toEqual([`Resource "contacts" is out of step with "crm": ${why}`])
+    expect(await app.issues()).toMatchObject([{ kind: 'stopped', resource: 'contacts', reason: why }])
+    expect(await app.stopped()).toMatchObject([{ resource: 'contacts', cause: 'fewer' }])
+    crm.behaviour.listsNothing = false
+    await wait(1100)
+    await app.poll()
+    expect(await app.stopped()).toEqual([])
   })
 
   it('says once that a recheck lacks too many records, since when, and again after it was well', async () => {
@@ -69,19 +72,22 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     const recheck = async () => {
       await wait(1100)
       await app.poll()
-      return [await failures(), await app.all(sqlOf(`select failed_at from sync.reads where failed_at is not null`))] as const
+      return [(await app.log()).map((one) => one.event), await app.all(sqlOf(`select failed_at from sync.reads where failed_at is not null`))] as const
     }
     await app.poll()
     // Seven stay, so a recheck has pages that are fine before the end that is not.
     for (const one of theirs.slice(7)) crm.remove('contacts', one.id)
-    const why = 'Resource "contacts" is out of step with "crm": The source no longer lists 7 of 14 records, so none was deleted'
-    const [failed, since] = await recheck()
-    expect(failed).toEqual([why])
-    expect(await recheck()).toEqual([[], since])
+    const [told, since] = await recheck()
+    expect(told).toEqual(['stopped'])
+    expect(await recheck()).toEqual([['stopped'], since])
+    // An outage on the way neither takes its place nor clears it.
+    Object.assign(crm.behaviour, { failures: [500], failsAt: (request: string) => request.includes('/contacts?order=newest') })
+    expect(await recheck()).toEqual([['stopped'], since])
+    expect(await recheck()).toEqual([['stopped'], since])
     for (const one of theirs.slice(7)) crm.create('contacts', one)
-    expect(await recheck()).toEqual([[], []])
+    expect(await recheck()).toEqual([['stopped', 'recovered'], []])
     for (const one of theirs.slice(7)) crm.remove('contacts', one.id)
-    expect((await recheck())[0]).toEqual([why])
+    expect((await recheck())[0]).toEqual(['stopped', 'recovered', 'stopped'])
   })
 
   it('lets a slow page of everything neither undo a newer change nor bring a deleted record back', async () => {
@@ -100,6 +106,20 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     await app.settled()
     expect(await app.differences()).toEqual(equal(2))
     expect(await app.contact(kept!.id)).toBeDefined()
+  })
+
+  it('notes nothing of a record that is here when a page of everything has an older version that does not fit', async () => {
+    const app = await open({}, { overlap: '1 second' })
+    const { crm } = app
+    const theirs = crm.create('contacts', { score: 5 })
+    // Older than the poll's overlap, which starts at a whole second, so only the page of everything has it.
+    await wait(2100)
+    await app.poll()
+    Object.assign(crm.records.contacts.get(theirs.id)!, { score: 'many' })
+    await app.all(sqlOf(`update sync.reads set done_at = null where "read" = 'everything'`))
+    await app.poll()
+    expect(await app.contact(theirs.id)).toMatchObject({ score: 5 })
+    expect(await app.problems()).toEqual([])
   })
 
   it.each([['the first read of everything', 'order=newest', undefined], ['a poll', 'since=', 'poll']] as const)('misses nothing when pages by number move during %s', async (_when, list, poll) => {

@@ -6,7 +6,7 @@ import type { JWTPayload } from 'jose'
 import { accountPage, accountPageName, checkDialogs, checkPages, settingsResources, translationProblems, withSettingsFields, type DocumentModel, type ShellSource, type Translations, actionReads } from '@protobase/layout'
 import type { Db } from '@protobase/query'
 import type { BottomBarSource, UserMenuSource } from '@protobase/schema'
-import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
+import { consentPath, guestCallsPath, socketTicketsPath, strongSignInPath, syncStatusPath, ringsPath, statusPath, workflowRunsPath, workflowTypesPath, withLookups } from '@protobase/schema/internal'
 import { aiModel } from './ai/ai-model'
 import { hasAiActions, hasAiFields } from './ai/ai-fields'
 import { fillHook } from './ai/fill-hook'
@@ -78,6 +78,9 @@ import type { ResourceChange } from './changes/resource-change'
 import { createDerived } from './derived/derived-values'
 import { setRunningEffects } from './effects/current-effects'
 import { createEffects } from './effects/effects-runtime'
+import { adminIds } from './sync/admin-ids'
+import { syncStatusRoutes } from './sync/status-routes'
+import { hasSync } from './sync/sync-module'
 import { createSync } from './sync/sync-runtime'
 import type { DerivedCompute } from './derived/run-derived'
 import { changesSchema, type EventsOptions } from './changes/events-options'
@@ -776,6 +779,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The relay's presence reports carry the presence key, never a sign-in.
   if (relay?.presenceRoutes) app.route(relayPresencePath(systemPath), relay.presenceRoutes)
   if (statusTables) app.route(statusPath(systemPath), guarded((routes) => void routes.route('/', statusRoutes(db, statusTables, locale))))
+  if (appModels.some(hasSync)) app.route(syncStatusPath(systemPath), guarded((routes) => void routes.route('/', syncStatusRoutes(deps))))
   // When the caller's own sign-in last proved a passkey or a second step, which a page's StepUp asks for
   if (auth) app.route(strongSignInPath(systemPath), guarded((routes) => void routes.route('/', strongSignInRoutes())))
   // People's consent choices: kept in the app's own records, or read from the platform's consent provider
@@ -826,11 +830,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   // The outbox's dispatch is the effects' source of changes.
   const effects = createEffects({ deps, schema: changes })
   if (effects) setRunningEffects(effects)
-  const sync = createSync({ deps, changes })
+  const sync = createSync({ deps, changes, ...(auth && { admins: adminIds(auth) }), ...(auth?.origins[0] && { origin: auth.origins[0] }) })
   const onChanges = [engine?.onChanges, derived?.onChanges, effects?.intake, relay?.onChanges].filter((hook) => hook !== undefined)
   const webhooks = createWebhooks({ deps, subscriptions, functions: apiFunctions, channels, live: refresh, schema: changes, log: (line) => console.log(line), ...(table && { table }), ...(onChanges.length > 0 && { onChanges: async (trx: Db, batch: readonly ResourceChange[]) => { for (const hook of onChanges) await hook(trx, batch) } }) })
   const prune = ({ waitFirst = false } = {}) => startRealtimePrune({ db, statementTimeoutMs: deps.statementTimeoutMs, relayed: relayed(realtime), sqlSends: sqlSends(realtime), others: auth ? [auth.cleanTokenRevocations] : [], report, waitFirst })
   // The requests held open waiting, as runners' claims are, answered at once as the process closes.
   const stopHolding = async () => void (await engine?.stop())
-  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(sync ? sync.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
+  return Object.assign(app, { verifyPeople, startRealtimePrune: prune, stopHolding, decryptField, documents: functionInput.documents, organizationScope, metaPath: `${deps.systemPath}/meta`, ...(links && { unsubscribe: links }), jobs: [...webhooks.jobs, ...(auth ? auth.senderVerificationJobs : []), ...(auth ? auth.backchannelLogoutJobs : []), ...relayJobList, ...(engine ? engine.jobs : []), ...(derived ? derived.jobs : []), ...(effects ? effects.jobs : []), ...(sync ? sync.jobs : []), ...(withHistory && days !== undefined ? [pruneHistoryJob(changes, days, sync !== undefined)] : []), ...(appModels.some(hasBuckets) ? [bucketsRefreshJob(appModels)] : []), ...(mentions ? [mentions] : []), ...(fill ? [fill] : []), ...(notifications ? [pushJob(notifications, senders, auth && liveSessions(auth), muted, auth && !auth.organizations ? auth.activeAccountIds : undefined)] : [])] })
 }

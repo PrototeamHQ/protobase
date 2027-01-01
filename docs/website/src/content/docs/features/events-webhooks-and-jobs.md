@@ -20,4 +20,6 @@ description: React to changes, send webhooks to other systems, run background an
 - [Derived values](/reference/derived/): A TypeScript function's result stays current by itself; Protobase records what it read and recomputes it when that changes or when a time rule flips.
 - [Effects](/reference/effects/): Outside objects such as DNS records stay in step with the records they belong to, in batches, retried per record, and removed once the record is gone, however it went.
 - [Sync with outside systems](/reference/sync/): Records stay in step with those of another system, such as a CRM: everything is read once, then what changed and was deleted, with relations matched and each change in the history.
+- [Sync issues and Sync log](/reference/sync/#sync-issues-and-sync-log): Admins see which syncs stopped and why, which rows could not be taken, and a log of both.
+- [Warning for a stopped sync](/reference/sync/#what-people-see): The sidebar and the list say that a sync with an outside system stopped, and the admins get one notification.
 - [Jobs on hosts that sleep](/reference/jobs/#hosts-that-sleep): A host that stops idle apps can wake them when a job is due.

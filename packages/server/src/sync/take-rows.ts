@@ -3,6 +3,7 @@ import type { Db } from '@protobase/query'
 import type { SyncRow } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { idText, mapRow, valueAt, withoutId, type MappedRow } from './map-row'
+import { dropUnlisted, keepProblems } from './problems'
 import { matchRelations } from './relations'
 import { sourceKeys } from './source-keys'
 import { field, type Synced } from './synced'
@@ -11,20 +12,26 @@ import { insertRows, updateRows, writeEach, type Problem } from './write-rows'
 const keysOf = ({ remote, table }: Synced, keys: readonly string[]) =>
   sql`(select v.${sql.id(remote)} from jsonb_populate_recordset(null::${table}, ${JSON.stringify(keys.map((key) => ({ [remote]: key })))}::jsonb) v)`
 
-// A page's rows by id, the last of one listed twice, with those that do not fit their fields apart.
+// A page's rows by id, those that do not fit their fields apart, and `ids`, all of these that the id's column can hold. Of a
+// record listed twice the last counts, whether it fits or not.
 const mapped = async (trx: Db, synced: Synced, registry: Registry, given: readonly SyncRow[]) => {
   const ones = given.map((row) => mapRow(synced, registry, row))
-  const { keys, problems } = await sourceKeys(trx, synced, ones.map((one) => ('row' in one ? one.row.key : one.key)).filter((key) => key !== ''))
+  const { keys, problems: unfit } = await sourceKeys(trx, synced, ones.map((one) => ('row' in one ? one.row.key : one.key)).filter((key) => key !== ''))
   const good = new Map<string, MappedRow>()
+  const bad = new Map(unfit.map((one) => [one.remote_key, one.problem]))
   for (const one of ones) {
     if ('problem' in one) {
-      problems.push({ remote_key: keys.get(one.key) ?? one.key, problem: one.problem })
+      const key = keys.get(one.key) ?? one.key
+      good.delete(key)
+      bad.set(key, one.problem)
       continue
     }
     const key = keys.get(one.row.key)
-    if (key !== undefined) good.set(key, { ...one.row, key })
+    if (key === undefined) continue
+    bad.delete(key)
+    good.set(key, { ...one.row, key })
   }
-  return { rows: [...good.values()], problems }
+  return { rows: [...good.values()], problems: [...bad].map(([remote_key, problem]) => ({ remote_key, problem })), ids: [...new Set(keys.values())] }
 }
 
 const without = (rows: readonly MappedRow[], problems: readonly Problem[]) => {
@@ -33,12 +40,12 @@ const without = (rows: readonly MappedRow[], problems: readonly Problem[]) => {
 }
 
 // Keeps which relations of the rows and which ids wait, in place of what was kept of these ids before.
-const keepNotes = async (trx: Db, { name }: Synced, keys: readonly string[], rows: readonly MappedRow[], problems: readonly Problem[]) => {
-  await sql`with matched as (delete from "sync"."unmatched" where "resource" = ${name} and "remote_key" = any(${keys}))
-    delete from "sync"."problems" where "resource" = ${name} and "remote_key" = any(${keys})`.execute(trx)
+const keepNotes = async (trx: Db, synced: Synced, keys: readonly string[], rows: readonly MappedRow[], problems: readonly Problem[]) => {
+  const { name } = synced
+  await sql`delete from "sync"."unmatched" where "resource" = ${name} and "remote_key" = any(${keys})`.execute(trx)
   const kept = without(rows, problems).flatMap((row) => row.unmatched.map((one) => ({ remote_key: row.key, ...one })))
   if (kept.length > 0) await sql`insert into "sync"."unmatched" select ${name}, v.* from jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) as v("remote_key" text, "field" text, "value" text, "several" boolean)`.execute(trx)
-  if (problems.length > 0) await sql`insert into "sync"."problems" ("resource", "remote_key", "problem") select ${name}, v.* from jsonb_to_recordset(${JSON.stringify(problems)}::jsonb) as v("remote_key" text, "problem" text) on conflict do nothing`.execute(trx)
+  await keepProblems(trx, synced, keys, problems)
 }
 
 // Marks the ids the source has while everything is read again, which the end of that read compares with ours.
@@ -75,17 +82,17 @@ export const takeChanged = async (trx: Db, synced: Synced, registry: Registry, g
 
 /** Takes a page of everything: only records that are neither here nor deleted, since the poll brings what changed. */
 export const takeNew = async (trx: Db, synced: Synced, registry: Registry, given: readonly SyncRow[]) => {
-  const { rows, problems } = await mapped(trx, synced, registry, given)
-  const keys = rows.map((row) => row.key)
-  await markSeen(trx, synced, [...keys, ...problems.map((one) => one.remote_key)])
-  const { rows: known } = await sql<{ key: string }>`select t.${sql.id(synced.remote)}::text as key from ${synced.table} t where t.${sql.id(synced.remote)} in ${keysOf(synced, keys)}
-    union select "remote_key" from "sync"."tombstones" where "resource" = ${synced.name} and "remote_key" = any(${keys})`.execute(trx)
+  const { rows, problems, ids } = await mapped(trx, synced, registry, given)
+  await markSeen(trx, synced, [...rows.map((row) => row.key), ...problems.map((one) => one.remote_key)])
+  const { rows: known } = await sql<{ key: string }>`select t.${sql.id(synced.remote)}::text as key from ${synced.table} t where t.${sql.id(synced.remote)} in ${keysOf(synced, ids)}
+    union select "remote_key" from "sync"."tombstones" where "resource" = ${synced.name} and "remote_key" = any(${ids})`.execute(trx)
   const skip = new Set(known.map((one) => one.key))
   const fresh = rows.filter((row) => !skip.has(row.key))
-  if (fresh.length === 0 && problems.length === 0) return
+  const unread = problems.filter((one) => !skip.has(one.remote_key))
+  if (fresh.length === 0 && unread.length === 0) return
   const unfit = await matchRelations(trx, synced, registry, fresh)
   const refused = await writeEach(trx, without(fresh, unfit), (some) => insertRows(trx, synced, some))
-  await keepNotes(trx, synced, [...fresh.map((row) => row.key), ...problems.map((one) => one.remote_key)], fresh, [...problems, ...unfit, ...refused])
+  await keepNotes(trx, synced, [...fresh.map((row) => row.key), ...unread.map((one) => one.remote_key)], fresh, [...unread, ...unfit, ...refused])
 }
 
 /** Deletes records the source deleted, and remembers their ids, so a page read before that brings none back. */
@@ -128,7 +135,9 @@ export const takeUnseen = async (trx: Db, synced: Synced): Promise<string | unde
   const { rows: gone } = await sql<{ key: string }>`select t.${remote}::text as key from ${ours}
     and not exists (select 1 from "sync"."seen" s where s."resource" = ${synced.name} and s."remote_key" = t.${remote}::text)`.execute(trx)
   if (gone.length > 1 && gone.length > count!.ours * deletedShare) return `The source no longer lists ${gone.length} of ${count!.ours} records, so none was deleted`
-  await takeDeleted(trx, synced, gone.map((one) => one.key))
+  const keys = gone.map((one) => one.key)
+  await takeDeleted(trx, synced, keys)
+  await dropUnlisted(trx, synced, keys)
   await sql`delete from "sync"."seen" where "resource" = ${synced.name}`.execute(trx)
   return
 }

@@ -27,3 +27,10 @@ export const activeAdminExists = async (store: StoreSql, { except }: { except: s
   const { rows } = await sql<{ found: boolean }>`select exists (select from ${user} where id <> ${except} and ${admin}) as found`.execute(store.db)
   return rows[0]!.found
 }
+
+/** The ids of the active admins, the first `most` of them, found through `user_active_admin_idx` too. */
+export const activeAdminIds = async (store: StoreSql, most: number) => {
+  const user = store.table('user')
+  const { rows } = await sql<{ id: string }>`select id::text as id from ${user} where ${activeAdmin(user.columns.role, user.columns.banned)} order by id limit ${most}`.execute(store.db)
+  return rows.map(({ id }) => id)
+}

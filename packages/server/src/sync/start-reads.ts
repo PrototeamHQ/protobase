@@ -15,6 +15,15 @@ export const keepReads = async (db: Db, { name, sync }: Synced) => {
     insert into "sync"."reads" ("resource", "read", "since") select ${name}, r, (select 'epoch'::timestamptz from "sync"."resources" where "resource" = ${name} and "shape" is not null) from unnest(${['everything', 'changed', ...(sync.deleted ? ['deleted'] : [])]}::text[]) r on conflict do nothing`.execute(db)
 }
 
+/**
+ * Forgets what fails of a read the sync does not do any more, as nothing would ever find that it works again: a list of
+ * deletes that was taken out, and a recheck that ended, of a sync that rechecks no more.
+ */
+export const forgetReads = async (db: Db, { name, sync }: Synced) => {
+  if (!sync.deleted) await sql`delete from "sync"."reads" where "resource" = ${name} and "read" = 'deleted'`.execute(db)
+  if (sync.recheck === undefined) await sql`update "sync"."reads" set "error" = null, "cause" = null, "failed_at" = null where "resource" = ${name} and "read" = 'everything' and "done_at" is not null and "failed_at" is not null`.execute(db)
+}
+
 // What the map does, so a changed one is noticed: a rule in code counts by its text.
 const shapeOf = ({ sync }: Synced) =>
   createHash('sha256').update(JSON.stringify([sync.path, sync.key, sync.map], (_key, value: unknown) => (typeof value === 'function' ? String(value) : value))).digest('hex').slice(0, 16)

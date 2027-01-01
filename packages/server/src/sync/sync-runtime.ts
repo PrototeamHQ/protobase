@@ -1,14 +1,16 @@
 import type { Deps } from '../deps'
 import { defineJob } from '../jobs/define-job'
 import type { JobContext, JobDefinition } from '../jobs/job-types'
-import { asking, outOfStep } from './asking'
+import { asking } from './asking'
 import { pollSchedule } from './poll-schedule'
 import { pollSource } from './poll-source'
 import { matchLate, readPage, type PageTaken, type Reading } from './reads'
 import { looksUp } from './relations'
 import { sourceClient, type SourceClient } from './source-client'
 import { blockedUntil } from './source-state'
+import { noteStopped } from './stopped'
 import { syncedOf, type Synced } from './synced'
+import { tellStopped } from './tell-stopped'
 
 /** The resources by their source, which they share: one declared twice would have two clocks and two rate limits. */
 const bySource = (all: readonly Synced[]) =>
@@ -21,13 +23,16 @@ const bySource = (all: readonly Synced[]) =>
 
 /**
  * The resources' syncs: `sync.poll.<source>`, a recurring job per source that reads what changed and was deleted, and
- * `sync.everything`, a job per page of everything, which a poll starts and goes on with after a process that died. A read
- * that stops working fails its job, so it is among the failed jobs, once until it works again.
+ * `sync.everything`, a job per page of everything, which a poll starts and goes on with after a process that died. A
+ * source that does not answer fails neither: it counts as stopped until a poll works, which `admins` are told of.
  */
-export const createSync = ({ deps, changes }: { deps: Deps; changes: string }) => {
+export const createSync = ({ deps, changes, origin, admins }: { deps: Deps; changes: string; origin?: string; admins?: () => Promise<readonly string[]> }) => {
   const all = syncedOf(deps.registry)
   if (all.length === 0) return
-  const readingOf = ({ db, signal }: Pick<JobContext, 'db' | 'signal'>, client: SourceClient): Reading => ({ db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal })
+  const readingOf = ({ db, signal, sendNotification: send }: Pick<JobContext, 'db' | 'signal' | 'sendNotification'>, client: SourceClient): Reading => ({
+    db: db.unscoped('a sync keeps every record'), registry: deps.registry, changes, client, signal,
+    tell: tellStopped({ ...(send && { send }), ...(admins && { admins }), ...(origin !== undefined && { origin }), ...(deps.locale && { locale: deps.locale }) }),
+  })
   const sources = bySource(all)
 
   const everything = defineJob<{ resource: string }>({
@@ -46,12 +51,11 @@ export const createSync = ({ deps, changes }: { deps: Deps; changes: string }) =
       if (blocked) return void (await next(blocked))
       let taken: PageTaken | undefined
       const missed = await asking(reading, synced, 'everything', async () => void (taken = await readPage(reading, synced, 'everything')))
-      if (taken?.state === 'more') return void (await next())
-      if (missed && 'waitUntil' in missed) return void (await next(missed.waitUntil))
+      if (taken === 'more') await next()
+      if (missed && 'waitUntil' in missed) await next(missed.waitUntil)
       // Records that came before the ones they name find them now, not at the next poll, which may be a day away.
-      if (taken?.state === 'done') for (const one of all.filter((one) => one === synced || looksUp(one, resource))) await matchLate(reading, one)
-      if (taken?.problem !== undefined) throw new Error(outOfStep(synced, taken.problem))
-      if (missed?.news !== undefined) throw new Error(missed.news)
+      if (taken === 'done') for (const one of all.filter((one) => one === synced || looksUp(one, resource))) await matchLate(reading, one)
+      await noteStopped(reading, of.source, of.resources)
     },
   })
 
@@ -64,9 +68,9 @@ export const createSync = ({ deps, changes }: { deps: Deps; changes: string }) =
       maxAttempts: 1,
       run: async (_payload, context) => {
         const reading = readingOf(context, client)
-        const { goOnAt, news } = await pollSource(reading, source, resources, ({ name }) => everything.enqueue(reading.db, { resource: name }, { key: name }))
+        const goOnAt = await pollSource(reading, source, resources, ({ name }) => everything.enqueue(reading.db, { resource: name }, { key: name }))
         if (goOnAt) await poll.enqueue(reading.db, undefined, { key: source.name, runAt: goOnAt })
-        if (news.length > 0) throw new Error(news.join('\n'))
+        await noteStopped(reading, source, resources)
       },
     })
     return poll

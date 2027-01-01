@@ -40,6 +40,8 @@ import { reopenIn, useOrganizations } from '../organizations/use-organizations'
 import { actingUser } from '../roles/acting-user'
 import { useActiveRole } from '../roles/use-active-role'
 import { viewOfList } from '@protobase/schema/internal'
+import { markStopped } from './sync/stopped-text'
+import { useStoppedSyncs } from './sync/use-stopped-syncs'
 import { navFromMeta, navItemId } from './nav-from-meta'
 import { useStartAddress } from './use-start-address'
 import { pageTabs, shownPageTab } from './pages/page-tabs'
@@ -170,7 +172,8 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   useLiveUpdates(meta)
   // With `sidebarInvite`, the organization's owners and admins get "Invite people" after the app's entries
   const sidebarInvite = useSidebarInvite(basePath, current)
-  const groups = inOrganization ? [...navFromMeta(meta, basePath, recent), ...sidebarInvite.groups] : []
+  const stoppedSyncs = useStoppedSyncs(meta)
+  const groups = inOrganization ? [...markStopped(navFromMeta(meta, basePath, recent), stoppedSyncs, meta.resources), ...sidebarInvite.groups] : []
   // The start record is the organization's own: only this page load's answer names it, as the start cache's may be from
   // before a switch; when that answer cannot be read, `/` opens the first sidebar entry.
   const startOrganization = !organizationSettings || !user ? '' : organizations.fresh ? (current?.organization?.id ?? '') : organizations.failed ? null : undefined

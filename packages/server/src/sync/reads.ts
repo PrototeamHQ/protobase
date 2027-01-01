@@ -11,16 +11,17 @@ import { matchWaiting } from './relations'
 import type { SourceClient } from './source-client'
 import { SourceError } from './source-error'
 import { answered } from './source-state'
+import type { TellStopped } from './tell-stopped'
 import { lockSynced, type ReadName, type Synced } from './synced'
 import { takeChanged, takeDeletes, takeNew, takeUnseen } from './take-rows'
 
 /** What a read needs of the app and of its job. `changes` is the schema of the change capture. */
-export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal }
+export type Reading = { db: Db; registry: Registry; changes: string; client: SourceClient; signal: AbortSignal; tell: TellStopped }
 
 type Read = Place & { rechecking: boolean; since: Date | null; started_at: Date | null; done_at: Date | null }
 
-/** How a page went: `more` follows, the read is `done`, or another process took this page meanwhile. `problem` is a new one of what was read. */
-export type PageTaken = { state: 'more' | 'done' | 'overtaken'; problem?: string }
+/** How a page went: `more` follows, the read is `done`, or another process took this page meanwhile. */
+export type PageTaken = 'more' | 'done' | 'overtaken'
 
 const readOf = async (db: Db, { name }: Synced, read: ReadName) =>
   (await sql<Read>`select "since", "cursor", "last", "skip", "repeats", "rechecking", "started_at", "done_at" from "sync"."reads" where "resource" = ${name} and "read" = ${read}`.execute(db)).rows[0]
@@ -56,7 +57,7 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
   const { name, sync } = synced
   const at = (await readOf(db, synced, read))!
   // A job that was queued while another took the last page finds everything read.
-  if (read === 'everything' && at.done_at !== null) return { state: 'done' }
+  if (read === 'everything' && at.done_at !== null) return 'done'
   const answer = await client.read(sync.path, asked[read](synced, positionOf(synced, at)), signal)
   const rows = rowsIn(synced, answer.body)
   const { more, place } = nextPlace(sync, at, answer.body, rows)
@@ -64,27 +65,23 @@ export const readPage = async ({ db, registry, changes, client, signal }: Readin
   const here = sql`"resource" = ${name} and "read" = ${read}`
   return db.transaction().execute(async (trx) => {
     await lockSynced(trx, synced)
-    if (!sameRead(await readOf(trx, synced, read), at)) return { state: 'overtaken' }
+    if (!sameRead(await readOf(trx, synced, read), at)) return 'overtaken'
     await actAs(trx, synced, changes)
     await take(trx, synced, registry, read, rows)
     await answered(trx, sync.source.name)
-    // Whether a recheck works shows at its end, so a page of one does not clear what the last one ended with.
-    if (!at.rechecking) await works(trx, synced, read)
+    // Whether a recheck lacks too many records shows at its end, so a page of one does not say that is over.
+    await works(trx, synced, read, at.rechecking ? 'fewer' : undefined)
     if (more) {
       await sql`update "sync"."reads" set "cursor" = ${place.cursor}, "last" = ${JSON.stringify(place.last)}::jsonb, "skip" = ${place.skip}, "repeats" = ${place.repeats}, "started_at" = ${started} where ${here}`.execute(trx)
-      return { state: 'more' }
+      return 'more'
     }
     // The next poll starts at the source's clock as this one began, not at its newest row, or a quiet source would be read over and over.
     await sql`update "sync"."reads" set "since" = ${started}, "cursor" = null, "last" = null, "skip" = 0, "repeats" = 0, "rechecking" = false, "started_at" = null, "done_at" = now() where ${here}`.execute(trx)
     // The first read only adds: what it does not list was here before the sync.
-    if (!at.rechecking) return { state: 'done' }
+    if (!at.rechecking) return 'done'
     const problem = await takeUnseen(trx, synced)
-    if (problem === undefined) {
-      await works(trx, synced, read)
-      return { state: 'done' }
-    }
-    const first = await fails(trx, synced, read, problem)
-    return { state: 'done', ...(first && { problem }) }
+    await (problem === undefined ? works(trx, synced, read) : fails(trx, [synced], read, { message: problem, cause: 'fewer' }))
+    return 'done'
   })
 }
 

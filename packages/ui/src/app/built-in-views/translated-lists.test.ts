@@ -15,7 +15,7 @@ afterEach(() => setAppLocale(undefined))
 
 describe('translatedView of the lists Protobase adds', () => {
   it('gives the English the server sends, text for text', () => {
-    for (const name of ['failed_jobs', 'record_history', 'record_comments', 'effect_dead_letters', 'mail_unsubscribes', 'mail_feedback']) expect(translated(name)).toEqual(views[name])
+    for (const name of ['failed_jobs', 'record_history', 'record_comments', 'effect_dead_letters', 'sync_issues', 'sync_log', 'mail_unsubscribes', 'mail_feedback']) expect(translated(name)).toEqual(views[name])
   })
 
   it('puts Failed jobs in Dutch: names, help, labels, sections and actions', () => {
@@ -64,6 +64,22 @@ describe('translatedView of the lists Protobase adds', () => {
       ['Opnieuw proberen', 'Deze wijziging vanaf nu nog één keer uitvoeren?'],
       ['Verwijderen', 'Deze onbestelbare wijziging verwijderen? Ze wordt niet meer uitgevoerd.'],
     ])
+  })
+
+  it('puts Sync issues and Sync log in Dutch, their values too', () => {
+    setAppLocale('nl')
+    const issues = translated('sync_issues')
+    expect(issues.names).toEqual({ singular: 'Synchronisatieprobleem', plural: 'Synchronisatieproblemen' })
+    expect(issues.help).toMatch(/^Synchronisaties met een ander systeem die zijn gestopt/)
+    expect(labels(issues)).toEqual({ resource: 'Onderdeel', kind: 'Wat', remote_key: 'Id daar', reason: 'Reden', opened_at: 'Sinds' })
+    expect(issues.fields.kind!.valueLabels).toEqual({ stopped: 'Synchronisatie gestopt', not_taken: 'Rij niet overgenomen' })
+    expect(titles(issues)).toEqual(['Wat er is gebeurd', undefined])
+    const log = translated('sync_log')
+    expect(log.names).toEqual({ singular: 'Synchronisatiegebeurtenis', plural: 'Synchronisatielogboek' })
+    expect(log.help).toMatch(/^Wanneer een synchronisatie/)
+    expect(labels(log)).toEqual({ at: 'Wanneer', system: 'Systeem', source: 'Bron', event: 'Wat', resource: 'Onderdeel', remote_key: 'Id daar', reason: 'Reden' })
+    expect(log.fields.event!.valueLabels).toEqual({ stopped: 'Synchronisatie gestopt', recovered: 'Synchronisatie werkt weer', not_taken: 'Rij niet overgenomen' })
+    expect(titles(log)).toEqual(['Wat er is gebeurd', undefined])
   })
 
   it('puts Unsubscribes in Dutch', () => {
