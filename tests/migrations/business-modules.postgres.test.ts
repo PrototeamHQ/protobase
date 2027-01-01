@@ -89,7 +89,7 @@ describe('a selection of business modules', () => {
     const { dir, remove } = await projectWith('products()')
     try {
       const refusal = await loadSourceConfig(dir, { command: 'serve', readOnly: true }).then(() => '', (error: Error) => error.message)
-      expect(refusal).toContain('@protobase/modules/products needs @protobase/modules/currencies * (missing): A product has a price in a currency.')
+      expect(refusal).toContain('@protobase/modules/products needs @protobase/modules/currencies * (missing): A product has a price in a currency')
     } finally {
       await remove()
     }
