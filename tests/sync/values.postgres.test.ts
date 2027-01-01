@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { writeEach } from '../../packages/server/src/sync/write-rows'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { sqlOf } from './synced-app'
 import { withApp } from './with-app'
@@ -57,6 +58,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     await app.restart({ map: { company_id: { from: 'company.id', matchBy: 'code' } } })
     await app.poll()
     expect(await waiting()).toEqual([])
+  })
+
+  it('leaves no savepoint behind for a row the database refuses', async () => {
+    const { db } = await open()
+    await db.transaction().execute(async (trx) => {
+      const refused = await writeEach(trx, [{ key: 'a' }, { key: 'b' }], async () => void (await sqlOf(`select 'x'::integer`).execute(trx)))
+      expect(refused.map((one) => one.remote_key)).toEqual(['a', 'b'])
+      await expect(sqlOf('release savepoint sync_write').execute(trx)).rejects.toThrow('savepoint "sync_write" does not exist')
+    })
   })
 
   it('only keeps which records there are when the map fills nothing', async () => {
