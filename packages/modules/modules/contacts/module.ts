@@ -7,7 +7,7 @@ export const contacts = defineModule(
   {
     package: '@protobase/modules',
     id: 'contacts',
-    description: "Companies, the people who work there, and tags to group companies by. Fits an app that keeps customers, suppliers or leads.",
+    description: "Companies, the people who work there, and tags to group companies by. Fits an app that keeps track of the companies it deals with.",
     export: 'contacts',
     version: '0.14.2',
     protobase: '*',

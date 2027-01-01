@@ -7,12 +7,12 @@ export const products = defineModule(
   {
     package: '@protobase/modules',
     id: 'products',
-    description: "A catalog of products with prices, in a tree of categories. Fits an app that sells or bills things from a list.",
+    description: "A catalog of products with prices, in a tree of categories. Fits an app that sells things from a list.",
     export: 'products',
     version: '0.14.2',
     protobase: '*',
     requirements: [
-      { package: '@protobase/modules', module: 'currencies', range: '*', reason: 'A product has a price in a currency. financials() includes it' },
+      { package: '@protobase/modules', module: 'currencies', range: '*', reason: 'A product has a price in a currency' },
     ],
   },
   z.strictObject({}),

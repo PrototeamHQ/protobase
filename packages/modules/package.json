@@ -40,7 +40,7 @@
     {
       "package": "@protobase/modules",
       "id": "contacts",
-      "description": "Companies, the people who work there, and tags to group companies by. Fits an app that keeps customers, suppliers or leads.",
+      "description": "Companies, the people who work there, and tags to group companies by. Fits an app that keeps track of the companies it deals with.",
       "export": "contacts",
       "version": "0.14.2",
       "protobase": "*",
@@ -54,7 +54,7 @@
     {
       "package": "@protobase/modules",
       "id": "currencies",
-      "description": "The world's currencies by ISO code, which prices and invoices are in. Other modules need it; it comes with financials().",
+      "description": "The world's currencies by ISO code, which prices are in. Other modules need it.",
       "export": "currencies",
       "version": "0.14.2",
       "protobase": "*",
@@ -68,7 +68,7 @@
     {
       "package": "@protobase/modules",
       "id": "products",
-      "description": "A catalog of products with prices, in a tree of categories. Fits an app that sells or bills things from a list.",
+      "description": "A catalog of products with prices, in a tree of categories. Fits an app that sells things from a list.",
       "export": "products",
       "version": "0.14.2",
       "protobase": "*",
@@ -77,7 +77,7 @@
           "package": "@protobase/modules",
           "module": "currencies",
           "range": "*",
-          "reason": "A product has a price in a currency. financials() includes it"
+          "reason": "A product has a price in a currency"
         }
       ],
       "options": {
