@@ -245,7 +245,7 @@ export const FormBlock = ({ node, at = '', children, slots, className }: BlockPr
           if (sending.current) return
           setPressed(true)
           if (form.busy) return
-          if (!form.check()) return focusRefused(element)
+          if (!form.check()) return focusRefused(() => element)
           // A read's refusal, such as of its file, holds a ChoiceButton's press as it holds the form's own button
           if (form.refused || problems > 0 || kept.missing) return
           sending.current = true

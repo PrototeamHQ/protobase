@@ -107,7 +107,7 @@ const FlowDialogs = ({ action, label, danger, scope, led, onCancel, onCalls, onD
   const texts = useAppTexts()
   const formId = useId()
   const focusIn = useFocusRefused()
-  const focusRefused = () => focusIn(document.getElementById(formId))
+  const focusRefused = () => focusIn(() => document.getElementById(formId))
   const steps = action.run?.kind === 'flow' ? action.run.steps : []
   const { parts, go } = flowParts(steps)
   const [index, setIndex] = useState(0)
