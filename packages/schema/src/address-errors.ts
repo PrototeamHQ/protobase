@@ -1,5 +1,6 @@
 import { accountPageName } from './app-address'
 import { addressPlaceholders, embeddedFilterFields, filterField, resourceField } from './address-template'
+import { wholePlaceholder } from './template-path'
 import { checkFilter, checkOrderBy, parseFilter, parseOrderBy } from './filter'
 import type { AppAddress, FilterErrorCode, ResourceModel } from './model'
 
@@ -42,11 +43,21 @@ const orderErrors = (model: ResourceModel, orderBy: string) => {
   return checked.ok ? [] : checked.errors.map((error) => `orderBy: ${error.message}`)
 }
 
+// A field that is not the key would name another record than the one the form is opened on
+const aboutErrors = ({ resource, key }: { resource: string; key: string }, models: Record<string, ResourceModel>, source: ResourceModel | undefined) => {
+  const target = Object.hasOwn(models, resource) ? models[resource] : undefined
+  if (!target) return [`about: unknown resource "${resource}"`]
+  const name = wholePlaceholder(key)
+  const field = name !== undefined && source && Object.hasOwn(source.fields, name) ? source.fields[name] : undefined
+  if (!field || field.relation?.resource === resource || (source!.name === resource && target.primaryKey.length === 1 && target.primaryKey[0] === name)) return []
+  return [`about: "{{${name}}}" is not the key of a record of ${resource}, whose key is ${target.primaryKey.map((part) => `"${part}"`).join(' and ')}`]
+}
+
 /**
  * What is wrong with a link's address against these models: an unknown resource or page, a filter, order or values
  * beside a resource taken from the record (`'{{field}}'`), but with `filterFromRecord` a filter that is one `{{field}}`, a `{{field}}` the record it sits
  * on does not have, a filter or order naming fields the resource does not have, or create values for fields it does not
- * have, unless its view opens a create page, which reads them. Empty when it can be followed.
+ * have, unless its view opens a create page, which reads them, or a form's `about` that names no record by its key. Empty when it can be followed.
  */
 export const addressErrors = (to: AppAddress, { models, pages, source, placeholderError, createPages, filterFromRecord }: AddressCheck): string[] => {
   const placeholders = addressPlaceholders(to).flatMap((name) => {
@@ -68,8 +79,9 @@ export const addressErrors = (to: AppAddress, { models, pages, source, placehold
   }
   switch (to.kind) {
     case 'home':
-    case 'form':
       return placeholders
+    case 'form':
+      return [...placeholders, ...(to.about ? aboutErrors(to.about, models, source) : [])]
     case 'page':
       // Every app has the account page, whether it gives its own or not
       return pages && to.page !== accountPageName && !pages.has(to.page) ? [...placeholders, `unknown page "${to.page}"`] : placeholders
