@@ -59,6 +59,14 @@ export const surveys = formSource({
 - `tenant` is the organization the form is of. People of another get a `404`, and a visitor's record is made in it.
 - `answers` names the JSON field the answers go into, by question. Check them in the resource's `.prepare()`: a `FieldIssue` with a `path` shows at the question the path names.
 - `version` comes back with the answers, so they are checked against the questions the person saw.
+- A question that is a file field, such as `f.file().capture()` or `f.file().signature()`, takes its file on the form's page, for people who sign in. Its answer is what the upload gave, which only the person who uploaded it can use, and only for that question of that form. In `.prepare()`, `takeFile` turns it into the value a file field stores, and refuses anything else; `form` is the name in the form's address. Keep that value in a file field of one of your resources, so the file is served with a signed link and is not cleaned up:
+
+```ts
+.prepare(async (values, { takeFile }) => {
+  const photo = await takeFile(values.answers.photo, { form: 'site-survey', field: 'answers', path: ['photo'], accept: ['image/*'] })
+  return { ...values, photo }
+})
+```
 
 ## Layout
 
@@ -119,5 +127,6 @@ The form's page reads and sends it through three routes beside the API, which ne
 | `GET /api/forms/<name>` | `{ name, access, version?, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. |
 | `GET /api/forms/<name>:challenge` | A fresh bot check. |
 | `POST /api/forms/<name>` | `{ values, proof: { challenge, solution }, version? }` creates the record: `204`, or the `400` or `422` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
+| `POST /api/forms/<name>:upload?field=<question>` | Takes the file in the body for a question that is a file field, with `name` and the form's `version` in the query, and answers as the [upload of a file field](/reference/files/#uploading) does: send `value` as the answer. Only for a form of a `formSource` for people who sign in; `403` for a public form. |
 
-From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)` and `submitForm(name, values, proof?, version?)`; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.
+From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)`, `submitForm(name, values, proof?, version?)` and `uploadToForm(name, field, file, { version? })`, whose `value` is the answer to that question; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.

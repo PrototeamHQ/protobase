@@ -67,12 +67,11 @@ describe('the keys of texts by namespace', () => {
     expectTypeOf<LocaleKeysIn<{ translation: { today: { title: string } }; invoices: { send: { title: string; lines: string } } }>>().toEqualTypeOf<'today.title' | 'invoices:send.title' | 'invoices:send.lines'>()
   })
 
-  it("count an exported translations()'s keys as the default namespace's, beside locales/", () => {
+  it('type each namespace and its keys from locales/', () => {
     type Locales = { translation: { today: { title: string } }; invoices: { send: { title: string } } }
-    expectTypeOf<NamespacesIn<{ invoices: { send: { title: string } } }, 'old.title'>>().toEqualTypeOf<'invoices' | 'translation'>()
-    expectTypeOf<NamespacesIn<{ invoices: { send: { title: string } } }, never>>().toEqualTypeOf<'invoices'>()
-    expectTypeOf<NamespaceKeyIn<Locales, 'old.title', 'translation'>>().toEqualTypeOf<'today.title' | 'old.title'>()
-    expectTypeOf<NamespaceKeyIn<{ invoices: { send: { title: string } } }, 'old.title', 'translation'>>().toEqualTypeOf<'old.title'>()
-    expectTypeOf<NamespaceKeyIn<Locales, 'old.title', 'invoices'>>().toEqualTypeOf<'send.title'>()
+    expectTypeOf<NamespacesIn<{ invoices: { send: { title: string } } }>>().toEqualTypeOf<'invoices'>()
+    expectTypeOf<NamespacesIn<Locales>>().toEqualTypeOf<'translation' | 'invoices'>()
+    expectTypeOf<NamespaceKeyIn<Locales, 'translation'>>().toEqualTypeOf<'today.title'>()
+    expectTypeOf<NamespaceKeyIn<Locales, 'invoices'>>().toEqualTypeOf<'send.title'>()
   })
 })

@@ -19,5 +19,7 @@ export const formSubmissionsView = view<typeof formSubmissions>('form_submission
   .filters((r, w) => [w.facets(r.template_id), w.dateRange(r.submitted_at, { presets: ['7d', '30d', '90d', 'quarter', 'year'] })])
   .layout((r) => [
     l.section('Filled-in form', [r.template_id, r.submitted_at, r.submitted_by, r.version_id]),
-    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer'], sort: 'position' }),
+    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer'], sort: 'position', when: 'has_files = false' }),
+    l.related('Answers', { resource: 'form_answers', field: 'submission_id', columns: ['label', 'answer', 'file'], sort: 'position', when: 'has_files = true' }),
+    l.gallery('Photos', { photos: { resource: 'form_answers', field: 'submission_id', image: 'file', sort: 'position' } }),
   ])

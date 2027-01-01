@@ -18,8 +18,8 @@ const operations = z.array(z.discriminatedUnion('op', [
     z.object({ op: z.literal('move'), resource, field: z.string().min(1), key, after: key.nullable(), before: key.nullable().optional(), filter: z.string().optional() }),
   ])).min(1)
 
-/** `{ ops: [...] }`; `{ operations: [...] }` is accepted too, for clients written against that name. */
-export const batchBody = z.union([z.object({ ops: operations }), z.object({ operations })]).transform((body) => ({ ops: 'ops' in body ? body.ops : body.operations }))
+/** `{ ops: [...] }`. */
+export const batchBody = z.object({ ops: operations })
 
 export type BatchOperation = z.output<typeof batchBody>['ops'][number]
 export type KeyInput = z.output<typeof key>
