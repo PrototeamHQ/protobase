@@ -6,6 +6,7 @@ import { Section } from '../../record-view'
 import { ErrorBanner } from '../error-banner'
 import { ChangeRow, type ChangeRowProps } from './change-row'
 import { describeChange } from './describe-change'
+import { text } from './messages'
 import { useLinkedChange } from './use-linked-change'
 import { useRecordHistory } from './use-record-history'
 
@@ -26,9 +27,9 @@ export const HistorySection = ({ item, model, view, recordKey, etag, change: lin
       {history.isPending ? (
         <Loading />
       ) : history.error ? (
-        <ErrorBanner title="Could not load the history" error={history.error} />
+        <ErrorBanner title={text('couldNotLoad')} error={history.error} />
       ) : history.items.length === 0 && !linked ? (
-        <p className="text-muted-foreground">No changes kept yet.</p>
+        <p className="text-muted-foreground">{text('noChanges')}</p>
       ) : (
         <>
           <ol className="divide-y divide-border">
@@ -37,7 +38,7 @@ export const HistorySection = ({ item, model, view, recordKey, etag, change: lin
           </ol>
           {history.hasNextPage && (
             <Button size="sm" className="mt-4" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
-              Show more
+              {text('showMore')}
             </Button>
           )}
         </>
