@@ -139,7 +139,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const again = await send({ name: 'Bea', email: 'bea@example.com' }, { proof: used, from: '203.0.113.2' })
     expect(again.status).toBe(400)
     expect((await again.json()).detail).toContain('already used')
-    const elsewhere = await send({ name: 'Bea', email: 'bea@example.com' }, { proof: used, from: '203.0.113.2', to: secondApp })
+    const elsewhere = await send({ name: 'Bea', email: 'bea@example.com' }, { proof: used, from: '203.0.113.5', to: secondApp })
     expect([elsewhere.status, (await elsewhere.json()).detail]).toEqual([400, expect.stringContaining('already used')])
     expect((await stored()).map((row) => row.name)).toEqual(['Ada', 'Bea'])
   })
@@ -163,6 +163,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(await refused.json()).toMatchObject({ type: 'urn:protobase:problem:too-many-submissions' })
     expect((await send({ name: 'Cy', email: 'cy@example.com' }, { from: '198.51.100.10' })).status).toBe(204)
+  })
+
+  it('makes one record of a solved check sent to two instances at once', async () => {
+    const used = await proof()
+    const sent = await Promise.all([app, secondApp].map((to) => send({ name: 'Twin', email: 'twin@example.com' }, { proof: used, from: '203.0.113.4', to })))
+    expect(sent.map((response) => response.status).sort()).toEqual([204, 400])
+    expect((await stored()).filter((row) => row.name === 'Twin')).toHaveLength(1)
   })
 
   it('keeps the create anywhere else from visitors: the API, batches and /meta', async () => {
