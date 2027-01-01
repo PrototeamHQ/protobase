@@ -1,7 +1,7 @@
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
 import { sql } from 'kysely'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -13,9 +13,10 @@ type Person = 'root' | 'books' | 'kim' | 'tim'
 
 describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business defines', () => {
   let app: Served
+  let uploads: string
   let books: Awaited<ReturnType<Served['as']>>
   beforeAll(async () => {
-    const uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-files-'))
+    uploads = await mkdtemp(path.join(tmpdir(), 'protobase-form-files-'))
     vi.stubEnv('PROTOBASE_FILES_PRIVATE', `file://${uploads}`)
     app = await serve('forms()', rolesWithoutCompanies)
     books = await app.as('books')
@@ -127,6 +128,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
       expect.objectContaining({ label: 'Customer', file: expect.objectContaining({ url: expect.any(String) }) }),
     ])
     expect((await books(`form_templates/${template.id}`, { access: 'public' }, 'PATCH')).body.errors).toEqual([expect.objectContaining({ field: 'access', message: expect.stringContaining('"Old meter" asks for one') })])
+
+    // Its files go with it: each is set down to be deleted, beside what its upload set down
+    const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const before = await setDown()
+    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await setDown()).toBe(before + 2)
   })
 
   it('takes a file only from who uploaded it, for the form it was uploaded to', async () => {
