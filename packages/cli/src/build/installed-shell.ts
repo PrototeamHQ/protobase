@@ -10,9 +10,9 @@ export const shellManifestFile = 'protobase.shell.json'
 /**
  * What protobase.shell.json says of the shell: the `BundleShell` a bundle's manifest copies, and the native packages it
  * runs on in the mobile app (those its release's @protobase/mobile pins, `pinnedNative`), which the fingerprint of its
- * mobile release names, so a host that serves it can fingerprint that release. A shell built before it names none.
+ * mobile release names, so a host that serves it can fingerprint that release.
  */
-export type ShellManifest = BundleShell & { native?: Record<string, string> }
+export type ShellManifest = BundleShell & { native: Record<string, string> }
 
 /** Where @protobase/ui's package ships its prebuilt shell, which `protobase build` copies and `protobase serve` serves. */
 export const prebuiltShellDir = path.join(uiPackageDir, 'dist', 'shell')

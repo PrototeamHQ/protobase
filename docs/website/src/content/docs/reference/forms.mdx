@@ -96,7 +96,7 @@ People who sign in can save a form unfinished and go on with it later, and who m
 <Code code={repair} lang="tsx" title="config/repair_form.tsx" />
 
 - The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
-- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty.
+- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 

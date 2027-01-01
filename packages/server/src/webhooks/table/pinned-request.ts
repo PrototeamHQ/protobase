@@ -41,8 +41,7 @@ const checkedAddresses = async (host: string, options: PinnedOptions, signal?: A
   if (addresses.length === 0) throw new AddressRefusedError(`${host} resolves to no address`)
   const notIp = addresses.find((address) => typeof address !== 'string' || isIP(address) === 0)
   if (notIp !== undefined) throw new AddressRefusedError(`${host} resolves to something that is not an IP address`)
-  const blocked = options.allowPrivateAddresses ? undefined : addresses.find(isPrivateAddress)
-  if (blocked !== undefined) throw new AddressRefusedError(`${host} is a private address (${blocked}); requests reach public addresses only`)
+  if (!options.allowPrivateAddresses && addresses.some(isPrivateAddress)) throw new AddressRefusedError(`${host} is a private address; requests reach public addresses only`)
   return addresses
 }
 

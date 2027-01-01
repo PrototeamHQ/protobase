@@ -44,7 +44,7 @@ describe('the webhooks schema', () => {
     expect(log).toContain('create table if not exists "webhooks"."delivery_log"')
     expect(log).not.toContain('create table if not exists "webhooks"."subscriptions"')
     await pg.exec(log)
-    expect(await webhookDeliveryLogModule.read(db, targets.webhook_delivery_log!)).toEqual({ lastStep: 1, replaceables: {}, names: { schema: 'webhooks' } })
+    expect(await webhookDeliveryLogModule.read(db, targets.webhook_delivery_log!)).toEqual({ lastStep: 2, replaceables: {}, names: { schema: 'webhooks' } })
     await db.destroy()
   })
 

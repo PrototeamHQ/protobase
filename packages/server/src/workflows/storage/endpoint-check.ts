@@ -23,6 +23,5 @@ export const endpointProblem = async (endpoint: string, { endpoints, allowPrivat
   const host = url.hostname.replace(/^\[|\]$/g, '')
   const addresses = isIP(host) ? [host] : await resolve(host)
   if (addresses.length === 0) return `${host} resolves to no address`
-  const blocked = addresses.find(isPrivateAddress)
-  return blocked === undefined ? undefined : `${host} is a private address (${blocked}); storage reaches public addresses only`
+  return addresses.some(isPrivateAddress) ? `${host} is a private address; storage reaches public addresses only` : undefined
 }

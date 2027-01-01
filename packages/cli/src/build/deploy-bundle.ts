@@ -97,7 +97,7 @@ export const buildDeployBundle = async ({ projectDir, outDir, bun, extensions = 
   const extended = await Promise.all(extensions.map((extension) => extensionTrees(extension.dir, projectDir)))
   const frames = await buildFrames({ projectDir, publicDir, used: { pages, views, dialogs, shell: shellTrees, extended }, ignore: [outDir, path.join(projectDir, protobaseFolder), ...moduleDirs], extensions: [...extensions.map((extension) => extension.dir), ...moduleDirs] })
   const builtAt = Date.now()
-  if (mobileSection?.appId && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
+  if (mobileSection && signingKey) await writeBundleRelease({ publicDir, spa: bundleLayout.spa, appId: mobileSection.appId, mobile: mobileSection, native: pinnedNative, builtAt, signingKey })
   const manifest: BundleManifest = {
     version: 3,
     protobase,

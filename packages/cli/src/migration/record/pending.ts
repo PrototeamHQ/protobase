@@ -6,15 +6,11 @@ import type { DirMigration } from './migration-dir'
 // Postgres's type of a JSON array of text, as postgres.js reads it.
 type Names = { names: string[] | null }
 
-// The names the database recorded as applied: in `migrations.applied`, or, before a first `migrate`, in the
-// `public.schema_migrations` of an earlier Protobase, which `migrate` adopts (`adoptPublicRecord`).
+// The names the database recorded as applied in `migrations.applied`.
 const appliedNames = async (tx: ISql) => {
-  const [record] = await tx<{ applied: boolean; earlier: boolean }[]>`
-    select to_regclass('migrations.applied') is not null as applied,
-      (select count(*) = 2 from information_schema.columns where table_schema = 'public' and table_name = 'schema_migrations' and column_name in ('name', 'applied_at')) as earlier`
-  if (record!.applied) return (await tx`select name from migrations.applied`).map((row) => row.name as string)
-  if (record!.earlier) return (await tx`select name from public.schema_migrations`).map((row) => row.name as string)
-  return []
+  const [record] = await tx<{ applied: boolean }[]>`select to_regclass('migrations.applied') is not null as applied`
+  if (!record!.applied) return []
+  return (await tx`select name from migrations.applied`).map((row) => row.name as string)
 }
 
 /** The ids the record of migrations holds: those its files inserted, whichever runner applied them. */

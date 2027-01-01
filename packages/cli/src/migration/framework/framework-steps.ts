@@ -1,5 +1,5 @@
 import type { ISql } from 'postgres'
-import { droppedTableIds, recordTable, type ModuleTargets } from '@protobase/server/internal/migrations'
+import { recordTable, type ModuleTargets } from '@protobase/server/internal/migrations'
 import type { RecordRow } from '../record/record-block'
 import type { AuthTarget } from '../snapshot/auth-target'
 import type { SectionContractions } from '../older-code/trial'
@@ -19,7 +19,7 @@ export type FrameworkTarget = {
   snapshot: Snapshot | undefined
   auth: AuthTarget | undefined
   modules: ModuleTargets
-  contractions?: (sections: readonly Section[], dropped: readonly string[]) => Promise<SectionContractions[]>
+  contractions?: (sections: readonly Section[]) => Promise<SectionContractions[]>
 }
 
 // A row of the record as JSON, so a record made before its `decisions` column reads as one without them.
@@ -123,7 +123,7 @@ export const frameworkSteps = async (tx: ISql, target: FrameworkTarget, protobas
   // such as a changed formula's column, is not taken. What an app file among them takes counts too: the steps' row ends
   // their transaction, and older code that a row of that file still matches, such as one inheriting its model, reads
   // only the rows after it.
-  const taken = target.contractions ? await target.contractions([...change.tables, ...between, ...change.objects], auth ? droppedTableIds(auth.names) : []) : []
+  const taken = target.contractions ? await target.contractions([...change.tables, ...between, ...change.objects]) : []
   const breaks = [...change.breaks, ...taken.flatMap(({ name, found }) => found.map((line) => `${name}: ${line}`))]
   const additive = breaks.length === 0
   // The record holds what the steps make: what the config needs as the snapshot has it, and the objects kept for older

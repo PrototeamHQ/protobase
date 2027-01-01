@@ -1,7 +1,7 @@
 {
   "derived fields > are computed at upload and written with the file, recomputed on replace and cleared with it": {
     "derived fields > are computed at upload and written with the file, recomputed on replace and cleared with it#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]},
       {"sql":"begin","result":{"command":"BEGIN","rowCount":null,"columns":[],"rows":[]}},
       {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
       {"sql":"select pg_logical_emit_message(true, $1, $2::text) is not null","params":["protobase_actor","{\"id\":\"tester\",\"roles\":[\"admin\"]}"],"result":{"command":"SELECT","rowCount":1,"columns":[["?column?",16]],"rows":[["t"]]}},
@@ -47,7 +47,7 @@
   },
   "derived fields > cannot be written by a client, nor smuggled in a ticket": {
     "derived fields > cannot be written by a client, nor smuggled in a ticket#0": [
-      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
+      {"sql":"\ncreate table products (\n  id integer generated always as identity primary key, organization_id integer not null, name text not null,\n  image text, image_placeholder text, image_width integer, image_ratio numeric(8,4), datasheet text, deleted_at timestamptz\n);\ncreate index on products (organization_id);\ncreate table avatars (id integer generated always as identity primary key, name text not null, picture text);\n","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}]}
     ]
   }
 }

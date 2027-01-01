@@ -17,7 +17,6 @@ const gmailSendScope = 'https://www.googleapis.com/auth/gmail.send'
  */
 export const senderAddressEvidence: Step = {
   step: 3,
-  version: 15,
   name: 'sender_address_evidence',
   title: 'The mailbox connection of each From address and what vouches for it',
   tables: [],

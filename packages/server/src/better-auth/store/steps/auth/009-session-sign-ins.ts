@@ -8,7 +8,6 @@ import type { Step } from '../step'
  */
 export const sessionSignIns: Step = {
   step: 9,
-  version: 22,
   name: 'session_sign_ins',
   title: 'The provider, provider session and device of a session that began with a token sign-in',
   tables: [],

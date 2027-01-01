@@ -22,7 +22,7 @@ export type ConnectionWiringInput = {
   plugins: readonly Plugin[]
   connectionOf: Readonly<Record<string, string>>
   /** Mail from a person's own mailbox; none when the app links no mailboxes. */
-  personalMailer?: (userId: string) => Mailer
+  personalMailer?: (userId: string, organizationId?: string | null) => Mailer
   text: ConnectionTexts
 }
 
@@ -73,7 +73,9 @@ export const connectionWiring = ({ deps, schema, roles, accounts = noAccounts, p
       join ${sql.id(schema, 'versions')} v on v.workflow_id = r.workflow_id and v.version = r.version where r.id = ${runId}`.execute(deps().db)
     const row = rows[0]
     if (!row?.enabled_by) return null
-    return (await enablerMayUpdate(deps().db, deps(), roles, row.enabled_by, row.tenant_id ?? undefined, row.workflow_id)) ? row.enabled_by : null
+    return (await enablerMayUpdate(deps().db, deps(), roles, row.enabled_by, row.tenant_id ?? undefined, row.workflow_id))
+      ? { userId: row.enabled_by, organizationId: row.tenant_id }
+      : null
   }
   const mailbox = personalMailer && ((task: TaskContext) => enablerMailbox(() => runEnabler(task.runId), personalMailer))
   return { consent, step, trigger, stopping, mailbox }

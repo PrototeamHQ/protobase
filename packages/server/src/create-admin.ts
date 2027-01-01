@@ -409,8 +409,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const section = auth?.mcp?.connectPageSection
   if (section && !Object.hasOwn(functions, section)) throw new Error(`auth.mcp.connectPageSection names an unknown function "${section}".`)
   if (section && options.mcp) {
-    const { sql, writes } = options.mcp
-    if (sql !== undefined) throw new Error('mcpEndpoint.sql cannot be set with auth.mcp.connectPageSection because the built-in tools are off.')
+    const { writes } = options.mcp
     if (typeof writes === 'boolean' || writes?.resources !== undefined) throw new Error('With auth.mcp.connectPageSection the built-in tools are off. Only rolesWithoutApproval can be set in mcpEndpoint.writes.')
   }
   const apiFunctions = Object.fromEntries(Object.entries(functions).map(([name, source]) => [name, toApiFunction(name, source)]))
@@ -615,7 +614,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     ...(withHistory && { history: { schema: changes, ...(auth && { actorNames: betterAuthActorNames(auth) }) } }),
     ...(mentions && { comments: { ...(commentUsers && { users: commentUsers }), mentionJob: mentions, appOrigin: appOrigin(auth?.origins ?? []) } }),
     ...(withAi && { ai: { ...(model && { model }), ...(options.onUnhandledError && { report: options.onUnhandledError }) } }),
-    ...(auth && auth.personalMailOn && { mailSenders: (userId: string) => auth.personalMailer(userId).senders() }),
+    ...(auth && auth.personalMailOn && { mailSenders: (userId: string, organizationId?: string | null) => auth.personalMailer(userId, organizationId).senders() }),
     ...(calls && {
       calls: callsService(() => deps, calls, {
         tellRings: (ringDb: Db, userIds: readonly string[]) => personPages.rings(ringDb, userIds),
@@ -721,7 +720,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     const writes = (options.mcp !== false && options.mcp?.writes) || false
     const commented = registry.entries.filter((entry) => entry.model.comments).map((entry) => entry.name)
     const ownOnly = Boolean(section)
-    const tools = mcpTools({ db, ownOnly, sessionFacts: plugged.sessionFacts, sql: options.mcp !== false && options.mcp?.sql === true, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
+    const tools = mcpTools({ ownOnly, sessionFacts: plugged.sessionFacts, writes, commented, ...(engine && { workflows: { ...engine.types, ...(engine.customTypes && { customTypes: engine.customTypes }), readTrace: engine.readTrace, listConnections: auth.connections.list, issueWebhook: (session, id, secret) => issueWebhook(engine.issue, session, id, { ...(secret !== undefined && { secret }), origin: new URL(auth.mcp!.resource).origin }), checkGoLive: (trigger, live) => checkGoLive(engine.issue.webhooks, trigger, live), mayIssueWebhook: (session) => mayIssueWebhook(engine.issue, session), answerTask: engine.answerTask, ...(engine.customSteps && { customSteps: { ...engine.customSteps, register: (session, id) => engine.customSteps!.register(session, id, new URL(auth.mcp!.resource).origin) } }) } }), own: (options.mcp !== false && options.mcp?.tools) || [], ...(translations && { translations }) })
     const providers = options.mcp && options.mcp[mcpToolProviders]
     const needsScope = providers || (options.mcp && options.mcp.tools?.length)
     const instructions = mcpServerInstructions(options.mcp ? options.mcp.instructions : undefined, engine ? [workflowInstructions, ...(engine.customSteps ? [customStepInstructions] : [])].join('\n') : undefined, ownOnly)
@@ -731,11 +730,11 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
     // Built per request, once the functions' routes below made what they call with
     const serverInput = async (session: Session, request: Request | undefined) => {
       const context = mcpToolContext(deps, meta, session, { locale: request ? requestLocale(locale, request) : locale, ...(request && { request }), requestURL: request?.url ?? resource, calls: ownCalls, provider, scope: needsScope ? await scope() : undefined })
-      return { info, instructions, tools: tools(session), context, report, rolesWithoutApproval: rolesWithoutApproval(writes) }
+      return { info, instructions, tools, context, report, rolesWithoutApproval: rolesWithoutApproval(writes) }
     }
     // The endpoint brings the MCP SDK, so it loads with the first request to it.
     let endpoint: Promise<ReturnType<typeof mcpEndpoint>> | undefined
-    const loadEndpoint = () => endpoint ??= import('./mcp/mcp-endpoint').then((module) => module.mcpEndpoint({ db, ...(providers && { providers }), ownOnly, approvals, serverInput }))
+    const loadEndpoint = () => endpoint ??= import('./mcp/mcp-endpoint').then((module) => module.mcpEndpoint({ ...(providers && { providers }), ownOnly, approvals, serverInput }))
     const mcp = auth.mcp
     configuredMcpRoutes(app, mcp, (address) => {
       const verify = address === resource ? mcpAuthenticate : mcpAuthenticator(authenticate, { resource: address }, options.mcp)!

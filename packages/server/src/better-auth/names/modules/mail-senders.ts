@@ -17,6 +17,7 @@ export const mailSenders = {
         name: own('name', { type: 'string', required: false }),
         shared: own('shared', { type: 'boolean', required: false }),
         shared_at: own('sharedAt', { type: 'date', required: false }),
+        shared_organization_id: own('sharedOrganizationId', { type: 'string', required: false }),
         signature: own('signature', { type: 'string', required: false }),
         is_default: own('isDefault', { type: 'boolean', required: true }),
         created_at: own('createdAt', { type: 'date', required: true }),
@@ -28,7 +29,7 @@ export const mailSenders = {
         provider_state_read_at: own('providerStateReadAt', { type: 'date', required: false }),
         removed_at: own('removedAt', { type: 'date', required: false }),
       },
-      indexes: ['mail_sender_default_idx', 'mail_sender_shared_idx', 'mail_sender_connection_address_uidx', 'mail_sender_user_address_idx', 'mail_sender_shared_at_idx'],
+      indexes: ['mail_sender_default_idx', 'mail_sender_shared_idx', 'mail_sender_connection_address_uidx', 'mail_sender_user_address_idx', 'mail_sender_shared_at_idx', 'mail_sender_shared_organization_idx'],
     },
     mail_sender_verification: {
       scope: 'global',

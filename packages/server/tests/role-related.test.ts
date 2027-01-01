@@ -74,13 +74,17 @@ beforeAll(async () => {
   pg = await openSnapshotDb('empty')
   await pg.exec(`
     create table companies (id integer primary key, tenant_id integer not null, name text not null);
+    create index on companies (tenant_id);
     create table people (id integer primary key, tenant_id integer not null, company_id integer references companies, user_id text, left_at timestamptz);
+    create index on people (tenant_id);
     create index on people (user_id);
     create index on people (company_id);
     create table invoices (id integer primary key, tenant_id integer not null, company_id integer not null references companies, status text not null, note text);
+    create index on invoices (tenant_id);
     create index on invoices (company_id);
     create index on invoices (status);
     create table lines (id integer primary key, tenant_id integer not null, invoice_id integer not null references invoices);
+    create index on lines (tenant_id);
     create index on lines (invoice_id);
     create table notices (id integer primary key, company_id integer not null);
     create index on notices (company_id);

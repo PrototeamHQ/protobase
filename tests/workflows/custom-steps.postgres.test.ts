@@ -88,7 +88,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('custom steps on the app
     const upgrade = moduleDifference(schemaModules.workflow_custom_steps, input, undefined).sql
     for (const table of ['custom_steps', 'custom_step_versions', 'runners', 'custom_step_jobs']) expect(upgrade).toContain(`create table if not exists "workflows"."${table}"`)
     await pg.exec(upgrade!)
-    expect(await schemaModules.workflow_custom_steps.read(db, input)).toEqual({ lastStep: 1, replaceables: { functions: 1 }, names: input.names })
+    expect(await schemaModules.workflow_custom_steps.read(db, input)).toEqual({ lastStep: 2, replaceables: { functions: 1 }, names: input.names })
     runtime = await startJobs({ db, jobs: admin.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
 

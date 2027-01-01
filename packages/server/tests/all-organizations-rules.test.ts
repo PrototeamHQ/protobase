@@ -97,8 +97,9 @@ beforeAll(async () => {
     create table links (id integer primary key, app_id integer not null);
     create table shots (id integer primary key, organization_id integer not null, case_id integer not null, photo text not null);
     create table memos (id integer primary key, organization_id integer, body text not null);
+    create index on apps (organization_id); create index on boards (organization_id);
     create index on cases (organization_id); create index on cases (kind); create index on cases (app_id); create index on cases (topic_id); create index on cases (board_id);
-    create index on notes (case_id); create index on shots (case_id);`)
+    create index on notes (organization_id); create index on notes (case_id); create index on shots (organization_id); create index on shots (case_id); create index on memos (organization_id);`)
   for (const sql of [jobsSchemaSql(), captureSchemaSql([memos.toModel(), cases.toModel()]), commentsSchemaSql()]) await pg.exec(sql)
   await pg.exec(`
     insert into apps values (10, 1, 'Shop'), (20, 2, 'Secret');

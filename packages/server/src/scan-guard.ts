@@ -11,6 +11,8 @@ const reading = (column: UncoveredColumn) => {
   switch (column.use) {
     case 'filter':
       return `Filtering on "${column.field}"`
+    case 'tenant':
+      return `Keeping to the records of one tenant, by "${column.field}",`
     case 'access':
       return `The filter your role is limited by, on "${column.field}",`
     case 'parent':

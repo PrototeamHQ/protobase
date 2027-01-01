@@ -116,7 +116,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))("runners' job files, bui
   it('adds the builds and wanted tables with custom steps, which the custom steps module records at its last step', async () => {
     const { rows } = await sql<{ builds: boolean; wanted: boolean }>`select to_regclass('workflows.custom_step_builds') is not null as builds, to_regclass('workflows.custom_step_wanted') is not null as wanted`.execute(db)
     expect(rows[0]).toEqual({ builds: true, wanted: true })
-    expect(await schemaModules.workflow_custom_steps.read(db, { names: { schema: 'workflows' }, resources: {} })).toEqual({ lastStep: 1, replaceables: { functions: 1 }, names: { schema: 'workflows' } })
+    expect(await schemaModules.workflow_custom_steps.read(db, { names: { schema: 'workflows' }, resources: {} })).toEqual({ lastStep: 2, replaceables: { functions: 1 }, names: { schema: 'workflows' } })
   })
 
   it('gives the job its input files and build, streams them to the runner holding it, stores what it gives, and refuses both once it ended', async () => {

@@ -31,7 +31,7 @@ export type MigrationRun = {
    * `DATABASE_URL`.
    */
   database:
-    | { url: string; parts: MigrationPart[]; contractions: (sections: readonly Section[], dropped: readonly string[]) => Promise<SectionContractions[]>; readModule: (id: SchemaModuleId, input: ModuleInput) => Promise<ModuleModel | undefined> }
+    | { url: string; parts: MigrationPart[]; contractions: (sections: readonly Section[]) => Promise<SectionContractions[]>; readModule: (id: SchemaModuleId, input: ModuleInput) => Promise<ModuleModel | undefined> }
     | undefined
   protobaseVersion: string
   newId: () => string
@@ -109,7 +109,7 @@ export const recordMigration = async (run: MigrationRun): Promise<MigrationWritt
     if (sql !== undefined) compared.push({ name: part.name, text: `-- ${part.title}.\n${sql}\n` })
   }
   // What the app's part takes from older code is refused.
-  const refused = database && compared.length > 0 ? await database.contractions(compared, []) : []
+  const refused = database && compared.length > 0 ? await database.contractions(compared) : []
   if (refused.length > 0) throw new Error(olderCodeRefusal(refused))
   if (change) await writeSnapshot(projectDir, change.next)
   const file = compared.length > 0 ? await writeAppMigration(dir, compared.map(({ name }) => name).join('_'), [intro, ...compared.map(({ text }) => text)].join('\n')) : undefined

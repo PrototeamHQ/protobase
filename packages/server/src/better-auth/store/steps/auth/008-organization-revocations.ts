@@ -11,7 +11,6 @@ import type { Step } from '../step'
  */
 export const organizationRevocations: Step = {
   step: 8,
-  version: 21,
   name: 'organization_revocations',
   title: 'The token revocations by organization, and the trigger that writes them as organizations are deleted',
   tables: [],

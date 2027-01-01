@@ -95,18 +95,12 @@ describe('the MCP endpoint', () => {
     expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
   })
 
-  it('offers the record tools, read-only, and SQL only to an admin with mcp.sql on', async () => {
+  it('offers the record tools, read-only, and no SQL, to a superuser too', async () => {
     const off = await served()
     const tools = (await resultOf(await rpc(off.app, off.mcp, 'tools/list'))).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>
     expect(tools.map((tool) => [tool.name, tool.annotations?.readOnlyHint])).toEqual(records.map((name) => [name, true]))
-    const on = await served({ mcp: { sql: true } })
-    expect(await toolNames(on.app, on.mcp)).toEqual(records)
-    const root = await served({ mcp: { sql: true } }, 'root@example.com')
-    expect(await toolNames(root.app, root.mcp)).toEqual([...records, 'run_read_only_query'])
-    for (const admin of [undefined, { mcp: {} }, { mcp: { sql: false } }]) {
-      const rootOff = await served(admin, 'root@example.com')
-      expect(await toolNames(rootOff.app, rootOff.mcp)).toEqual(records)
-    }
+    const root = await served({ mcp: {} }, 'root@example.com')
+    expect(await toolNames(root.app, root.mcp)).toEqual(records)
     const writing = await served({ mcp: { writes: true } })
     const written = (await resultOf(await rpc(writing.app, writing.mcp, 'tools/list'))).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>
     expect(written.map((tool) => [tool.name, tool.annotations?.readOnlyHint])).toEqual([...records.map((name) => [name, true]), ['create_record', false], ['update_record', false], ['delete_record', false], ['batch_write', false], ['run_action', false]])

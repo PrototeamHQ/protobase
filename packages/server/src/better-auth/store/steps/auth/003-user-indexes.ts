@@ -5,7 +5,6 @@ import type { Step } from '../step'
 /** The indexes that find the other active admins and page through the users by creation; none on a view (`users.keyTable`). */
 export const userIndexes: Step = {
   step: 3,
-  version: 12,
   name: 'user_indexes',
   title: 'The indexes that find the active admins and page through the users',
   tables: [],

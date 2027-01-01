@@ -56,9 +56,10 @@ export const listedVerification = (row: VerificationRow): ListedVerification => 
 export type ListedConnection = { id: string; provider: string; address?: string; canList: boolean; missingScopes: string[] }
 
 /** `row` as the account page lists it, with its latest `verifications` when the app has verifiers. */
-export const listedSender = (book: SenderBook, row: MailSenderRow, verifications?: VerificationRow[]): ListedMailSender | undefined => {
+export const listedSender = (book: SenderBook, row: MailSenderRow, verifications?: VerificationRow[], activeOrganizationId?: string | null): ListedMailSender | undefined => {
   const state = stateIn(book, row)
   if (state === 'removed') return
+  const sharedHere = row.sharedAt !== null && (activeOrganizationId === undefined || row.sharedOrganizationId === activeOrganizationId)
   return {
     id: row.id,
     address: row.address,
@@ -68,15 +69,15 @@ export const listedSender = (book: SenderBook, row: MailSenderRow, verifications
     state,
     ...(state !== 'detached' && row.connectionId && { connection: row.connectionId }),
     ...(row.listedAt && { listedAt: new Date(row.listedAt).toISOString() }),
-    ...(row.sharedAt && { sharedAt: new Date(row.sharedAt).toISOString() }),
+    ...(sharedHere && { sharedAt: new Date(row.sharedAt!).toISOString() }),
     ...(verifications && { verifications: verifications.filter(({ senderId }) => senderId === row.id).map(listedVerification) }),
   }
 }
 
 /** The person's addresses and connections, as `GET /account/mail-senders` answers them, with their latest `verifications` when the app has verifiers. */
-export const listedMailSenders = (book: SenderBook, verifications?: VerificationRow[]) => ({
+export const listedMailSenders = (book: SenderBook, verifications?: VerificationRow[], activeOrganizationId?: string | null) => ({
   ...(book.ownAddress && { address: book.ownAddress }),
-  senders: book.rows.flatMap((row) => listedSender(book, row, verifications) ?? []),
+  senders: book.rows.flatMap((row) => listedSender(book, row, verifications, activeOrganizationId) ?? []),
   connections: book.connections.map(({ account, provider }): ListedConnection => ({
     id: account.id,
     provider: provider.id,

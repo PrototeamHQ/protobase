@@ -5,7 +5,6 @@ import type { Step } from '../step'
 export const verificationPatternIndex: Step = {
   step: 4,
   name: 'verification_pattern_index',
-  version: 13,
   title: 'The index that finds app invitations',
   tables: [],
   statements: ({ table }) => {

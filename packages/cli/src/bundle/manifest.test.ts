@@ -22,18 +22,28 @@ describe('isApiPath', () => {
 })
 
 describe('parseManifest', () => {
-  const shell = { protobase: '0.12.0', paths: ['/index.html', '/assets'] }
-  const manifest = { version: 3, server: 'protobase.config.js', public: 'public', spa: 'index.html', api: ['/api'], theme: 'protobase.theme.css', shell }
+  const shell = { protobase: '0.12.0', paths: ['/index.html', '/assets'], builtAt: 1_700_000_000_000 }
+  const manifest = {
+    version: 3,
+    builtAt: 1_800_000_000_000,
+    server: 'protobase.config.js',
+    public: 'public',
+    spa: 'index.html',
+    api: ['/api'],
+    theme: 'protobase.theme.css',
+    shell,
+    icons: { favicon: false, png: [] },
+    native: { '@capacitor/core': '8.5.3' },
+    changes: { resources: {} },
+    access: '00'.repeat(32),
+  }
 
-  it('accepts a version 3 manifest, with or without node_modules and migrations', () => {
+  it('accepts a version 3 manifest, with or without optional sections', () => {
     expect(parseManifest(manifest, 'm.json')).toEqual(manifest)
     expect(parseManifest({ ...manifest, nodeModules: 'node_modules' }, 'm.json')).toEqual({ ...manifest, nodeModules: 'node_modules' })
     expect(parseManifest({ ...manifest, migrations: 'migrations' }, 'm.json')).toEqual({ ...manifest, migrations: 'migrations' })
-    expect(parseManifest({ ...manifest, native: { '@capacitor/core': '8.5.3' } }, 'm.json')).toEqual({ ...manifest, native: { '@capacitor/core': '8.5.3' } })
-    expect(parseManifest({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {} } }, 'm.json')).toEqual({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {} } })
+    expect(parseManifest({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {}, push: false } }, 'm.json')).toEqual({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {}, push: false } })
     expect(parseManifest({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {}, push: true } }, 'm.json')).toEqual({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {}, push: true } })
-    // A bundle built before the manifest named the app id.
-    expect(parseManifest({ ...manifest, mobile: { plugins: {} } }, 'm.json')).toEqual({ ...manifest, mobile: { plugins: {} } })
   })
 
   it("keeps the app's part of its Realtime entry", () => {
@@ -70,14 +80,22 @@ describe('parseManifest', () => {
     expect(() => parseManifest({ ...manifest, version: 2 }, 'm.json')).toThrow('m.json is not a version 3 bundle manifest; rebuild it with `protobase build`')
     expect(() => parseManifest(null, 'm.json')).toThrow('not a version 3 bundle manifest')
     expect(() => parseManifest({ ...manifest, api: '/api' }, 'm.json')).toThrow('m.json needs server, public, spa and theme paths and an api list')
-    expect(() => parseManifest({ ...manifest, shell: { ...shell, paths: '/assets' } }, 'm.json')).toThrow('m.json needs a shell with its protobase version and paths')
+    expect(() => parseManifest({ ...manifest, shell: { ...shell, paths: '/assets' } }, 'm.json')).toThrow('m.json needs a shell with its protobase version, paths and builtAt')
+    expect(() => parseManifest({ ...manifest, shell: { protobase: '0.12.0', paths: ['/index.html'] } }, 'm.json')).toThrow('m.json needs a shell with its protobase version, paths and builtAt')
+    expect(() => parseManifest({ ...manifest, builtAt: undefined }, 'm.json')).toThrow('m.json has a builtAt that is no time in ms')
+    expect(() => parseManifest({ ...manifest, icons: undefined }, 'm.json')).toThrow('m.json has icons that are not a favicon flag and a list of PNG icons')
+    expect(() => parseManifest({ ...manifest, native: undefined }, 'm.json')).toThrow('m.json has a native that is not a map of package names to versions')
+    expect(() => parseManifest({ ...manifest, changes: undefined }, 'm.json')).toThrow("m.json has a changes that is not { resources } with each resource's table, key, tenant and personal columns")
+    expect(() => parseManifest({ ...manifest, access: undefined }, 'm.json')).toThrow('m.json has an access that is no SHA-256 in hex')
     expect(() => parseManifest({ ...manifest, native: { '@capacitor/core': 8 } }, 'm.json')).toThrow('m.json has a native that is not a map of package names to versions')
     expect(() => parseManifest({ ...manifest, mobile: {} }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push } with an app id, a map of package names to versions and true or false')
-    expect(() => parseManifest({ ...manifest, mobile: { appId: 1, plugins: {} } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
-    expect(() => parseManifest({ ...manifest, mobile: { plugins: {}, push: 'true' } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
+    expect(() => parseManifest({ ...manifest, mobile: { plugins: {}, push: false } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
+    expect(() => parseManifest({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {} } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
+    expect(() => parseManifest({ ...manifest, mobile: { appId: 1, plugins: {}, push: false } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
+    expect(() => parseManifest({ ...manifest, mobile: { appId: 'com.example.shop', plugins: {}, push: 'true' } }, 'm.json')).toThrow('m.json has a mobile that is not { appId, plugins, push }')
     expect(() => parseManifest({ ...manifest, builtAt: '1800000000000' }, 'm.json')).toThrow('m.json has a builtAt that is no time in ms')
     expect(() => parseManifest({ ...manifest, builtAt: -1 }, 'm.json')).toThrow('m.json has a builtAt that is no time in ms')
-    expect(() => parseManifest({ ...manifest, shell: { ...shell, builtAt: 1.5 } }, 'm.json')).toThrow('m.json needs a shell with its protobase version and paths')
+    expect(() => parseManifest({ ...manifest, shell: { ...shell, builtAt: 1.5 } }, 'm.json')).toThrow('m.json needs a shell with its protobase version, paths and builtAt')
     expect(() => parseManifest({ ...manifest, nodeModules: true }, 'm.json')).toThrow('m.json has a nodeModules that is no path')
     expect(() => parseManifest({ ...manifest, migrations: ['001.sql'] }, 'm.json')).toThrow('m.json has a migrations that is no path')
   })

@@ -18,7 +18,7 @@ returning id::text as id`.execute(store.db)
   return { ...data, id: row!.id, lastUsedAt: null }
 }
 
-/** The organization the token `id` was made in, `null` for one made in none, such as one made before tokens kept theirs while organizations were off. */
+/** The organization the token `id` was made in, or `null` when it has none. */
 export const tokenOrganization = async (store: StoreSql, kept: ResolvedNames, id: string) => {
   const token = kept.table('personal_access_token')
   const [row] = (await sql<{ organization_id: string | null }>`select ${token.columns.organization_id}::text as organization_id from ${token} where id = ${id}`.execute(store.db)).rows

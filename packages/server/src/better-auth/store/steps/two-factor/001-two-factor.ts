@@ -4,7 +4,6 @@ import type { Step } from '../step'
 /** Two-step sign-in: each user's authenticator secret and backup codes. */
 export const twoFactor: Step = {
   step: 1,
-  version: 2,
   name: 'two_factor',
   title: 'The authenticator secrets and backup codes of two-step sign-in',
   tables: ['two_factor'],
