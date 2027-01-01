@@ -5,7 +5,7 @@
 -- protobase:model 70505540f0dc54b3e71851e0573df940cd80ca04afb644befcb72604a0d929b9
 -- protobase:organizations ever-on
 -- protobase:custom
--- protobase:additive
+-- protobase:breaks-older-code
 -- What the ERP keeps of stock beside the stock module (config/stock/): the cost of a moved product, and a location's
 -- place in its warehouse as a tree.
 alter table inventory.stock_moves add column unit_cost numeric(12, 2);

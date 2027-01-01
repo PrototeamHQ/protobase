@@ -2,7 +2,7 @@
 -- protobase:version 0.14.2
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
--- protobase:additive
+-- protobase:breaks-older-code
 -- protobase:module {"module":"@protobase/modules/staff","version":"0.14.2","step":"001_staff.sql","hash":"0b600a9a18aba413f8c13a6b266e81edbbabb1bbd2cc698bf263ac9a96c68c34"}
 -- protobase:additive
 create extension if not exists pg_trgm;

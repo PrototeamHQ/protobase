@@ -2,7 +2,7 @@
 -- protobase:version 0.14.2
 -- protobase:steps
 -- protobase:model 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
--- protobase:additive
+-- protobase:breaks-older-code
 -- protobase:module {"module":"@protobase/modules/stock","version":"0.14.2","step":"001_stock.sql","hash":"854f745ac840fe85e4556e3cc927759ecf8db8d199d70e4045cda2ff9e0b5811"}
 -- protobase:additive
 create schema if not exists inventory;
