@@ -53,11 +53,17 @@ const laidOut = formTemplate<typeof requests>('laid-out', {
 })
 
 // What the desk writes down while someone calls: a form for people who sign in, which visitors may not send though they may create notes
-const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json() }).primaryKey((r) => r.id)
+const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json(), about: f.json().optional() }).primaryKey((r) => r.id)
 const questions = resource('call').table('call').fields({ id: f.integer().readOnly(), caller: f.text() }).primaryKey((r) => r.id)
 const callForm = formSource({
   find: async (_, { name }) => name === 'call'
     ? { title: 'A call', thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
+    : undefined,
+})
+// One address whose form is another for each kind of record it is about, and none without one
+const visitForm = formSource({
+  find: async (_, { name, about }) => name === 'visit' && (about === 'products' || about === 'contact_requests')
+    ? { title: `A visit about ${about}`, thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
     : undefined,
 })
 // As an API key made for visitors signs in
@@ -78,11 +84,11 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     db = pg.db
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
-      create table call_notes (id integer generated always as identity primary key, answers jsonb not null);
+      create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    app = await createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm, visitForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -103,6 +109,21 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       headers: { 'content-type': 'application/json', 'x-forwarded-for': options.from ?? '203.0.113.1' },
     })
   const stored = async () => (await sql<Record<string, unknown>>`select name, email, message, handled from contact_requests order by id`.execute(db)).rows
+
+  it('takes a form that differs by the record it is about as it was opened', async () => {
+    await sql`insert into products (name) values ('Pump')`.execute(db)
+    const headers = as(undefined, 'admin')
+    const opened = await app.request('/api/forms/visit?about=products/1', { headers })
+    expect([opened.status, ((await opened.json()) as { title: string }).title]).toEqual([200, 'A visit about products'])
+    const send = (body: object) => app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, ...body }, headers))
+    expect((await send({ about: 'products/1' })).status).toBe(204)
+    for (const body of [{}, { about: 'call_notes/1' }]) expect((await send(body)).status).toBe(404)
+    // Found as that form too, whose question takes no file
+    const upload = (query: string) => app.request(`/api/forms/visit:upload?field=caller${query}`, { method: 'POST', body: 'x', headers })
+    expect([(await upload('&about=products/1')).status, (await upload('')).status]).toEqual([400, 404])
+    const { rows } = await sql`delete from call_notes returning answers, about`.execute(db)
+    expect(rows).toEqual([{ answers: { caller: 'Dee' }, about: [{ resource: 'products', key: '1' }] }])
+  })
 
   it('describes the form with its fields alone, as /meta would give them', async () => {
     const response = await app.request('/api/forms/contact')

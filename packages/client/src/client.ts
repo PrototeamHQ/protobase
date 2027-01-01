@@ -465,10 +465,10 @@ export const createClient = (options: ClientOptions = {}) => {
 
   /**
    * Uploads a file for the question `field` of the form `name`, one for people who sign in, as `upload` does for a file
-   * field: send `value` of the result as the answer, with the same `version`.
+   * field: send `value` of the result as the answer, with the same `version` and `about`.
    */
-  const uploadToForm = async (name: string, field: string, file: Blob, { version, ...options }: UploadOptions & { version?: string } = {}): Promise<UploadResult> =>
-    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(version !== undefined && { version }) }, file, options)
+  const uploadToForm = async (name: string, field: string, file: Blob, { version, about, ...options }: UploadOptions & { version?: string; about?: RecordAddress } = {}): Promise<UploadResult> =>
+    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(version !== undefined && { version }), ...(about && { about: recordText(about) }) }, file, options)
 
   /**
    * The channel of a record (`/api/channels`): who else is on it and what they track (presence), and the events they
