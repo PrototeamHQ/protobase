@@ -16,6 +16,12 @@ describe('uncoveredColumns of a read that keeps to its parents', () => {
     expect(uncoveredColumns(messages, table(btree('tenant_id'), btree('id')), {}, scope)).toEqual([{ field: 'channel_id', column: 'channel_id', use: 'parent', need: 'btree', suggestion: 'create index on "messages" ("channel_id")' }])
   })
 
+  it('needs one on the field that names the resource of a parent, which is found by its key', () => {
+    const named = { tenantValue: 1, parents: [{ field: messages.fields.id!, among: { of: messages.fields.channel_id!, reads: [] } }] }
+    expect(uncoveredColumns(messages, table(btree('tenant_id'), btree('id')), {}, named)).toMatchObject([{ field: 'channel_id', use: 'parent' }])
+    expect(uncoveredColumns(messages, table(btree('tenant_id', 'channel_id')), {}, named)).toEqual([])
+  })
+
   it('takes one leading with it, or with the pinned tenant before it', () => {
     expect(uncoveredColumns(messages, table(btree('tenant_id'), btree('channel_id', 'id')), {}, scope)).toEqual([])
     expect(uncoveredColumns(messages, table(btree('tenant_id', 'channel_id')), {}, scope)).toEqual([])

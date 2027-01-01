@@ -22,6 +22,7 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
   if (!version) throw new FieldIssue('version_id', 'There is no such form')
   // One begun before it was archived is still finished, and one that was sent is still corrected once its resource has no forms
   if ((version.archived && !before) || (before?.status !== 'submitted' && !isAboutNow(about, version.about))) throw new FieldIssue('version_id', 'This form is no longer filled in')
+  const records = before ? undefined : await checkAbout(values.about, version.about, canRead)
   const stored = (before?.answers ?? {}) as Record<string, unknown>
   const given = values.answers ?? answersAsSent(version.questions, stored)
   const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, given, { draft: status === 'draft' }), { stored, takeFile })
@@ -31,5 +32,5 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
     ...(before?.status !== 'submitted' && { submitted_at: status === 'draft' ? null : new Date() }),
     locked: status !== 'draft' && version.questions.some(({ key, type }) => type === 'signature' && Object.hasOwn(answers, key)),
   }
-  return before ? sent : { ...sent, template_id: version.template_id, title: version.name, about: await checkAbout(values.about, version.about, canRead) }
+  return before ? sent : { ...sent, template_id: version.template_id, title: version.name, about: records }
 }
