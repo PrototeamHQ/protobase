@@ -10,6 +10,9 @@ import { StateStoresProvider } from '../state/state-stores'
 /** What a `FieldInput` may say of its field over the view: its own label and help, and how it offers its values. */
 export type FieldShown = { label?: string; help?: string; control?: FieldControl; required?: boolean; disabled?: boolean; regenerate?: string; plain?: boolean }
 
+/** An upload under way, or one that failed and was not given up. */
+export type UploadState = 'running' | 'failed'
+
 export type RecordForm = {
   /** Each field's value as `@form.<field>` reads it: what the form holds, a chosen record as its key. */
   values: Readonly<Record<string, unknown>>
@@ -17,7 +20,7 @@ export type RecordForm = {
   data: Readonly<Record<string, unknown>>
   /** What is wrong with an answer that is no field's, such as how many it makes, to show under its input; none when nothing is. */
   problemOf?: (name: string) => string | undefined
-  /** The fields the server turned down on the last save, which a step that holds one marks. */
+  /** The fields to put right, which a step that holds one marks: those the last save turned down, and those whose file is not uploaded. */
   refused: ReadonlySet<string>
   /** How many times a create was turned down for its answers, so a form in steps moves to one to put right each time. */
   refusals?: number
@@ -31,6 +34,8 @@ export type RecordForm = {
   require?: (name: string) => () => void
   /** Shows a field disabled and sends it empty while a `FieldInput` says so; returns how to stop. Only a create form has it. */
   disable?: (name: string) => () => void
+  /** Tells how the upload of a field's file goes, while it runs or has failed: the form is not sent without it unnoticed. Only a create form has it. */
+  uploads?: (name: string, state: UploadState | undefined) => void
   /** The form's own state, which `@form.valid`, `@form.dirty` and the rest read; a form that sent its record has none. */
   state?: FormState
 }

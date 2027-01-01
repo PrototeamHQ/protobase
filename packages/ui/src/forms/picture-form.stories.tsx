@@ -392,7 +392,7 @@ export const KeptContentsChecks: StoryObj = {
     failUpload()
     expect(await canvas.findByText('The photo is too dark')).toBeVisible()
     frame.style.width = '400px'
-    await userEvent.click(await canvas.findByRole('button', { name: '1: Photo' }))
+    await userEvent.click(await canvas.findByRole('button', { name: '1: Photo, has a field to put right' }))
     expect(within(await page.findByRole('dialog', { name: '1. Photo' })).getByText('The photo is too dark')).toBeVisible()
   },
 }
@@ -436,3 +436,46 @@ const thinChecks = async ({ canvasElement }: { canvasElement: HTMLElement }) => 
 export const ThinPinsChecks: StoryObj = { name: 'Spots too narrow for their fields (checks)', globals: { viewport: { value: 'desktop' } }, tags: ['play', '!dev'], render: () => <MeterForm form={thin} />, play: thinChecks }
 
 export const ThinPinsOnAPhoneChecks: StoryObj = { name: 'Spots too narrow for their fields, on a phone (checks)', globals: { viewport: { value: 'mobile360' } }, tags: ['play', 'phone', '!dev'], render: () => <MeterForm form={thin} />, play: thinChecks }
+
+export const UploadFailsBehindChecks: StoryObj = {
+  name: 'An upload that fails behind a closed spot holds the form (checks)',
+  globals: { viewport: { value: 'mobile360' } },
+  tags: ['play', 'phone', '!dev'],
+  render: () => <MeterForm form={photographed} upload={slowUpload} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    const dialog = async (name: string) => within(await page.findByRole('dialog', { name }))
+    await userEvent.click(await canvas.findByRole('button', { name: '1: Photo' }))
+    const photo = await dialog('1. Photo')
+    await userEvent.upload(photo.getByLabelText('Choose a file for Photo'), new File(['x'], 'meter.png', { type: 'image/png' }))
+    await photo.findByRole('status', { name: /Photo/ })
+    await userEvent.click(photo.getByRole('button', { name: 'Next' }))
+    await userEvent.type((await dialog('2. Counter')).getByLabelText(/Reading/), '123{Enter}')
+
+    // Still on its way: the form waits for it, and opens where it is
+    await canvas.findByRole('button', { name: '1: Photo, has a field to put right' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await (await dialog('1. Photo')).findByText('Still uploading. Wait a moment, then send it.')).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: 'Next' }))
+    await dialog('2. Counter')
+
+    // It fails while another spot is open, which its own says
+    failUpload()
+    await userEvent.click(page.getByRole('button', { name: 'Done' }))
+    await canvas.findByRole('button', { name: '1: Photo, has a field to put right' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    const refused = await dialog('1. Photo')
+    expect(refused.getByText('The photo is too dark')).toBeVisible()
+    expect(refused.getByText('This file was not uploaded. Choose it again, or remove it.')).toBeVisible()
+    expect(saved).toEqual([])
+
+    // Taken out, the form goes without it
+    await userEvent.click(refused.getByRole('button', { name: 'Remove' }))
+    await userEvent.keyboard('{Escape}')
+    await canvas.findByRole('button', { name: '1: Photo' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 123 })])
+  },
+}

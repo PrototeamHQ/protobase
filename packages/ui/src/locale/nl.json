@@ -893,6 +893,8 @@
     "cancel": "Annuleren",
     "setByDatabase": "Ingevuld door de database",
     "requiredField": "Verplicht",
+    "stillUploading": "Wordt nog geüpload. Wacht even en verstuur daarna.",
+    "uploadFailed": "Dit bestand is niet geüpload. Kies het opnieuw of verwijder het.",
     "countRange": "Van 1 tot en met {max}",
     "details": "Details",
     "otherFields": "Overige velden",

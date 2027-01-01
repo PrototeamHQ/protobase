@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { Camera, FileText } from 'lucide-react'
-import { useContext, useRef, useState, type DragEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type DragEvent } from 'react'
 import type { FieldModel, FieldViewModel } from '@protobase/schema'
 import { useClient } from '../data/api-provider'
 import { cn } from '../lib/cn'
@@ -8,6 +8,7 @@ import { FileImage } from '../live/file-image'
 import { acceptOf, fileShown, isFileDraft, formatSize, isPreviewable, shownImage, type FileDraft } from '../live/file-values'
 import { humanize } from '../live/naming'
 import { Button } from '../primitives/button'
+import { useRecordForm } from './create/record-form'
 import { ErrorBanner } from './error-banner'
 import { text as appText } from './messages'
 import { FileLink } from './file-viewers/file-link'
@@ -90,6 +91,14 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
     onSettled: () => setProgress(undefined),
   })
 
+  const uploads = useRecordForm()?.uploads
+  const state = upload.isPending ? 'running' : upload.isError ? 'failed' : undefined
+  useEffect(() => {
+    if (!uploads || !state) return
+    uploads(field.name, state)
+    return () => uploads(field.name, undefined)
+  }, [uploads, field.name, state])
+
   if (locked || field.readOnly) return <FileSummary value={value} field={field.name} resource={resource} record={record} />
 
   const choose = (files: FileList | null) => {
@@ -108,11 +117,17 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
       {texts.camera && <input ref={camera} type="file" hidden accept={acceptOf(field)} capture={field.file?.capture} aria-label={texts.camera.takeFor} onChange={(event) => choose(event.target.files)} />}
     </>
   )
-  const error = upload.error && <div className="mt-2"><ErrorBanner title={appText('notUploaded')} error={upload.error} /></div>
+  const error = upload.error && (
+    <div className="mt-2 flex flex-col items-start gap-2">
+      <ErrorBanner title={appText('notUploaded')} error={upload.error} />
+      {/* In a form that waits for it, going on without the file is said by taking it out */}
+      {uploads && <Button size="sm" variant="ghost" aria-invalid={invalid || undefined} onClick={() => upload.reset()}>{appText('remove')}</Button>}
+    </div>
+  )
 
   if (upload.isPending) {
     return (
-      <div className="py-1.5" role="status" aria-label={appText('uploadingLabel', { label })}>
+      <div className="py-1.5" role="status" aria-label={appText('uploadingLabel', { label })} tabIndex={invalid ? -1 : undefined} aria-invalid={invalid || undefined}>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
           <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />
         </div>
