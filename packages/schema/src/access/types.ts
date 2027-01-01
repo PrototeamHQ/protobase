@@ -1,4 +1,4 @@
-import type { FilterExpr, ResourceModel } from '../model'
+import type { FilterExpr, RelatedFilter, ResourceModel } from '../model'
 
 /** An operation on a resource that access rules decide; `list` falls back to the `read` rule. */
 export type AccessAction = 'list' | 'read' | 'create' | 'update' | 'delete'
@@ -35,6 +35,8 @@ export type AccessContext = {
   holds?: (capability: string) => boolean
   /** The server's row predicate for a grantable capability on this resource. Only available to row rules. */
   recordFilter?: (action: string) => FilterExpr
+  /** Set by the server: the condition a `related()` term of a role's filter puts on this resource's records. */
+  relatedRecords?: (term: RelatedFilter) => FilterExpr
   /** Set by the resolver; scoped capabilities (`.own`) need `model.owner`. */
   model?: ResourceModel
   [key: string]: unknown
