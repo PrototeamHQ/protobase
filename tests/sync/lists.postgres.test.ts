@@ -80,6 +80,10 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     const [told, since] = await recheck()
     expect(told).toEqual(['stopped'])
     expect(await recheck()).toEqual([['stopped'], since])
+    // An outage on the way neither takes its place nor clears it.
+    Object.assign(crm.behaviour, { failures: [500], failsAt: (request: string) => request.includes('/contacts?order=newest') })
+    expect(await recheck()).toEqual([['stopped'], since])
+    expect(await recheck()).toEqual([['stopped'], since])
     for (const one of theirs.slice(7)) crm.create('contacts', one)
     expect(await recheck()).toEqual([['stopped', 'recovered'], []])
     for (const one of theirs.slice(7)) crm.remove('contacts', one.id)

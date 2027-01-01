@@ -3,9 +3,9 @@ import type { Db } from '@protobase/query'
 import type { SyncStopCause } from '@protobase/schema/internal'
 import type { ReadName, Synced } from './synced'
 
-/** Keeps that and why a read of these resources fails, and since when. */
+/** Keeps that and why a read of these resources fails, and since when. That a recheck lacks too many records stays until one does not, whatever fails on the way. */
 export const fails = (db: Db, resources: readonly Synced[], read: ReadName, { message, cause }: { message: string; cause: SyncStopCause }) =>
-  sql`update "sync"."reads" set "error" = ${message}, "cause" = ${cause}, "failed_at" = coalesce("failed_at", now()) where "resource" = any(${resources.map(({ name }) => name)}) and "read" = ${read}`.execute(db)
+  sql`update "sync"."reads" set "error" = ${message}, "cause" = ${cause}, "failed_at" = coalesce("failed_at", now()) where "resource" = any(${resources.map(({ name }) => name)}) and "read" = ${read} and ("cause" is distinct from 'fewer' or ${cause} = 'fewer')`.execute(db)
 
 /** A read worked again, which does not show that it no longer fails for the cause `but`. */
 export const works = (trx: Db, { name }: Synced, read: ReadName, but?: SyncStopCause) =>
