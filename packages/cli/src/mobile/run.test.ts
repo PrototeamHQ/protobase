@@ -246,7 +246,7 @@ describe('mobileRun', () => {
     await mobileRun({ projectDir: dir, platform: 'ios', api: 'https://api.example.com', extensions: [] }, () => {}, { ...deps, run: fakeRun([], { ios: ['AppPlugin', ...protobaseIosPluginClasses, 'LiveUpdatePlugin'] }) })
     expect(config().includePlugins).toContain('@capawesome/capacitor-live-update')
     expect(config().plugins.LiveUpdate).toMatchObject({ builtInOrder: '1800000000000', releaseBase: 'https://api.example.com', readyTimeout: 30_000, autoBlockRolledBackBundles: true })
-    await mobileRun({ projectDir: dir, platform: 'android', api: 'https://api.example.com', live: 'http://localhost:3000', extensions: [] }, () => {}, deps)
+    await mobileRun({ projectDir: dir, platform: 'android', live: 3000, extensions: [] }, () => {}, deps)
     expect(config().plugins).not.toHaveProperty('LiveUpdate')
   })
 
