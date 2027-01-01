@@ -1,5 +1,6 @@
 import { defineModule } from '@protobase/config'
 import { z } from 'zod'
+import { companyInvoicesIn } from './config/companies/invoices'
 import { invoiceLinesViewIn } from './config/invoice_lines/ui'
 import { invoicesIn } from './config/invoices/data'
 import { invoicesViewIn } from './config/invoices/ui'
@@ -41,6 +42,7 @@ export const invoices = defineModule(
       writeHooks: ['schedule-overdue-check'],
     },
     resources: () => ({
+      companyInvoices: companyInvoicesIn({ currency }),
       invoices: invoicesIn({ currency }),
       invoicesView: invoicesViewIn({ currency }),
       invoiceLinesView: invoiceLinesViewIn({ currency }),

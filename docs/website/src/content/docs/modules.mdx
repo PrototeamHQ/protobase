@@ -39,6 +39,7 @@ customer: [
   { 'companies.read': { filter: 'related(id, people.company_id, (user_id = @user.id))' } },
   { 'invoices.read': { filter: 'status != "draft" AND related(company_id, people.company_id, (user_id = @user.id))' } },
   'invoice_lines.read',
+  'currencies.read',
 ]
 ```
 
