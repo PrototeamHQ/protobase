@@ -1321,6 +1321,14 @@ export type ToolCallFields = {
   error?: string
 }
 
+/** The tool calls of a record's conversation, one record per call. */
+export type RecordToolCallsModel = ToolCallFields & {
+  /** The tool call resource. */
+  resource: string
+  /** The filterable relation of `resource` that holds this record's key. */
+  field: string
+}
+
 /**
  * The conversation of a record: the latest `limit` records of the message resource `resource` whose relation `field`
  * holds the record's key, oldest first, each `text` under its `sender` and `time`, with earlier ones on request. The text
@@ -1352,12 +1360,7 @@ export type ThreadSectionModel = {
    * The tool calls drawn between the messages in time order: the records of `calls.resource` whose filterable relation
    * `calls.field` holds this record's key, read by the fields it names.
    */
-  calls?: ToolCallFields & {
-    /** The tool call resource. */
-    resource: string
-    /** The filterable relation of `resource` that holds this record's key. */
-    field: string
-  }
+  calls?: RecordToolCallsModel
   /** How many of the latest messages it shows at first; 50 when omitted. */
   limit?: number
   /** What it says while there are no messages. */
@@ -2377,6 +2380,10 @@ export type ConversationPageModel = {
   thread?: ConversationThreadModel
   /** Files a message carries, kept in a resource of their own: picked, pasted or dropped in the box and shown under the message. */
   attachments?: AttachmentsModel
+  /** The tool calls drawn between the messages in time order, such as those of a bot in the conversation, as a thread's `calls` draws them. */
+  calls?: RecordToolCallsModel
+  /** Cards with buttons under a message, kept in a resource of their own, such as a bot's suggestion a person confirms. */
+  cards?: MessageCardsModel
   /**
    * The record's call, by the name of the API function that admits people to it with `calls.join`: the header shows
    * Start call, or the call going on with Join, and the page that joins it (`?call=join`) shows the call beside the
@@ -2510,6 +2517,24 @@ export type AttachmentsModel = {
   width?: string
   /** The integer field of an image's height in pixels. */
   height?: string
+}
+
+/**
+ * The cards under a conversation's messages: one record per card, pointing at its message, drawn under its title as its
+ * resource's view gives it. A button runs one of that view's actions on the card's record as the person who presses it,
+ * so the fields the action changes show its outcome.
+ */
+export type MessageCardsModel = {
+  /** The card resource. */
+  resource: string
+  /** The filterable relation of `resource` to the message the card is under. */
+  field: string
+  /** The fields a card shows under their labels, in order, also through relations; one without a value is left off. */
+  fields?: string[]
+  /** An enum field whose value, in its `.valueColors()`, colours the card's left edge; its value shows first unless `fields` places it. */
+  tone?: string
+  /** The named actions of the card resource's view each card has a button for, in order, shown while the action's `when` holds. */
+  actions?: string[]
 }
 
 /** Threads under a conversation's messages: a reply points at the thread's first message, which counts its replies. */

@@ -76,6 +76,85 @@ describe('joining a call', () => {
     expect((await call).maySend).toEqual(['microphone', 'screen'])
   })
 
+  it('abandons a handshake stranded on the old route and stops following the network on leave', async () => {
+    const network = new EventTarget()
+    vi.stubGlobal('addEventListener', network.addEventListener.bind(network))
+    vi.stubGlobal('removeEventListener', network.removeEventListener.bind(network))
+    try {
+      const { opened, call, reachable } = start()
+      opened[0]!.receive({ type: 'joined', call: '7', mode: 'peer', member: 'ann', publish: [], participant: 'ann', iceServers: [] })
+      const member = await call
+      vi.useFakeTimers()
+      reachable(false)
+      network.dispatchEvent(new Event('online'))
+      expect(opened[1]!.readyState).toBe(0)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(opened[1]!.readyState).toBe(3)
+      reachable(true)
+      opened[1]!.drop(1006)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(opened[2]?.sent).toEqual([{ type: 'resume', call: '7', participant: 'ann', tracks: [] }])
+      member.leave()
+      network.dispatchEvent(new Event('online'))
+      expect(opened).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['peer', 'sfu'] as const)('resumes a disconnected %s path even while its socket stays open', async (mode) => {
+    const pc = Object.assign(fakePeerConnection(), {
+      iceConnectionState: 'disconnected' as const,
+      restartIce: vi.fn(),
+      getConfiguration: () => ({ bundlePolicy: 'max-bundle' }),
+      setConfiguration: vi.fn(),
+    })
+    const { opened, call, states } = start({ createPeerConnection: () => pc })
+    await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
+    opened[0]!.receive({ type: 'joined', call: '7', mode, member: 'ann', publish: [], participant: 'ann', iceServers: [] })
+    await call
+    if (mode === 'peer') opened[0]!.receive({ type: 'peers', members: ['bob'] })
+    await vi.waitFor(() => expect(pc.oniceconnectionstatechange).toBeTypeOf('function'))
+    pc.oniceconnectionstatechange!(new Event('iceconnectionstatechange'))
+    pc.oniceconnectionstatechange!(new Event('iceconnectionstatechange'))
+    expect(opened).toHaveLength(2)
+    expect(opened[0]!.readyState).toBe(3)
+    await vi.waitFor(() => expect(opened[1]?.sent).toEqual([expect.objectContaining({ type: 'resume', participant: 'ann' })]))
+    const iceServers = [{ urls: ['turn:relay.example.org'], username: 'new', credential: 'fresh' }]
+    opened[1]!.receive({ type: 'resumed', publish: [], iceServers })
+    await vi.waitFor(() => expect(pc.restartIce).toHaveBeenCalledTimes(1))
+    if (mode === 'sfu') expect(pc.setConfiguration).toHaveBeenCalledWith({ bundlePolicy: 'max-bundle', iceServers })
+    expect(states.map(({ state }) => state)).toEqual(['connecting', 'joined', 'resuming', 'joined'])
+    ;(await call).leave()
+  })
+
+  it.each(['online', 'disconnected'])('keeps a second restart requested by %s during resume', async (event) => {
+    const network = new EventTarget()
+    vi.stubGlobal('addEventListener', network.addEventListener.bind(network))
+    vi.stubGlobal('removeEventListener', network.removeEventListener.bind(network))
+    try {
+      const pc = Object.assign(fakePeerConnection(), { iceConnectionState: 'disconnected' as const, restartIce: vi.fn() })
+      const { opened, call } = start({ createPeerConnection: () => pc })
+      opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: [], participant: 'ann', iceServers: [] })
+      const member = await call
+      const online = () => network.dispatchEvent(new Event('online'))
+      pc.restartIce.mockImplementationOnce(() => {
+        if (event === 'online') online()
+        else pc.oniceconnectionstatechange!(new Event('iceconnectionstatechange'))
+      })
+      online()
+      for (const index of [1, 2]) {
+        await vi.waitFor(() => expect(opened[index]?.sent).toEqual([expect.objectContaining({ type: 'resume' })]))
+        opened[index]!.receive({ type: 'resumed', publish: [] })
+      }
+      await vi.waitFor(() => expect(pc.restartIce).toHaveBeenCalledTimes(2))
+      member.leave()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('tries a resume again when it reached no server', async () => {
     const { opened, call, reachable } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))

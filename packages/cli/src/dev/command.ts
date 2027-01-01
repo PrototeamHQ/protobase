@@ -59,12 +59,15 @@ const exitWhenSettled = () => void setImmediate(() => process.exit())
 
 /** `protobase dev`, and with a device `ios dev`, `android dev`, `dev --ios` and `dev --android`. */
 export const runDevCommand = async (opts: DevServerOpts, device?: DevDevice) => {
-  const [{ resolveExtensions }, { writeProjectTypes }, { devPort }] = await Promise.all([import('../project/extensions'), import('../project/project-types'), import('./dev-port')])
+  const [{ resolveExtensions }, { writeProjectTypes }, { devPort, readSavedPort }, { checkPortFree }] = await Promise.all([import('../project/extensions'), import('../project/project-types'), import('./dev-port'), import('./loopback')])
   // An extension is config the API merges; against another API, which loads none, it would do nothing on the web. A
   // native app still takes its mobile section, notifications and sign-in from it
   if (opts.api && opts.extend.length > 0 && !device) throw new Error('--extend merges an extension\'s protobase.config.ts into the API, and dev --api runs no API; leave out one of them')
   const projectDir = process.cwd()
   const extensions = resolveExtensions(opts.extend)
+  // Before the app's modules load, which takes seconds: a second dev in the same project ends at once.
+  const wanted = opts.port ?? await readSavedPort(projectDir)
+  if (wanted) await checkPortFree(wanted)
   const full = opts.api ? undefined : await import('../modules/preflight')
   const config = await full?.loadModulesForCommand(projectDir, 'dev', extensions)
   await writeProjectTypes(projectDir, config?.appModules)

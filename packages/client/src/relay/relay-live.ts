@@ -26,8 +26,9 @@ export type RelayLiveHandlers = LiveHandlers & {
 
 // A resource's live query: how many followers hear it, where it resumes, the poll while the relay cannot keep it,
 // whether each poll tries the join again, after a token read that got no answer or a query revoked again and again, and
-// whether a revocation joins again at once (`rejoinLimit`).
-type Topic = { resource: string; joins: boolean; followers: number; cursor?: string; poll?: ReturnType<typeof setInterval>; retry: boolean; attempt: number; rejoins: () => boolean }
+// whether a revocation joins again at once (`rejoinLimit`). `reset` is set by a channel grant until a join succeeds: every
+// join until then starts from its token's snapshot, as the cursor precedes the keys the token now holds.
+type Topic = { resource: string; joins: boolean; followers: number; cursor?: string; poll?: ReturnType<typeof setInterval>; retry: boolean; attempt: number; reset: boolean; rejoins: () => boolean }
 
 // What a failed token read leaves to the poll: `retry` for no answer, which a later read may get; undefined for an
 // answer that is no token, which the next refresh reads again.
@@ -55,6 +56,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
   const followers = new Set<RelayLiveHandlers>()
   const topics = new Map<string, Topic>()
   let unfollow: (() => void) | undefined
+  let joined: ReturnType<typeof setTimeout> | undefined
 
   const tell = (changes: LiveChange[]) => {
     for (const follower of [...followers]) {
@@ -88,6 +90,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
     if (!current()) return
     topic.retry = live === 'retry'
     if (!live || live === 'retry') return poll(topic)
+    if (topic.reset) topic.cursor = undefined
     const fresh = topic.cursor === undefined
     const refusal = await relay.joinLive(`${liveTopicPrefix}${topic.resource}`, { live, ...(topic.cursor !== undefined && { cursor: topic.cursor }) }).then(
       () => undefined,
@@ -100,6 +103,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
     // The socket dropped meanwhile: it joins again once it is back.
     if (refusal === 'disconnected') return
     if (refusal !== undefined) return poll(topic)
+    topic.reset = false
     unpoll(topic)
     if (fresh) stale(topic.resource)
   }
@@ -140,6 +144,20 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
       },
       // Back after a drop, it may have missed a `refresh` or `rings` on `people`; the reconnect joined again already.
       onResync: resync,
+      // One organization join can grant many channels. Read each resource once after the burst, starting
+      // from the new snapshot so the wider set of parent keys never replays changes from before the grant.
+      onJoined: () => {
+        const reset = () => {
+          for (const topic of topics.values()) topic.reset = true
+        }
+        // Set again for the join after the burst: one already under way may have read its token before the grant.
+        reset()
+        clearTimeout(joined)
+        joined = setTimeout(() => {
+          reset()
+          joinAll()
+        }, 50)
+      },
       onPublished: ({ channel, event }) => {
         if (channel !== peopleTopic) return
         if (event === peopleEvents.rings) return tell([{ resource: ringNotice, key: '', operation: 'update' }])
@@ -153,7 +171,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
   const add = (resource: string, joins: boolean) => {
     const known = topics.get(resource)
     if (known) return void known.followers++
-    const topic: Topic = { resource, joins, followers: 1, retry: false, attempt: 0, rejoins: rejoinLimit() }
+    const topic: Topic = { resource, joins, followers: 1, retry: false, attempt: 0, reset: false, rejoins: rejoinLimit() }
     topics.set(resource, topic)
     if (!joins) return poll(topic)
     if (relay.status() === 'open') void join(topic)
@@ -179,6 +197,7 @@ export const relayLive = ({ relay, token, pollMs: every = pollMs }: RelayLiveOpt
       for (const resource of follower.resources) remove(resource)
       for (const resource of follower.polled ?? []) remove(resource)
       if (followers.size > 0) return
+      clearTimeout(joined)
       unfollow?.()
       unfollow = undefined
     }

@@ -857,6 +857,7 @@
     "replyPlaceholder": "Reply…",
     "couldNotLoadThread": "Could not load the thread",
     "threadElsewhere": "This thread is not in this conversation",
+    "couldNotLoadCards": "Could not load the cards",
     "couldNotLoadReactions": "Could not load the reactions",
     "notCopied": "Not copied",
     "attachFiles": "Attach files",

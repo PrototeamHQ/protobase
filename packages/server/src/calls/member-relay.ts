@@ -66,10 +66,10 @@ export const memberRelay = ({ door, backend, record, member, rights, maxMembers,
     if (how === 'left') return void inCall.leave().catch(report)
     inCall.detach()
   }
-  const close = (code: number, reason: string) => {
+  const close = (code: number, reason: string, replaced = false) => {
     if (finished) return
     finished = true
-    end(rejoining ? 'lost' : memberEnd(code))
+    end(rejoining || replaced ? 'lost' : memberEnd(code))
     browser.close(code, reason)
   }
 

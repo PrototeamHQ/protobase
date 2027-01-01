@@ -33,6 +33,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('an outside system that 
     expect(await app.notifications()).toHaveLength(1)
   })
 
+  it('works again once the list of deletes it stopped at is taken out', async () => {
+    const app = await open()
+    app.crm.create('contacts', {})
+    await app.poll()
+    Object.assign(app.crm.behaviour, { failures: [500, 500], failsAt: (request: string) => request.includes('only=deleted') })
+    await app.poll()
+    expect(await app.stopped()).toMatchObject([{ resource: 'companies' }, { resource: 'contacts' }])
+    await app.restart({ listsDeletes: false })
+    await app.poll()
+    expect(await app.stopped()).toEqual([])
+    expect((await app.log()).map((one) => one.event)).toEqual(['stopped', 'recovered'])
+  })
+
+  it('works again once the recheck it stopped at is taken out', async () => {
+    const app = await open({}, { recheck: '1 second' })
+    for (let n = 0; n < 3; n++) app.crm.create('contacts', {})
+    await app.poll()
+    app.crm.behaviour.listsNothing = true
+    await wait(1100)
+    await app.poll()
+    expect(await app.stopped()).toMatchObject([{ resource: 'contacts', cause: 'fewer' }])
+    await app.restart({ recheck: undefined })
+    await app.poll()
+    expect(await app.stopped()).toEqual([])
+    expect((await app.differences()).count).toBe(3)
+  })
+
   it('works again at the next page of a recheck it stopped, not at the end of it', async () => {
     const app = await open({}, { recheck: '1 second', pageSize: 5 })
     for (let n = 0; n < 12; n++) app.crm.create('contacts', {})

@@ -3,6 +3,7 @@ import type { ResourceReplaceable, SchemaModule } from '../schema-modules/schema
 import { accessTokensSql, accessTokensVersion, dropAccessTokensSql, type AccessTokenTables } from './access-tokens-sql'
 import { dropMemberTableSql, memberTableSql, organizationMembersVersion, type MemberTable } from './organization-members-sql'
 import { appPeopleSql, appPeopleVersion, dropAppPeopleSql, type AppPeopleTables } from './app-people-sql'
+import { liveMembers } from './member-revocations-sql'
 import { readRelay } from './read-relay'
 import { dropListedSql, listedTableSql, membersFunctionsSql, membersTableSql, membersVersion, type ListedTable } from './realtime-members-sql'
 import { sessionsSql, sessionsVersion } from './sessions-sql'
@@ -69,12 +70,15 @@ const appPeople: ResourceReplaceable = {
 export const relayModule: SchemaModule = {
   label: 'the realtime relay',
   title: "The trigger that ends a deleted sign-in session's sockets and live tokens on the realtime relay, and realtime.members with the triggers that keep it from the channel records that list their members",
-  steps: [{ step: 1, name: 'members', title: 'The realtime.members table', additive: true, sql: () => statements(membersTableSql) }],
+  steps: [
+    { step: 1, name: 'members', title: 'The realtime.members table', additive: true, sql: () => statements(membersTableSql) },
+    { step: 2, name: 'live_revision', title: "Each person's live access revision", additive: true, sql: (names) => `alter table ${names.revisions} add column live_rev bigint;` },
+  ],
   replaceables: [
     // Version 2 only adds the revocations, which the code of version 1 does not read.
     { name: 'sessions', title: "The trigger that ends a deleted session's sockets and live tokens", version: sessionsVersion, compatibleFrom: 1, sql: (names) => statements(sessionsSql(names.sessions!, names.session_expires_at!)) },
     { name: 'members', title: 'The functions that keep realtime.members', version: membersVersion, compatibleFrom: membersVersion, sql: () => statements(membersFunctionsSql) },
   ],
-  resourceReplaceables: [members, organization, accessTokens, appPeople],
+  resourceReplaceables: [members, organization, accessTokens, appPeople, liveMembers],
   read: readRelay(members, organization, accessTokens, appPeople),
 }

@@ -3,12 +3,14 @@ import type { ConversationPageModel, ReadPositionModel, ResourceModel } from '@p
 import { textPlaceholders } from '@protobase/schema/internal'
 import { attachmentsErrors, pruneAttachments } from './view-conversation-attachments'
 import { keyFieldErrors, ownerErrors, sensitiveErrors, typeErrors } from './view-conversation'
+import { cardsErrors, pruneCards } from './view-conversation-cards'
 import { deleteErrors, readsDeleteCondition } from './view-conversation-delete'
 import { mentionGroupsErrors } from './view-conversation-mention-groups'
 import { notificationsErrors, readsNotifications } from './view-conversation-notifications'
 import { reactionsErrors, readsReactions } from './view-conversation-reactions'
 import { readsThreads, threadErrors } from './view-conversation-thread'
 import { matchErrors } from './view-related'
+import { pruneRecordToolCalls, toolCallsErrors } from './view-tool-calls'
 import { readable, typedErrors } from './view-typed-field'
 
 const datedTypes = ['date', 'timestamp']
@@ -74,6 +76,8 @@ export const conversationPageErrors = (page: ConversationPageModel, resource: st
     ...(page.notifications ? notificationsErrors(page.notifications, resource, models).map((error) => `notifications: ${error}`) : []),
     ...(page.reactions ? reactionsErrors(page.reactions, page.resource, models).map((error) => `reactions: ${error}`) : []),
     ...(page.attachments ? attachmentsErrors(page.attachments, page.resource, models).map((error) => `attachments: ${error}`) : []),
+    ...(page.calls ? toolCallsErrors(page.calls, resource, models).map((error) => `calls: ${error}`) : []),
+    ...(page.cards ? cardsErrors(page.cards, page.resource, models).map((error) => `cards: ${error}`) : []),
     ...(page.thread ? threadErrors(page.thread, target).map((error) => `thread: ${error}`) : []),
     ...deleteErrors(page.delete, target).map((error) => `delete: ${error}`),
   ]
@@ -84,18 +88,20 @@ export const conversationPageErrors = (page: ConversationPageModel, resource: st
  * or a field each one needs; without its edited mark, mentions, mention groups, subtitle or members when they cannot
  * read those fields, without its read position or notification setting when they cannot read that resource, the fields
  * it names or its author, and without its
- * reactions or attachments when they cannot read those fields. With threads, it is gone too when they cannot read the
+ * reactions, attachments, tool calls or cards when they cannot read what each of those needs. With threads, it is gone too when they cannot read the
  * threads' fields, as the conversation would then show the replies in threads among its own messages. Delete is left
  * out for one who cannot read the fields its condition reads, so they never get a Delete the condition would forbid.
  */
 export const pruneConversationPage = (page: ConversationPageModel, resource: string, models: Record<string, ResourceModel>): ConversationPageModel | undefined => {
-  const { edited, mentions, mentionGroups, subtitle, members, readPosition, notifications, reactions, attachments, thread, delete: deletes, ...core } = page
+  const { edited, mentions, mentionGroups, subtitle, members, readPosition, notifications, reactions, attachments, calls, cards, thread, delete: deletes, ...core } = page
   if (coreErrors(page, resource, models).length > 0) return
   const target = models[page.resource]
   if (thread && !readsThreads(thread, target)) return
   const record = models[resource]
   const position = readPosition && models[readPosition.resource]
   const attachmentsShown = attachments && pruneAttachments(attachments, models)
+  const callsShown = calls && pruneRecordToolCalls(calls, resource, models)
+  const cardsShown = cards && pruneCards(cards, models)
   const keepsPosition = readPosition !== undefined && position !== undefined && [readPosition.field, readPosition.message, position.author].every((name) => readable(position, name))
   return {
     ...core,
@@ -109,6 +115,8 @@ export const pruneConversationPage = (page: ConversationPageModel, resource: str
     ...(reactions && readsReactions(reactions, models) && { reactions }),
     ...(thread && { thread }),
     ...(attachmentsShown && { attachments: attachmentsShown }),
+    ...(callsShown && { calls: callsShown }),
+    ...(cardsShown && { cards: cardsShown }),
     ...(deletes !== undefined && deletes !== false && readsDeleteCondition(deletes, target) && { delete: deletes }),
   }
 }

@@ -5,7 +5,7 @@ import type { Registry } from '../registry'
 import { actAs, byUser } from './acting'
 import { idText, mapRow, personIn, valueAt, withoutId, type MappedRow } from './map-row'
 import type { People } from './people'
-import { keepProblems } from './problems'
+import { dropUnlisted, keepProblems } from './problems'
 import { matchRelations } from './relations'
 import { settlePending } from './settle-pending'
 import { sourceKeys } from './source-keys'
@@ -161,6 +161,7 @@ export const takeUnseen = async (trx: Db, synced: Synced, taking: Taking): Promi
     and not exists (select 1 from "sync"."seen" s where s."resource" = ${synced.name} and s."remote_key" = t.${remote}::text)`.execute(trx)
   if (gone.length > 1 && gone.length > count!.ours * deletedShare) return `The source no longer lists ${gone.length} of ${count!.ours} records, so none was deleted`
   await takeDeleted(trx, synced, taking, gone)
+  await dropUnlisted(trx, synced, gone.map((one) => one.key))
   await sql`delete from "sync"."seen" where "resource" = ${synced.name}`.execute(trx)
   return
 }

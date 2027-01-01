@@ -18,6 +18,7 @@ import { type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { mailFeedbackResource } from '../../packages/server/src/internal'
 import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from '../../packages/server/src/internal/migrations'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
+import { moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
 import { rollupFunctionSql } from '../../packages/server/src/computed/rollup-sql'
 import { rollupTargets } from '../../packages/server/src/computed/rollup-targets'
@@ -297,13 +298,46 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the startup read of th
     const text = await readFile(file, 'utf8')
     expect(text).toContain("-- The statuses table of people's own status: at step 1 (statuses).")
     expect(text).toContain('at step 2 (guests).')
-    expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 1 (members)')
+    expect(text).toContain('realtime.members with the triggers that keep it from the channel records that list their members: at step 2 (live_revision)')
     expect(text).toContain('-- The relay of Realtime broadcasts and presence between the processes serving the app: at step 1 (relay).')
     expect(text).toContain("-- SQL's broadcasts to the record channels, channels.send(): at step 1 (sends)")
     expect(text).toContain("-- The database's broadcasts to supabase-js topics on the relay: at step 1 (schema)")
     await database.exec(text)
     expect((await migrateApp(project, auth, app, 'nothing', database)).snapshot).toBeUndefined()
     await expect(check(auth, modules)).resolves.toBeUndefined()
+    await rm(project, { recursive: true, force: true })
+  })
+
+  it('upgrades a step 1 relay snapshot in place, keeping existing channels and installing the withdrawal triggers', async () => {
+    const database = await openPostgresDatabase('empty')
+    const { auth, project } = await migratedByThisVersion(database, true)
+    const rooms = resource('rooms').table('rooms').fields({ id: f.integer(), members: f.json() }).primaryKey((r) => r.id).live().toModel()
+    const app = { models: [rooms], realtime: { relay: { channels: { rooms: { members: { field: 'members' } } } } } }
+    const modules = featureModules(auth, app)
+    // The old release recorded only the session names, and had no live membership triggers.
+    const { sessions, session_expires_at } = modules.relay!.names
+    const relay = { names: { sessions: sessions!, session_expires_at: session_expires_at! }, resources: { members: modules.relay!.resources.members! } }
+    const previous = { ...schemaModules.relay, steps: schemaModules.relay.steps.slice(0, 1) }
+    const original = moduleDifference(previous, relay, undefined)
+    await database.exec(`create table rooms (id integer primary key, members jsonb);
+      insert into rooms values (1, '["reader"]');
+      ${jobsSchemaSql()}
+${captureSchemaSql([rooms])}
+${original.sql}
+${limitsSchemaSql()}`)
+    const file = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: targetOf(auth),
+      modules: { ...modules, relay }, url: database.url, protobaseVersion: '1.0.0', newId: () => 'before' })
+    await database.exec(await readFile(file, 'utf8'))
+    expect((await readSnapshot(project))!.model.modules!.relay).toEqual(original.model)
+    const next = await migrateApp(project, auth, app, 'upgrade')
+    expect(next.text).toContain('add column live_rev bigint')
+    expect(next.text).toContain('create function relay.live_members_changed()')
+    expect(next.text).not.toContain('create table if not exists realtime.members')
+    await next.apply(database)
+    await check(auth, modules)
+    expect((await readSnapshot(project))!.model.modules!.relay!.lastStep).toBe(2)
+    expect((await sql`select user_id from realtime.members`.execute(database.db)).rows).toEqual([{ user_id: 'reader' }])
+    expect((await migrateApp(project, auth, app, 'unchanged', database)).snapshot).toBeUndefined()
     await rm(project, { recursive: true, force: true })
   })
 

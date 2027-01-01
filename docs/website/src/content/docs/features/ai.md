@@ -6,6 +6,7 @@ description: Fields and actions filled by a model, the assistant beside the admi
 - [AI fields](/reference/ai/#ai-fields): A model fills a field from a prompt that uses the record's other fields, after each change.
 - [AI actions](/reference/ai/#ai-actions): A button asks a model to write a field now, such as a suggested priority or a translation.
 - [Assistant](/reference/assistant/): A chat beside the admin that answers questions about the app, reads its data and proposes changes for approval; a conversation and its approvals carry on on any instance serving the app.
+- [Chatbots in conversations](/reference/ui-config/#tool-calls-and-cards): A bot of your own talks with people on a conversation page, showing its tool calls and posting cards whose buttons people press.
 - [Choice of model](/reference/assistant/#which-backend): The assistant runs on OpenRouter or any OpenAI-compatible endpoint, also a local one.
 - [Assistant tools](/reference/assistant/#the-apps-own-tools): Your own tools for the assistant, acting on records as the user.
 - [Assistant widgets](/reference/assistant/#widget-parts): A part of the chat that names a record and shows its fallback card, from last month's chat too.

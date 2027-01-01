@@ -1,3 +1,4 @@
+import { withKeptRole } from './keep-role'
 import { PublishRefused } from './publish-refused'
 import type { CallCandidate, CallDescription, CallRemoteTrack, CallServerMessage, CallTrackSource } from '@protobase/schema/internal'
 import { createPeerConnection as newPeerConnection, type MediaLink, type MediaLinkInput } from './media-link'
@@ -5,7 +6,7 @@ import { connectionOf } from './connection-stats'
 import { midsByStreamId } from './msid-tracks'
 
 // `makingOffer` is the local offer being set, while it is.
-type Peer = { pc: RTCPeerConnection; polite: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
+type Peer = { pc: RTCPeerConnection; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
 // Each sent track on a stream of its own, whose id names it: the receiving browser reads it in the description's msid.
 type LocalTrack = { track: MediaStreamTrack; sid: string; stream: MediaStream }
 
@@ -26,7 +27,7 @@ const politeTo = (peer: { polite: boolean }, offer: string) => (inFirefox === fi
  * whose id sorts first gives way when both offer at once, or Firefox to Chromium) and says who is in the call and which tracks each member
  * hears. A track goes by the id of the stream the sending browser sends it on, which the receiving browser sees too.
  */
-export const peerLink = (self: string, { iceServers, send, onTracks, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
+export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
   const peers = new Map<string, Peer>()
   const local = new Map<CallTrackSource, LocalTrack>()
   let remote: CallRemoteTrack[] = []
@@ -45,16 +46,20 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
   const emitTracks = () => onTracks(remote.map((track) => ({ ...track, ...(receivedTrack(track) && { track: receivedTrack(track) }) })))
 
   // The peer's connection, new, sending this member's tracks; the one before it, if any, is closed by the caller.
-  const open = (member: string, peer: Peer) => {
+  const open = (member: string, peer: Peer, fresh = false) => {
     const pc = createPeerConnection({ iceServers })
     peer.pc = pc
     peer.senders = new Map()
     pc.onnegotiationneeded = async () => {
+      if (pc.signalingState !== 'stable') return
       const making = pc.setLocalDescription()
       peer.makingOffer = making
       try {
         await making
-        if (peer.pc === pc) send({ type: 'signal', to: member, description: pc.localDescription!.toJSON() as CallDescription })
+        if (peer.pc === pc && pc.pendingLocalDescription?.type === 'offer') {
+          send({ type: 'signal', to: member, description: { ...withKeptRole(pc), ...(fresh && { fresh }) } })
+          fresh = false
+        }
       } finally {
         if (peer.makingOffer === making) peer.makingOffer = undefined
       }
@@ -63,7 +68,7 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
       if (event.candidate && peer.pc === pc) send({ type: 'signal', to: member, candidate: event.candidate.toJSON() as CallCandidate })
     }
     pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === 'failed') pc.restartIce()
+      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') onPathLost?.()
     }
     pc.ontrack = () => emitTracks()
     for (const [source, sending] of local) peer.senders.set(source, sendOn(pc, sending))
@@ -83,6 +88,29 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
     peer.pc.close()
     open(member, peer)
   }
+  // Some receivers stop decoding on a restarted one-way connection. When we can make a new
+  // offer with the same streams, replace both ends together so the receiver gets fresh tracks.
+  const restartPath = (member: string, peer: Peer) => {
+    const { pc } = peer
+    if (!inFirefox && peer.needsFreshReceiver && local.size && !remote.some((track) => track.member === member)) {
+      pc.close()
+      open(member, peer, true)
+    } else pc.restartIce()
+  }
+  const restartPaths = async (restart: boolean, resuming: boolean) => {
+    for (const [member, peer] of peers) {
+      const { pc } = peer
+      await peer.makingOffer
+      if (peers.get(member) !== peer || peer.pc !== pc) continue
+      // Only a lost socket strands an offer. On a manual restart its answer can still arrive.
+      const lostOffer = resuming && pc.signalingState === 'have-local-offer'
+      if (lostOffer) {
+        await pc.setLocalDescription({ type: 'rollback' })
+        if (peers.get(member) !== peer || peer.pc !== pc) continue
+      }
+      if (restart || lostOffer) restartPath(member, peer)
+    }
+  }
   const disconnect = (member: string) => {
     peers.get(member)?.pc.close()
     peers.delete(member)
@@ -95,10 +123,12 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
       const collision = description.type === 'offer' && (peer.makingOffer !== undefined || peer.pc.signalingState !== 'stable')
       peer.ignoreOffer = !politeTo(peer, description.sdp) && collision
       if (peer.ignoreOffer) return
-      if (collision && !peer.pc.currentRemoteDescription) await renew(from, peer)
+      if ((collision && !peer.pc.currentRemoteDescription) || (description.type === 'offer' && description.fresh)) await renew(from, peer)
     }
     const { pc } = peer
     if (description) {
+      // The browser can rewrite the origin line when it stores the description.
+      peer.needsFreshReceiver = firefoxMade(description.sdp)
       await pc.setRemoteDescription(description)
       if (description.type === 'offer') {
         await pc.setLocalDescription()
@@ -106,8 +136,9 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
       }
       emitTracks()
     }
-    // A candidate of an offer this side gave way on belongs to nothing here.
-    if (candidate) {
+    // Peer descriptions precede their candidates on the socket. Until the fresh answer,
+    // a candidate still in transit belongs to the connection we replaced.
+    if (candidate && pc.remoteDescription) {
       await pc.addIceCandidate(candidate).catch((error: unknown) => {
         if (!peer.ignoreOffer) throw error
       })
@@ -182,15 +213,13 @@ export const peerLink = (self: string, { iceServers, send, onTracks, createPeerC
       sending.track.enabled = !muted
       send({ type: 'mute', sid: sending.sid, muted })
     },
-    restartIce: async () => {
-      for (const peer of peers.values()) peer.pc.restartIce()
-    },
+    restartIce: () => restartPaths(true, false),
     // The browsers' connections outlast the server's session: a new one only needs the member's tracks.
     resumeState: async (participant) => ({
       participant,
       tracks: [...local].map(([source, { track, sid }]) => ({ cid: sid, sid, kind: track.kind as 'audio' | 'video', source })),
     }),
-    resumed: async () => {},
+    resumed: (restart) => restartPaths(restart, true),
     sending: () => new Map([...local].map(([source, { track }]) => [source, { track, simulcast: false }])),
     connections: () => Promise.all([...peers].map(([member, peer]) => connectionOf(peer.pc, member))),
     close: () => {

@@ -5,7 +5,7 @@ import { recordKey as keyOf } from '../../live/model-helpers'
 import { listLabels, withLabels } from '../../live/relation-labels'
 import { MentionedText, type MentionPeopleSearch } from '../../mentions'
 import { SidePanel } from '../../side-panel'
-import { authorOf } from '../conversation/thread-items'
+import { authorOf, messageRows } from '../conversation/thread-items'
 import { MessageComposer } from '../conversation/message-composer'
 import { keyValue } from '../create/create-values'
 import { ErrorBanner } from '../error-banner'
@@ -52,13 +52,13 @@ export const ThreadPanel = ({ page, owner, recordKey, first, me, searchPeople, t
   const list = useLiveList(page.resource, { ...repliesRequest(page, page.thread, first), fields: messageFields(page, model.primaryKey), labels: listLabels(resources, views, model, senders) })
   const oldestFirst = withLabels(resources, model, senders, list.items, list.labels).reverse()
   const key = (row: Record<string, unknown>) => String(keyOf(model, row))
-  const { setup, reading, reactionsError, attachmentsError } = useMessageSetup({ page, me, pages: [[first], ...(list.data?.pages ?? []).map((read) => read.items.map(key))], searchPeople })
+  const { setup, reading, reactionsError, attachmentsError, cardsError } = useMessageSetup({ page, me, pages: [[first], ...(list.data?.pages ?? []).map((read) => read.items.map(key))], searchPeople })
   const headRow = head.row
   // The thread shows once its messages' reactions and files are read and the text's renderer has loaded, so nothing in it moves down as they arrive
   const textLoaded = MentionedText.useLoaded()
   const loaded = useOnceReady(!!headRow && !list.isLoading && !reading && textLoaded)
-  const error = head.error ?? list.error ?? reactionsError ?? attachmentsError
-  const rows = conversationRows(oldestFirst, { key, sender: page.sender, time: page.time })
+  const error = head.error ?? list.error ?? reactionsError ?? attachmentsError ?? cardsError
+  const rows = conversationRows(messageRows(oldestFirst, page.time), { key, sender: page.sender })
   const own = rows.findLast((line) => line.kind === 'message' && me !== undefined && line.author.id === me)
   const replies = headRow ? Number(headRow[page.thread.count] ?? 0) : 0
   return (
@@ -97,7 +97,7 @@ export const ThreadPanel = ({ page, owner, recordKey, first, me, searchPeople, t
           {rows.map((line) =>
             line.kind === 'day' ? (
               <ChatDivider key={line.key} label={line.label} />
-            ) : line.kind === 'new' ? null : (
+            ) : line.kind !== 'message' ? null : (
               <ConversationMessage key={line.key} setup={setup} row={line.row} messageKey={line.key} author={line.author} time={line.time} continued={line.continued} />
             ),
           )}

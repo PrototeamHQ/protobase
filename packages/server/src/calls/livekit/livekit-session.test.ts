@@ -48,13 +48,14 @@ const session = async (member: Partial<SessionMember> = {}) => {
   })
   const store = memoryCallStore()
   const { publish = true, hears } = member
-  const events = memberRelay({ door: callHub({ store, manyProcesses: false, report: vi.fn() }), backend: plugin, record: standup, member: 'ann', rights: { publish, ...(hears && { hears }) }, maxMembers: Number.POSITIVE_INFINITY, maxMinutes: 60, report: vi.fn() })
+  const door = callHub({ store, manyProcesses: false, report: vi.fn() })
+  const events = memberRelay({ door, backend: plugin, record: standup, member: 'ann', rights: { publish, ...(hears && { hears }) }, maxMembers: Number.POSITIVE_INFINITY, maxMinutes: 60, report: vi.fn() })
   const sent: CallServerMessage[] = []
   const browser = { send: vi.fn(async (data: string | ArrayBuffer | Uint8Array) => void sent.push(JSON.parse(String(data)))), close: vi.fn(), bufferedAmount: 0 } satisfies FunctionSocket
   await events.onOpen!(browser)
   const fromBrowser = (message: object) => events.onMessage!(JSON.stringify(message), browser)
   const fromLiveKit = (message: SignalMessage) => input!.onMessage(message)
-  return { events, browser, signal, requests, sent, fromBrowser, fromLiveKit, input: () => input!, store }
+  return { door, events, browser, signal, requests, sent, fromBrowser, fromLiveKit, input: () => input!, store }
 }
 
 const participant = (sid: string, identity: string, tracks: Partial<TrackInfo>[], state = ParticipantInfo_State.ACTIVE) =>
@@ -166,8 +167,20 @@ describe('a member\'s LiveKit session through the relay', () => {
     const join = JoinRequest.fromBinary(WrappedJoinRequest.fromBinary(Buffer.from(new URL(input().url).searchParams.get('join_request')!, 'base64')).joinRequest)
     expect(join).toMatchObject({ reconnect: true, participantSid: 'PA_ann' })
     expect(requests).toEqual([{ case: 'syncState', value: expect.objectContaining({ offer: expect.objectContaining({ sdp: 'v=0 offer' }), answer: expect.objectContaining({ sdp: 'v=0 answer' }) }) }])
-    fromLiveKit({ case: 'reconnect', value: {} as never })
-    expect(sent).toEqual([{ type: 'members', members: [{ member: 'ann', joined_at: expect.any(String) }] }, { type: 'resumed', publish: ['microphone', 'camera', 'screen', 'screen-audio'] }])
+    const iceServers = [{ urls: ['turn:relay.example.org'], username: 'new', credential: 'fresh' }]
+    fromLiveKit({ case: 'reconnect', value: { iceServers } as never })
+    expect(sent).toEqual([{ type: 'members', members: [{ member: 'ann', joined_at: expect.any(String) }] }, { type: 'resumed', iceServers, publish: ['microphone', 'camera', 'screen', 'screen-audio'] }])
+  })
+
+  it('closes the old socket without leaving the participant when the new socket resumes', async () => {
+    const { door, fromBrowser, fromLiveKit, browser, sent, signal, requests } = await session()
+    await fromBrowser({ type: 'join' })
+    fromLiveKit(joinResponse())
+    const call = sent.find((message) => message.type === 'joined')!.call
+    await door.admit({ record: standup, member: 'ann', maxMembers: 8, maxMinutes: 60, resume: { call, tracks: [] } }, { send: vi.fn(), close: vi.fn() })
+    expect(browser.close).toHaveBeenCalledWith(1008, 'removed')
+    expect(signal.close).toHaveBeenCalledOnce()
+    expect(requests.map((request) => request.case)).not.toContain('leave')
   })
 
   it('leaves LiveKit when the member leaves', async () => {

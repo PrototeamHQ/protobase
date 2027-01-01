@@ -23,7 +23,7 @@ const candidate = z.strictObject({
   usernameFragment: z.string().max(256).nullable().optional(),
 })
 
-const description = z.strictObject({ type: z.enum(['offer', 'answer']), sdp })
+const description = z.strictObject({ type: z.enum(['offer', 'answer']), sdp, fresh: z.boolean().optional() })
 const uuid = z.uuid()
 // A guest's token, which only the guest call socket reads.
 const guest = z.string().min(1).max(128).optional()

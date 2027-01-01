@@ -10,6 +10,7 @@ export type PublishOptions = { simulcast?: boolean }
 /** What a media link is made with: how it talks to Protobase and what it tells the page. */
 export type MediaLinkInput = {
   iceServers: RTCIceServer[]
+  onPathLost?: () => void
   send: (message: CallClientMessage) => void
   onTracks: (tracks: CallTrack[]) => void
   /** The media server stopped sending one of the member's tracks, such as after a demotion. */
@@ -31,7 +32,7 @@ export type MediaLink = {
   /** What a new server session needs to resume the link; `undefined` when it cannot, and the member joins anew. */
   resumeState: (participant: string) => Promise<Omit<CallResume, 'call'> | undefined>
   /** After a resume: offers what changed while the session was lost. */
-  resumed: () => Promise<void>
+  resumed: (restart: boolean, iceServers?: RTCIceServer[]) => Promise<void>
   /** How each of the member's connections fares now. */
   connections: () => Promise<CallConnection[]>
   /** The tracks the member sends, by source, to publish again after a rejoin. */
