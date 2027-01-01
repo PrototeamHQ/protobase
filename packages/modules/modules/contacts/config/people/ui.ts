@@ -2,7 +2,7 @@ import { view } from '@protobase/schema'
 import type { people } from './data'
 
 export const peopleView = view<typeof people>('people')
-  .names({ singular: 'People', plural: 'People' })
+  .names({ singular: 'Person', plural: 'People' })
   .icon('users')
   .fields((r) => ({
     company_id: r.company_id.label('Company'),

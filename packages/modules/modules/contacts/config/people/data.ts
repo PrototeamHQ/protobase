@@ -12,7 +12,7 @@ export const people = resource('people')
     email: f.text().optional(),
     phone: f.text().optional(),
     job_title: f.text().optional(),
-    // The account this person signs in with, by which a role reads the records of their companies. See the modules page.
+    // The account this person signs in with, by which a role reads the records of their companies. See "Records related to the person" in the access reference.
     user_id: f.text().optional().filterable(),
     created_at: f.timestamp().readOnly().filterable().sortable().dbDefault(),
     updated_at: f.timestamp().readOnly().dbDefault(),
