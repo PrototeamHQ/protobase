@@ -23,12 +23,16 @@ export const RelationScan = ({ by, ...picker }: RelationScanProps) => {
   const find = useMutation({
     // Two are enough to know that several have it
     mutationFn: async (code: string) => (await client.list(target.name, { filter: scannedFilter(by, code, narrowed.filter), fields: [...new Set(titleFields)], pageSize: 2, can })).items,
-    onSuccess: ([item, other]) => {
-      if (item && !other) onChange(String(item[keyField]), nameOf(item))
-    },
   })
+  // As options of this call, not of the mutation: a choice made by hand or leaving the form drops it while it is on its way
+  const scanned = (code: string) =>
+    find.mutate(code, {
+      onSuccess: ([item, other]) => {
+        if (item && !other) onChange(String(item[keyField]), nameOf(item))
+      },
+    })
   const problem = find.isError ? 'notLookedUp' : find.data?.length === 0 ? 'noRecord' : find.data && find.data.length > 1 ? 'severalRecords' : undefined
-  // A choice made by hand answers what the scan could not
+  // A choice made by hand goes over the scan, its problem too
   const choose = (key: string, label: string) => {
     find.reset()
     onChange(key, label)
@@ -39,7 +43,7 @@ export const RelationScan = ({ by, ...picker }: RelationScanProps) => {
         <div className="min-w-0 flex-1">
           <RelationPicker {...picker} onChange={choose} />
         </div>
-        <ScanButton onCode={(code) => find.mutate(code)} disabled={narrowed.waiting || find.isPending} />
+        <ScanButton onCode={scanned} disabled={narrowed.waiting || find.isPending} />
       </div>
       {problem && (
         <p role="alert" className="mt-1 text-danger-text">

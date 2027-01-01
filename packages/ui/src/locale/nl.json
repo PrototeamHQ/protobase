@@ -2799,6 +2799,7 @@
     "picture": "Het beeld van de camera",
     "blocked": "Je camera is geblokkeerd. Sta die toe voor deze app, of typ de code.",
     "noCamera": "Er is geen camera gevonden. Typ de code.",
+    "failed": "De scanner werkt niet meer. Sluit dit en scan opnieuw, of typ de code.",
     "noRecord": "Geen <lower>{singular}</lower> heeft de code {code}.",
     "severalRecords": "Meerdere <lower>{plural}</lower> hebben de code {code}. Kies er een uit de lijst.",
     "notLookedUp": "De code {code} kon niet worden opgezocht. Scan hem opnieuw, of kies uit de lijst."

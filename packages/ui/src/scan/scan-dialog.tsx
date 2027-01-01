@@ -4,15 +4,23 @@ import { Dialog } from '../primitives/dialog'
 import { text } from './messages'
 import { useCodeScanner } from './use-code-scanner'
 
-const Camera = ({ onCode }: { onCode: (code: string) => void }) => {
+const problems = { blocked: 'blocked', none: 'noCamera', failed: 'failed' } as const
+
+// The camera's picture with `status` under it, or why there is none
+const Camera = ({ onCode, status }: { onCode: (code: string) => void; status: string }) => {
   const video = useRef<HTMLVideoElement>(null)
   const state = useCodeScanner(video, onCode)
-  if (state === 'blocked' || state === 'none') return <p role="alert">{text(state === 'blocked' ? 'blocked' : 'noCamera')}</p>
+  if (state === 'blocked' || state === 'none' || state === 'failed') return <p role="alert">{text(problems[state])}</p>
   return (
-    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-black">
-      <video ref={video} autoPlay muted playsInline aria-label={text('picture')} data-scanner={state} className="size-full object-cover" />
-      <div aria-hidden className="absolute inset-x-[10%] inset-y-[28%] rounded-lg border-2 border-white/90" />
-    </div>
+    <>
+      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-black">
+        <video ref={video} autoPlay muted playsInline aria-label={text('picture')} data-scanner={state} className="size-full object-cover" />
+        <div aria-hidden className="absolute inset-x-[10%] inset-y-[28%] rounded-lg border-2 border-white/90" />
+      </div>
+      <p role="status" className="mt-3 text-center text-muted-foreground">
+        {status}
+      </p>
+    </>
   )
 }
 
@@ -53,10 +61,7 @@ export const ScanDialog = ({ onCode, onClose, several = false }: ScanDialogProps
         </Button>
       }
     >
-      <Camera onCode={read} />
-      <p role="status" className="mt-3 text-center text-muted-foreground">
-        {last === undefined ? text('hold') : text('read', { count: codes.length, code: last })}
-      </p>
+      <Camera onCode={read} status={last === undefined ? text('hold') : text('read', { count: codes.length, code: last })} />
     </Dialog>
   )
 }
