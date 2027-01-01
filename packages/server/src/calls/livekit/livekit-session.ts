@@ -26,7 +26,7 @@ import { resumeCloseCode, type MediaBackend, type MemberLink, type MemberSession
 import { joinUrl, type JoinOptions } from './join-url'
 import { liveKitToken } from './livekit-token'
 import { openSignalSocket, type SignalMessage, type SignalSocket, type SignalSocketInput } from './signal-socket'
-import { grantSources, liveKitQuality, liveKitSource, remoteTracksOf } from './track-mapping'
+import { callQuality, grantSources, liveKitQuality, liveKitSource, remoteTracksOf } from './track-mapping'
 
 /** How long the media server has to accept a track before the publish is refused. */
 const publishTimeoutMs = 10_000
@@ -157,6 +157,12 @@ const liveKitSession = (backend: LiveKitBackend, member: SessionMember, link: Me
       case 'trackUnpublished':
         toBrowser({ type: 'unpublished', sid: message.value.trackSid })
         return
+      case 'subscribedQualityUpdate': {
+        const { trackSid, subscribedCodecs, subscribedQualities } = message.value
+        const qualities = subscribedCodecs.length ? subscribedCodecs.flatMap((codec) => codec.qualities) : subscribedQualities
+        const layers = qualities.flatMap(({ enabled, quality }) => enabled ? callQuality(quality) : [])
+        return toBrowser({ type: 'wanted', sid: trackSid, layers })
+      }
       case 'speakersChanged':
         toBrowser({
           type: 'speakers',

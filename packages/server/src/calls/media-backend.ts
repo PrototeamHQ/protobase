@@ -3,7 +3,7 @@ import type { SessionMember } from './call-member'
 import type { RosterMember } from './call-reads'
 
 /** A description or candidate one member's browser sends another's. */
-export type SignalBody = { description?: CallDescription; candidate?: CallCandidate }
+export type SignalBody = { description?: CallDescription; candidate?: CallCandidate; wanted?: { sid: string; height: number } }
 
 /** What a member's media session hears of the call it is in, and does in it. */
 export type CallRoom = {

@@ -37,8 +37,9 @@ class FakeConnection {
   get pendingLocalDescription() {
     return this.signalingState === 'have-local-offer' ? this.localDescription : null
   }
+  replaceTrack = vi.fn(async (_track: MediaStreamTrack) => {})
   addTransceiver() {
-    return { sender: {} }
+    return { sender: { replaceTrack: this.replaceTrack } }
   }
   candidates: string[] = []
   async addIceCandidate(candidate: RTCIceCandidateInit) {
@@ -89,6 +90,24 @@ const oneWay = async () => {
 }
 
 describe('the peer link', () => {
+  it('keeps mute and publication identity on a device switch and rolls back a partial switch', async () => {
+    const { link, connections, sent } = await oneWay()
+    await link.receive({ type: 'peers', members: ['bob', 'cy'] })
+    link.mute('microphone', true)
+    const next = { kind: 'audio', enabled: true } as MediaStreamTrack
+    await link.replace('microphone', next)
+    expect(next.enabled).toBe(false)
+    expect(connections.map((pc) => pc.replaceTrack.mock.calls)).toEqual([[[next]], [[next]]])
+    expect(link.sending().get('microphone')?.track).toBe(next)
+    connections[1]!.replaceTrack.mockRejectedValueOnce(new Error('Device unavailable'))
+    const rejected = { kind: 'audio' } as MediaStreamTrack
+    await expect(link.replace('microphone', rejected)).rejects.toThrow('Device unavailable')
+    expect(connections[0]!.replaceTrack.mock.calls).toEqual([[next], [rejected], [next]])
+    expect(link.sending().get('microphone')?.track).toBe(next)
+    expect(sent.filter((message) => message.type === 'publish')).toHaveLength(1)
+    expect((await link.resumeState('ann'))?.tracks).toEqual([{ cid: 'stream', sid: 'stream', source: 'microphone', kind: 'audio' }])
+  })
+
   it('ignores candidates from the replaced connection until the fresh answer arrives', async () => {
     const { link, connections, sent } = await oneWay()
     await link.resumed(true)

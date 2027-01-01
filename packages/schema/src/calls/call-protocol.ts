@@ -45,6 +45,9 @@ export type CallResume = {
 /** A session description as `RTCSessionDescription.toJSON()` writes it. */
 export type CallDescription = { type: 'offer' | 'answer'; sdp: string; fresh?: boolean }
 
+/** How the listener trades delay for recovery of missing sound. */
+export type CallSound = 'lowest-delay' | 'balanced'
+
 /** How the call's media flows: through a media server, or directly between the members' browsers. */
 export type CallMode = 'sfu' | 'peer'
 
@@ -99,9 +102,9 @@ export type CallGuestState = 'waiting' | 'admitted' | 'denied' | 'ended'
 /** A message from the server. */
 export type CallServerMessage =
   /** `member` is who the app admitted, as the roster names them; `publish` the sources they may send. */
-  | { type: 'joined'; call: string; mode: CallMode; member: string; publish: CallTrackSource[]; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
+  | { type: 'joined'; call: string; mode: CallMode; member: string; publish: CallTrackSource[]; sound?: CallSound; participant: string; iceServers: { urls: string[]; username?: string; credential?: string }[] }
   /** `publish` as in `joined`: the function ran again, and may have changed its mind. */
-  | { type: 'resumed'; publish: CallTrackSource[]; iceServers?: { urls: string[]; username?: string; credential?: string }[] }
+  | { type: 'resumed'; sound?: CallSound; publish: CallTrackSource[]; iceServers?: { urls: string[]; username?: string; credential?: string }[] }
   | { type: 'published'; tracks: { cid: string; sid: string }[] }
   | { type: 'publish-refused'; reason: string }
   | { type: 'answer'; sdp: string; id: number; mids: Record<string, string> }
@@ -112,6 +115,9 @@ export type CallServerMessage =
   | { type: 'tracks'; tracks: CallRemoteTrack[] }
   /** The media server stopped one of the member's own tracks, such as after a demotion: stop sending it. */
   | { type: 'unpublished'; sid: string }
+  /** The layers viewers want, or the height one peer needs, zero when hidden. */
+  | { type: 'wanted'; sid: string; layers: CallVideoLayer['quality'][] }
+  | { type: 'wanted'; sid: string; by: string; height: number }
   /** Everyone in the call, the member too, in the order they came, whenever that changes. */
   | { type: 'members'; members: CallRosterMember[] }
   /** With `peer`: every other member in the call, whenever that changes. */

@@ -1,4 +1,4 @@
-import { Mic, MicOff, MonitorUp, MonitorX, PhoneOff, UserPlus, Video, VideoOff } from 'lucide-react'
+import { Settings, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, UserPlus, Video, VideoOff } from 'lucide-react'
 import { buttonClass, Button } from '../primitives/button'
 import { CountBadge } from '../primitives/count-badge'
 import { RouteLink, type RouteTarget } from '../primitives/route-link'
@@ -13,6 +13,7 @@ export type CallControlsProps = {
   /** Left out, as `onCamera`, when the call lets the member send none: no button then. */
   onMicrophone?: () => void
   onCamera?: () => void
+  onDevices?: () => void
   onShare?: () => void
   /** For a member who may invite: the guests, with how many wait in the lobby. */
   guests?: { waiting: number; onOpen: () => void }
@@ -23,7 +24,7 @@ export type CallControlsProps = {
 const toggle = (on: boolean) => cn('size-10 rounded-full', !on && 'bg-danger-soft text-danger-text')
 
 /** The member's controls: microphone, camera and screen share on and off, the guests, and Leave, a link out of the call. */
-export const CallControls = ({ microphoneOn, cameraOn, sharing, onMicrophone, onCamera, onShare, guests, leave }: CallControlsProps) => (
+export const CallControls = ({ microphoneOn, cameraOn, sharing, onMicrophone, onCamera, onShare, onDevices, guests, leave }: CallControlsProps) => (
   <div role="toolbar" aria-label={text('joinCall')} className="flex shrink-0 flex-wrap items-center justify-center gap-2 py-2">
     {onMicrophone && (
       <Button size="icon" aria-label={text('microphone')} aria-pressed={microphoneOn} title={text('microphone')} className={toggle(microphoneOn)} onClick={onMicrophone}>
@@ -38,6 +39,11 @@ export const CallControls = ({ microphoneOn, cameraOn, sharing, onMicrophone, on
     {onShare && (
       <Button size="icon" aria-label={sharing ? text('stopSharing') : text('shareScreen')} aria-pressed={Boolean(sharing)} title={sharing ? text('stopSharing') : text('shareScreen')} className="size-10 rounded-full" onClick={onShare}>
         {sharing ? <MonitorX className="size-4" /> : <MonitorUp className="size-4" />}
+      </Button>
+    )}
+    {onDevices && (
+      <Button size="icon" aria-label={text('devices')} title={text('devices')} className="size-10 rounded-full" onClick={onDevices}>
+        <Settings className="size-4" />
       </Button>
     )}
     {guests && (

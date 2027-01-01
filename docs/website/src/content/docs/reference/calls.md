@@ -114,12 +114,13 @@ await call.publish({ camera: media.getVideoTracks()[0], microphone: media.getAud
 
 | | |
 | --- | --- |
-| `publish(tracks, { simulcast })` | Sends tracks under their sources; rejects with `PublishRefused`, exported beside `joinCall`, when the member may not. With `simulcast` and LiveKit, video goes in three sizes. |
+| `publish(tracks, { simulcast })` | Sends tracks under their sources; rejects with `PublishRefused`, exported beside `joinCall`, when the member may not. With `simulcast` and LiveKit, video goes in two or three sizes, depending on the resolution. |
+| `replace(source, track)` | Switches a published source to another track of the same kind and preserves mute. Stop the old track after this resolves. |
 | `unpublish(source)` | Stops sending the source; the track itself goes on until the page stops it. |
 | `mute(source, muted)` | Mutes or unmutes a sent track; the others see `muted` on it. |
-| `view(sids, { width, height })` | With LiveKit: how large the page shows remote video, so it receives the size that fits; `'hidden'` receives none. |
+| `view(sids, { width, height })` | Requests a size for remote video. Pass `'hidden'` in place of the size to pause it. |
 | `restartIce()` | New network paths, such as after a network change; a failed connection restarts by itself. |
-| `connections()` | How each of the member's connections fares now, to each other member peer-to-peer or to the media server with LiveKit: `{ member?, state, roundTripMs?, lostRatio? }`, the round trip and the share of received media lost once connected. |
+| `connections()` | How each of the member's connections fares now, to each other member peer-to-peer or to the media server with LiveKit: `{ member?, state, roundTripMs?, lostRatio? }`, the round trip and the share of recent media packets lost once connected. |
 | `leave()` | Leaves the call. |
 
 `client.functionSocketUrl(name, query)` of `@protobase/client` gives the socket of your function beside the client's API, such as `wss://app.example/api/functions/meeting?meeting=7` for `('meeting', { meeting: '7' })`, to pass as `url`.
@@ -129,6 +130,24 @@ await call.publish({ camera: media.getVideoTracks()[0], microphone: media.getAud
 `call.id` is the call, as the record's calls list it and `calls.remove` takes it. `onSpeakers` gets who speaks how loudly, and `onUnpublished` a source the media server stopped, such as after the member lost the right to send.
 
 A call that is left rejects the join, or ends a joined call, with its reason in `onState`: `ended`, `removed` (by `calls.remove`, or by a check that refused the member), `full`, `refused` (the function refused the caller), or `unavailable`, when the server failed to take the member in `maxRetries` times in a row.
+
+### Sound and connection quality
+
+For a call where timing matters most, pass `sound: 'lowest-delay'` to `calls.join` in the function that admits each member. This skips audio resend requests and asks the browser for its shortest buffer. A custom page can also set `sound` in `joinCall`. The function's choice takes precedence.
+
+The default, `'balanced'`, asks for missing audio when recent loss exceeds 3% and the measured round trip is at most 50 ms between peers or 150 ms to the media server. It allows one round trip for recovery and stops asking when loss falls to 1% or the path gets too slow. The browser controls the actual playback delay. Both modes prefer redundant audio (RED) where supported, so a later packet can carry missing sound without waiting for a resend.
+
+### Adaptive video
+
+The call view follows the size and visibility of each video. Peers scale or pause the video they send to each viewer. With simulcast the media server selects a size for each viewer and the publisher stops encoding layers nobody needs.
+
+For a custom page, import `watchView` from `@protobase/client/calls`. Call `const stop = watchView(call, sid, element)` when showing a remote video. It reports changes to the element's size, whether it is on screen and whether the tab is visible. When removing the element, call `stop()` and `call.view([sid], 'hidden')`.
+
+### Switching devices
+
+Open **Devices** in the call view to choose a microphone, camera or, where the browser supports it, a speaker. The view follows newly connected devices and falls back to the system default when a selected device goes away. The browser controls which devices it lists and which names it reveals.
+
+For a custom page, `followDevices(tracks, changed)` from `@protobase/client/calls` reports the available devices on startup, when the list changes and when an input track ends. Call the returned function to stop listening. After opening a new input, use `await call.replace(source, track)` and start following the new tracks.
 
 ## Call view and ringing
 

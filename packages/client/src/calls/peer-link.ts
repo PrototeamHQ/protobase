@@ -1,12 +1,15 @@
+import { preferRed } from './prefer-red'
+import { sendHeight } from './fit-video'
 import { withKeptRole } from './keep-role'
 import { PublishRefused } from './publish-refused'
 import type { CallCandidate, CallDescription, CallRemoteTrack, CallServerMessage, CallTrackSource } from '@protobase/schema/internal'
 import { createPeerConnection as newPeerConnection, type MediaLink, type MediaLinkInput } from './media-link'
-import { connectionOf } from './connection-stats'
+import { audioResends } from './audio-resends'
+import { monitorLine } from './connection-stats'
 import { midsByStreamId } from './msid-tracks'
 
 // `makingOffer` is the local offer being set, while it is.
-type Peer = { pc: RTCPeerConnection; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
+type Peer = { pc: RTCPeerConnection; line: ReturnType<typeof monitorLine>; polite: boolean; needsFreshReceiver?: boolean; makingOffer?: Promise<void>; ignoreOffer: boolean; senders: Map<CallTrackSource, RTCRtpSender> }
 // Each sent track on a stream of its own, whose id names it: the receiving browser reads it in the description's msid.
 type LocalTrack = { track: MediaStreamTrack; sid: string; stream: MediaStream }
 
@@ -27,7 +30,7 @@ const politeTo = (peer: { polite: boolean }, offer: string) => (inFirefox === fi
  * whose id sorts first gives way when both offer at once, or Firefox to Chromium) and says who is in the call and which tracks each member
  * hears. A track goes by the id of the stream the sending browser sends it on, which the receiving browser sees too.
  */
-export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
+export const peerLink = (self: string, { iceServers, sound = () => 'balanced', send, onTracks, onPathLost, createPeerConnection = newPeerConnection }: MediaLinkInput): MediaLink => {
   const peers = new Map<string, Peer>()
   const local = new Map<CallTrackSource, LocalTrack>()
   let remote: CallRemoteTrack[] = []
@@ -36,7 +39,11 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
 
   // Each sent track on a transceiver of its own: one the other side's offer made would keep that offer's msid, and the
   // other browser could not tell which track it carries.
-  const sendOn = (pc: RTCPeerConnection, { track, stream }: LocalTrack) => pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] }).sender
+  const sendOn = (pc: RTCPeerConnection, { track, stream }: LocalTrack) => {
+    const transceiver = pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] })
+    if (track.kind === 'audio') preferRed(transceiver)
+    return transceiver.sender
+  }
 
   const receivedTrack = ({ member, sid }: CallRemoteTrack) => {
     const pc = peers.get(member)?.pc
@@ -50,7 +57,7 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
     const pc = createPeerConnection({ iceServers })
     peer.pc = pc
     peer.senders = new Map()
-    pc.onnegotiationneeded = async () => {
+    const offer = async () => {
       if (pc.signalingState !== 'stable') return
       const making = pc.setLocalDescription()
       peer.makingOffer = making
@@ -64,6 +71,8 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
         if (peer.makingOffer === making) peer.makingOffer = undefined
       }
     }
+    pc.onnegotiationneeded = offer
+    peer.line = monitorLine(pc, sound, offer, member)
     pc.onicecandidate = (event) => {
       if (event.candidate && peer.pc === pc) send({ type: 'signal', to: member, candidate: event.candidate.toJSON() as CallCandidate })
     }
@@ -129,7 +138,7 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
     if (description) {
       // The browser can rewrite the origin line when it stores the description.
       peer.needsFreshReceiver = firefoxMade(description.sdp)
-      await pc.setRemoteDescription(description)
+      await pc.setRemoteDescription({ type: description.type, sdp: audioResends(description.sdp, peer.line.asking, true) })
       if (description.type === 'offer') {
         await pc.setLocalDescription()
         send({ type: 'signal', to: from, description: pc.localDescription!.toJSON() as CallDescription })
@@ -159,6 +168,13 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
         remote = message.tracks
         emitTracks()
         return
+      case 'wanted': {
+        if (!('by' in message)) return
+        const video = [...local].find(([, track]) => track.sid === message.sid && track.track.kind === 'video')
+        const sender = video && peers.get(message.by)?.senders.get(video[0])
+        if (sender) await sendHeight(sender, message.height)
+        return
+      }
       case 'published':
         publishing?.resolve()
         return
@@ -196,6 +212,24 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
       publishes = next.catch(() => {})
       return next
     },
+    replace: async (source, track) => {
+      const current = local.get(source)
+      if (!current || track.kind !== current.track.kind) throw new Error('No matching published track')
+      track.enabled = current.track.enabled
+      const changed: RTCRtpSender[] = []
+      try {
+        for (const peer of peers.values()) {
+          const sender = peer.senders.get(source)
+          if (!sender) continue
+          await sender.replaceTrack(track)
+          changed.push(sender)
+        }
+      } catch (error) {
+        await Promise.allSettled(changed.map((sender) => sender.replaceTrack(current.track)))
+        throw error
+      }
+      current.track = track
+    },
     unpublish: async (source) => {
       const sending = local.get(source)
       if (!sending) return
@@ -221,7 +255,7 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
     }),
     resumed: (restart) => restartPaths(restart, true),
     sending: () => new Map([...local].map(([source, { track }]) => [source, { track, simulcast: false }])),
-    connections: () => Promise.all([...peers].map(([member, peer]) => connectionOf(peer.pc, member))),
+    connections: () => Promise.all([...peers.values()].map((peer) => peer.line.read())),
     close: () => {
       publishing?.reject(new Error('The call ended'))
       for (const member of [...peers.keys()]) disconnect(member)

@@ -3,6 +3,9 @@ import type { CallTrackSource } from '@protobase/client/calls'
 import { useOptionalAuth } from '../auth/auth-provider'
 import { useRouter } from '../app/router'
 import type { RouteTarget } from '../primitives/route-link'
+import { CallDevicesPanel } from './call-devices-panel'
+import { useCallDevices } from './use-call-devices'
+import { VideoElements, useVideoViews } from './use-video-views'
 import { CallCheck } from './call-check'
 import { CallGuestsPanel } from './call-guests-panel'
 import { CallLobbyNotice } from './call-lobby-notice'
@@ -57,6 +60,9 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
   const self = session.self ?? user?.id ?? ''
   const [now] = useState(() => Date.now())
   const { devices, phase } = session
+  const [devicesOpen, setDevicesOpen] = useState(false)
+  const choices = useCallDevices(devices, phase.kind === 'in', session.switchInput)
+  const elements = useVideoViews(session.call, session.tracks, phase.kind === 'in' && phase.resuming)
   const own = { ...(devices?.microphone && { microphone: devices.microphone }), ...(devices?.camera && { camera: devices.camera }), ...(session.screen && { screen: session.screen.video }), microphoneOn: session.microphoneOn, cameraOn: session.cameraOn }
   const voices = new Map([...(devices?.microphone && session.microphoneOn ? [[self, devices.microphone] as const] : []), ...session.tracks.filter((track) => track.source === 'microphone' && track.track && !track.muted).map((track) => [track.member, track.track!] as const)])
   const speaker = useActiveSpeaker(phase.kind === 'in' ? voices : new Map())
@@ -87,24 +93,29 @@ export const CallView = ({ url, leave, nameOf = (member) => member, admission, n
   const inCall = session.members.filter((member) => member.member.startsWith('guest:')).map((member) => ({ guest: member.member.slice('guest:'.length), name: member.name ?? '' }))
   const people = callPeople({ members: session.members, self, tracks: session.tracks, own, nameOf, ...(speaker && { speaker }), connections: session.connections, seen: session.seen, now: Math.max(now, Date.now()) })
   return (
-    <CallStage
-      {...(className && { className })}
-      people={people}
-      state={phase.kind === 'joining' ? 'joining' : phase.resuming ? 'resuming' : 'joined'}
-      notices={notices}
-      {...(lobby && guests && { aside: <CallLobbyNotice waiting={lobby.guests} guests={guests} /> })}
-      controls={{
-        microphoneOn: session.microphoneOn && Boolean(devices?.microphone),
-        cameraOn: session.cameraOn && Boolean(devices?.camera),
-        sharing: Boolean(session.screen),
-        ...(may(session.maySend, 'microphone') && { onMicrophone: session.toggleMicrophone }),
-        ...(may(session.maySend, 'camera') && { onCamera: session.toggleCamera }),
-        ...(session.toggleScreen && { onShare: () => void session.toggleScreen!() }),
-        ...(lobby && { guests: { waiting: lobby.guests.length, onOpen: () => setGuestsOpen(true) } }),
-        leave,
-      }}
-    >
-      {lobby && guests && <CallGuestsPanel lobby={lobby} inCall={inCall} guests={guests} linkOf={(token) => guestCallLink(`${window.location.origin}${basePath}`, token)} open={guestsOpen} onClose={() => setGuestsOpen(false)} />}
-    </CallStage>
+    <VideoElements.Provider value={elements}>
+      <CallStage
+        speaker={choices.speaker}
+        {...(className && { className })}
+        people={people}
+        state={phase.kind === 'joining' ? 'joining' : phase.resuming ? 'resuming' : 'joined'}
+        notices={notices}
+        {...(lobby && guests && { aside: <CallLobbyNotice waiting={lobby.guests} guests={guests} /> })}
+        controls={{
+          microphoneOn: session.microphoneOn && Boolean(devices?.microphone),
+          cameraOn: session.cameraOn && Boolean(devices?.camera),
+          sharing: Boolean(session.screen),
+          ...(choices.list.length > 0 && (devices?.microphone || devices?.camera || typeof HTMLMediaElement.prototype.setSinkId === 'function') && { onDevices: () => setDevicesOpen(true) }),
+          ...(may(session.maySend, 'microphone') && { onMicrophone: session.toggleMicrophone }),
+          ...(may(session.maySend, 'camera') && { onCamera: session.toggleCamera }),
+          ...(session.toggleScreen && { onShare: () => void session.toggleScreen!() }),
+          ...(lobby && { guests: { waiting: lobby.guests.length, onOpen: () => setGuestsOpen(true) } }),
+          leave,
+        }}
+      >
+        {devicesOpen && <CallDevicesPanel {...choices} devices={devices} open onClose={() => setDevicesOpen(false)} />}
+        {lobby && guests && <CallGuestsPanel lobby={lobby} inCall={inCall} guests={guests} linkOf={(token) => guestCallLink(`${window.location.origin}${basePath}`, token)} open={guestsOpen} onClose={() => setGuestsOpen(false)} />}
+      </CallStage>
+    </VideoElements.Provider>
   )
 }

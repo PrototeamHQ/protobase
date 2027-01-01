@@ -9,6 +9,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 // The calls the session joined, each as the server admits it: with the sources `rights` says then.
 const joined: { options: JoinCallOptions; published: CallTrackSource[] }[] = []
+const replace = vi.fn(async (_source: CallTrackSource, _track: MediaStreamTrack) => {})
 let rights: CallTrackSource[] = []
 vi.mock('@protobase/client/calls', () => ({
   PublishRefused: class extends Error {},
@@ -22,6 +23,7 @@ vi.mock('@protobase/client/calls', () => ({
       },
       publish: async (tracks: object) => void published.push(...(Object.keys(tracks) as CallTrackSource[])),
       unpublish: async (source: CallTrackSource) => void published.splice(0, published.length, ...published.filter((sent) => sent !== source)),
+      replace,
       mute: () => {},
       connections: async () => [],
       leave: () => {},
@@ -68,8 +70,27 @@ const session = async () => {
 
 describe('what a call session sends', () => {
   afterEach(() => {
+    replace.mockClear()
     joined.length = 0
     opened.length = 0
+  })
+
+  it('keeps the previous microphone on failure and retires it only after a successful switch', async () => {
+    rights = ['microphone']
+    const { now, run, unmount } = await session()
+    await run(() => now().join())
+    await vi.waitFor(() => expect(running()).toEqual(['audio']))
+    const first = opened.find((device) => device.running)!
+    replace.mockRejectedValueOnce(new Error('refused'))
+    await expect(now().switchInput('microphone', 'second')).rejects.toThrow('refused')
+    expect(first.running).toBe(true)
+    expect(running()).toEqual(['audio'])
+    await act(async () => now().switchInput('microphone', 'third'))
+    expect(first.running).toBe(false)
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(running()).toEqual(['audio'])
+    unmount()
+    expect(running()).toEqual([])
   })
 
   it('is what the call allows, and stops the camera it does not', async () => {

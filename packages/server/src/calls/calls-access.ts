@@ -65,7 +65,7 @@ export const callsAccess = (service: CallsService | undefined, caller: () => Pro
       await mayRead()
       const ring = member.ring && checkRing(member.ring)
       const by = { user: String(session.user.id), ...(ring && { ring }), ...(member.invites === true && { invites: true }), ...(member.name !== undefined && { name: member.name }) }
-      const events = await (await service.runtime()).relay(record, member.member, { publish: member.publish, ...(member.hears && { hears: member.hears }) }, by)
+      const events = await (await service.runtime()).relay(record, member.member, { publish: member.publish, ...(member.sound && { sound: member.sound }), ...(member.hears && { hears: member.hears }) }, by)
       return {
         ...events,
         maxMessageBytes,
