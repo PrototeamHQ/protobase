@@ -23,9 +23,9 @@ export default defineConfig({
     // one the base seed makes (seed/base-organization.ts).
     organizations: { enabled: true, default: { id: '1', name: 'ERP', slug: 'erp' }, existingUsersRole: 'sales' },
   },
-  // Contacts, products and invoices come from the official modules. config/ holds what only this app has, such as its
-  // orders and stock, and adds the order to an invoice (config/orders/invoices.ts).
-  modules: [contacts(), products(), financials({ invoices: { currency: 'EUR' } })],
+  // Contacts, products, quotes, orders and invoices come from the official modules. config/ holds what only this app has,
+  // such as its stock, and adds the owner, discount and payment to an order (config/orders/sales.ts).
+  modules: [contacts(), products(), financials({ currency: 'EUR', quotes: true, orders: true, invoices: true })],
   // Draws the documents the config declares, such as the invoices module's PDF.
   documents: { renderers: ['@protobase/documents/server'] },
 })

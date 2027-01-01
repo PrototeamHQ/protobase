@@ -7,7 +7,7 @@ export const numbering = defineModule(
   {
     package: '@protobase/modules',
     id: 'numbering',
-    description: "Number series that count up without gaps and start again each year, such as INV-2026-000001. Invoices need it; it comes with financials().",
+    description: "Number series that count up without gaps and start again each year, such as INV-2026-000001. Quotes, orders and invoices need it; it comes with financials().",
     export: 'numbering',
     version: '0.14.2',
     protobase: '*',

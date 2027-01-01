@@ -1,7 +1,7 @@
 import { connect } from '../db/connection'
 import { seedAuthOrganizations } from './auth-organizations'
 import { baseOrganization } from './base-organization'
-import { vatRates } from './builders/invoice'
+import { vatRates } from './builders/vat'
 
 // `db:seed:base [--name <app name>]`: what a new app starts with, organization 1 in the ERP's tables and in the auth
 // schema's, with its default tax rate. The migrations bring the countries and the currencies.

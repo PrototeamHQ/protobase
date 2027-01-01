@@ -172,7 +172,7 @@
     {
       "package": "@protobase/modules",
       "id": "numbering",
-      "description": "Number series that count up without gaps and start again each year, such as INV-2026-000001. Invoices need it; it comes with financials().",
+      "description": "Number series that count up without gaps and start again each year, such as INV-2026-000001. Quotes, orders and invoices need it; it comes with financials().",
       "export": "numbering",
       "version": "0.14.2",
       "protobase": "*",
@@ -180,6 +180,126 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "order_invoices",
+      "description": "A button that bills an order in an invoice with the same lines, and the order on the invoice. financials() adds it with orders and invoices.",
+      "export": "orderInvoices",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "orders",
+          "range": "*",
+          "reason": "It makes an invoice from an order"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "invoices",
+          "range": "*",
+          "reason": "It makes an invoice from an order"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "currency": {
+            "description": "The currency invoices() is given, if any. financials() passes it on.",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "order_products",
+      "description": "The product each order line sells. financials() adds it with orders; pass order_products: false to do without a catalog.",
+      "export": "orderProducts",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "orders",
+          "range": "*",
+          "reason": "It adds the product to order lines"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "products",
+          "range": "*",
+          "reason": "An order line names the product it sells. Pass order_products: false to financials() to do without products"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "orders",
+      "description": "Orders from companies with lines, VAT, automatic numbers and a status from draft to delivered. Fits an app that sells to companies. Add it with financials({ orders: true }), which brings what it needs.",
+      "export": "orders",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "contacts",
+          "range": "*",
+          "reason": "An order comes from a company"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "currencies",
+          "range": "*",
+          "reason": "An order is in a currency. financials() includes it"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "taxes",
+          "range": "*",
+          "reason": "An order takes its VAT rate from a tax rate. financials() includes it"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "numbering",
+          "range": "*",
+          "reason": "An order takes its number from a series. financials() includes it"
+        }
+      ],
+      "links": [
+        {
+          "with": "@protobase/modules/products",
+          "link": "@protobase/modules/order_products",
+          "group": "financials({ orders: true })"
+        },
+        {
+          "with": "@protobase/modules/invoices",
+          "link": "@protobase/modules/order_invoices",
+          "group": "financials({ orders: true, invoices: true })"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "currency": {
+            "description": "The ISO code of the currency every order is in, such as EUR. Left out, each order names its own.",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
         "additionalProperties": false
       }
     },
@@ -207,8 +327,128 @@
     },
     {
       "package": "@protobase/modules",
+      "id": "quote_orders",
+      "description": "A button that turns an accepted quote into an order with the same lines, and the quote on the order. financials() adds it with quotes and orders.",
+      "export": "quoteOrders",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "quotes",
+          "range": "*",
+          "reason": "It makes an order from a quote"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "orders",
+          "range": "*",
+          "reason": "It makes an order from a quote"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "currency": {
+            "description": "The currency orders() is given, if any. financials() passes it on.",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "quote_products",
+      "description": "The product each quote line sells. financials() adds it with quotes; pass quote_products: false to do without a catalog.",
+      "export": "quoteProducts",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "quotes",
+          "range": "*",
+          "reason": "It adds the product to quote lines"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "products",
+          "range": "*",
+          "reason": "A quote line names the product it sells. Pass quote_products: false to financials() to do without products"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
+      "id": "quotes",
+      "description": "Quotes to companies with lines, VAT, automatic numbers and the customer's answer. Fits an app that offers a price before the work starts. Add it with financials({ quotes: true }), which brings what it needs.",
+      "export": "quotes",
+      "version": "0.14.2",
+      "protobase": "*",
+      "requirements": [
+        {
+          "package": "@protobase/modules",
+          "module": "contacts",
+          "range": "*",
+          "reason": "A quote is addressed to a company"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "currencies",
+          "range": "*",
+          "reason": "A quote is in a currency. financials() includes it"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "taxes",
+          "range": "*",
+          "reason": "A quote takes its VAT rate from a tax rate. financials() includes it"
+        },
+        {
+          "package": "@protobase/modules",
+          "module": "numbering",
+          "range": "*",
+          "reason": "A quote takes its number from a series. financials() includes it"
+        }
+      ],
+      "links": [
+        {
+          "with": "@protobase/modules/products",
+          "link": "@protobase/modules/quote_products",
+          "group": "financials({ quotes: true })"
+        },
+        {
+          "with": "@protobase/modules/orders",
+          "link": "@protobase/modules/quote_orders",
+          "group": "financials({ quotes: true, orders: true })"
+        }
+      ],
+      "options": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "currency": {
+            "description": "The ISO code of the currency every quote is in, such as EUR. Left out, each quote names its own.",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "package": "@protobase/modules",
       "id": "taxes",
-      "description": "The tax rates an organization charges, one of them the default. Invoices need it; it comes with financials().",
+      "description": "The tax rates an organization charges, one of them the default. Quotes, orders and invoices need it; it comes with financials().",
       "export": "taxes",
       "version": "0.14.2",
       "protobase": "*",

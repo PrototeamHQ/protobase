@@ -18,11 +18,11 @@ The dialog says how many rows that is. **Export** asks where to save the file in
 
 ## 2. Limit or take it off
 
-A view can limit how many rows one file holds, or take Export off its list:
+A view can limit how many rows one file holds, or take Export off its list. The ERP's orders come from the [orders module](/modules/#contacts-products-and-financials), so copy its source into the app first: `bun run protobase module eject @protobase/modules/orders` writes it to `modules/@protobase/modules/orders/`.
 
 ```ts
-// config/orders/ui.ts
-export const ordersView = view<typeof orders>('orders')
+// modules/@protobase/modules/orders/config/orders/ui.ts
+export const ordersViewIn = ({ currency }: OrderMoney) => view<ReturnType<typeof ordersIn>>('orders')
   // ...
   .export({ maxRows: 50_000 })
 ```

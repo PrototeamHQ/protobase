@@ -3,8 +3,8 @@
 A Protobase app: each resource's data config in `config/<name>/data.ts` and its screens in `config/<name>/ui.ts`, all
 exported from `config/index.ts`, over a Postgres database. Reference: https://docs.protobase.net.
 
-Contacts, products and invoices come from modules in `protobase.config.ts`. Add to them with `extendResource()`, as
-`config/orders/invoices.ts` does, or copy one into the app with `protobase module eject`.
+Contacts, products, quotes, orders and invoices come from modules in `protobase.config.ts`. Add to them with `extendResource()`, as
+`config/orders/sales.ts` does, or copy one into the app with `protobase module eject`.
 
 ## Database changes
 

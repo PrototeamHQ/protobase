@@ -100,7 +100,7 @@ export const directMessagesView = view<typeof directMessages>('direct_messages')
 An entry can list a few of its records under it, each with a status dot, so the ones that need attention are one click away:
 
 ```ts
-// tests/apps/erp/config/orders/ui.ts
+// config/orders/ui.ts
 export const ordersView = view<typeof orders>('orders')
   .nav({
     recent: {

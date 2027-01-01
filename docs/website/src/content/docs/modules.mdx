@@ -9,7 +9,7 @@ Look here before you build resources for a feature. A module brings its own tabl
 
 <ModuleList />
 
-## Contacts, products and invoices
+## Contacts, products and financials
 
 A business app selects contacts, products and the financial modules in one line each:
 
@@ -17,34 +17,52 @@ A business app selects contacts, products and the financial modules in one line 
 import { contacts, financials, products } from '@protobase/modules'
 
 export default defineConfig({
-  modules: [contacts(), products(), financials({ invoices: { currency: 'EUR' } })],
+  modules: [contacts(), products(), financials({ currency: 'EUR', quotes: true, orders: true, invoices: true })],
   documents: { renderers: ['@protobase/documents/server'] },
 })
 ```
 
-`financials()` is a [group](/reference/app-modules/#use-a-group). It always brings `currencies()`, `taxes()` and `numbering()`. With `invoices` it adds `invoices()`, `invoiceProducts()` for the product on a line and `invoicePdf()`. Switch one off by its module's name, such as `invoice_products: false`, or list the single modules yourself. Doctor names each module that is missing.
+`financials()` is a [group](/reference/app-modules/#use-a-group). It always brings `currencies()`, `taxes()` and `numbering()`. You choose which of `quotes`, `orders` and `invoices` it adds. Each comes with the product on its lines, two that follow each other with what links them, and invoices with their PDF. Switch one of these off by its module's name, such as `invoice_products: false`, or list the single modules yourself. Doctor names each module that is missing.
 
-- An invoice without a number takes the next one of its series, such as INV-2026-000001, and a write that fails takes none. Number series sets the prefix and the last number.
-- An invoice takes the default tax rate, or the one you pick, and keeps that percentage when the rate changes later.
-- `currency` puts every invoice in one currency. Left out, each invoice names its own and amounts show without a currency sign.
+- A quote, order or invoice without a number takes the next one of its series, such as INV-2026-000001, and a write that fails takes none. Number series sets the prefix and the last number.
+- Each takes the default tax rate, or the one you pick, and keeps that percentage when the rate changes later.
+- `currency` puts them all in one currency. Left out, each names its own and amounts show without a currency sign.
 - The modules have no roles of their own. Your app's [roles](/reference/access/#capabilities) grant `companies.read`, `invoices.*` and so on.
 - A sent invoice becomes overdue after its due date, through the app's [jobs](/reference/jobs/).
 
-### Show customers their own invoices
+### From quote to order to invoice
+
+With `quotes` and `orders` on, an accepted quote has **Create order**. With `orders` and `invoices` on, an order past draft has **Create invoice**, which asks for the issue and due date. Each opens the record it made, and the record page lists what came from it.
+
+The new record takes the lines, products and VAT of the one it came from. This also holds for a record made through the API with a `quote_id` or `order_id`. When you write lines of your own in the same [batch](/reference/api/#batch-writes), such as to bill half an order, it keeps those instead. A column your app adds to both kinds of lines is copied too. The lines are copied as the write commits, so the response to a create still shows a total of zero: read the record again for its totals.
+
+- The percentage of the VAT stays the one agreed, also when its tax rate has changed since.
+- Prices are never copied into another currency. The button is there only for a quote or order in the currency of what it makes, and the API refuses such a record unless it brings lines of its own.
+- Only a role that may read every quote and its lines can name a quote on an order, as the order shows what the quote says. The same holds for the order on an invoice. Grant `quotes.read` and `quote_lines.read` by name, as `*.read` does not count here.
+
+<gap>A role whose `quotes.read` or `orders.read` has a filter cannot make an order or invoice from the records it does read because checking the one record a relation names is not implemented.</gap>
+
+<gap>A quote cannot become an invoice without an order in between because a link between the two is not implemented.</gap>
+
+### Show customers their own quotes, orders and invoices
 
 Give the customer an account, put its user ID in **User ID** of their record under People, and limit the role to the companies that list them:
 
 ```ts
 customer: [
   { 'companies.read': { filter: 'related(id, people.company_id, (user_id = @user.id))' } },
+  { 'quotes.read': { filter: 'status != "draft" AND related(company_id, people.company_id, (user_id = @user.id))' } },
+  { 'orders.read': { filter: 'status != "draft" AND related(company_id, people.company_id, (user_id = @user.id))' } },
   { 'invoices.read': { filter: 'status != "draft" AND related(company_id, people.company_id, (user_id = @user.id))' } },
+  'quote_lines.read',
+  'order_lines.read',
   'invoice_lines.read',
   'currencies.read',
 ]
 ```
 
-Lines and the PDF follow the invoice. Whoever may change people decides who sees which company, so keep `people.update` and `people.create` with staff. [Records related to the person](/reference/access/#records-related-to-the-person) explains the filter.
+Name only the resources your app has. Lines follow their quote, order or invoice, and the PDF its invoice. Whoever may change people decides who sees which company, so keep `people.update` and `people.create` with staff. [Records related to the person](/reference/access/#records-related-to-the-person) explains the filter.
 
-When each customer is an [organization](/reference/auth/#organizations) of its own and its invoices belong to it, `invoices.read` needs no filter: a member reads their organization's records only.
+When each customer is an [organization](/reference/auth/#organizations) of its own and these records belong to it, they need no filter: a member reads their organization's records only.
 
 [App modules](/reference/app-modules/#select-and-configure) explains how to add one, set its options and customize it.
