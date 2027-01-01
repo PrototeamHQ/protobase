@@ -36,6 +36,8 @@ export type AppOptions = {
   readFirst?: boolean
   /** Whether the app reads why a write was refused. Default true. */
   readsRefusals?: boolean
+  /** How the app reads that, in place of its own way. */
+  refusal?: SyncPush['refusal']
   /** Whether the source's people are matched with the app's users, Ada and Ben. */
   users?: boolean
   conflict?: SyncConflict
@@ -76,11 +78,11 @@ const searches = (path: string, { bySearch, pageSize = 10, timeAs = (at) => at.t
   }
 }
 
-const pushes = ({ resourceConflict, readsRefusals = true }: AppOptions): SyncPush => ({
+const pushes = ({ resourceConflict, readsRefusals = true, refusal = ({ body: { error, field } }) => ({ reason: error, ...(field && { fields: { [field]: error } }) }) }: AppOptions): SyncPush => ({
   update: ({ key, body, user }) => ({ method: 'PATCH', path: `contacts/${key}`, body, ...(user && { headers: { 'x-person': user.id } }) }),
   create: { key: 'record.id', request: ({ id, body, user }) => ({ method: 'POST', path: 'contacts', body: { id, ...body }, ...(user && { headers: { 'x-person': user.id } }) }) },
   ...(resourceConflict && { conflict: resourceConflict }),
-  ...(readsRefusals && { refusal: ({ body: { error, field } }) => ({ reason: error, ...(field && { fields: { [field]: error } }) }) }),
+  ...(readsRefusals && { refusal }),
 })
 
 const mapOf = ({ map, push = true, scoreConflict }: AppOptions): Record<string, SyncRule> =>

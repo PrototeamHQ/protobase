@@ -89,6 +89,16 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('making a record of ours
     expect(app.crm.writes().map(({ method }) => method)).toEqual(['POST', 'PATCH'])
   })
 
+  it('leaves a relation to a person when the source has not got what it points to after five tries', async () => {
+    const { app, id } = await openWithContact()
+    const [{ id: company }] = await app.all(sqlOf(`insert into companies (name) values ('Only here') returning id`)) as [{ id: number }]
+    await app.save(id, { company_id: company })
+    await expect.poll(async () => (await app.pending())[0]?.error, { timeout: 10_000 }).toBe('The record it points to is not there yet')
+    await app.all(sqlOf('update sync.pending set attempts = 4, next_at = now()'))
+    await app.poll()
+    expect(await app.issues()).toMatchObject([{ kind: 'invalid', field: 'company_id', reason: 'The record it points to is not there yet' }])
+  })
+
   it('sends a relation as the id the source has for it, and waits for one it has not got yet', async () => {
     const { app, crm, theirs, id } = await openWithContact()
     const there = crm.create('companies', { name: 'There' })

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
+import type { AppOptions } from './synced-app'
 import { withApp } from './with-app'
 
 describe.skipIf(!(await postgresTemplateReady('jobs')))('a change the outside system refuses', () => {
-  const { openWithContact } = withApp()
+  const { openWithContact, failures } = withApp()
 
   it('waits for its author with the reason when a value is invalid there, while the other field of the same save goes through', async () => {
     const { app, crm, theirs, id } = await openWithContact({ refuses: (body) => (Number(body.score) > 100 ? { field: 'score', why: 'A score is at most 100' } : undefined) })
@@ -86,6 +87,35 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a change the outside sy
     await app.settled()
     expect(crm.records.contacts.get(theirs.id)!.score).toBe(50)
     expect(await app.issues()).toEqual([])
+  })
+
+  it('waits for a person when the app\'s own code cannot make the request, and the other field and the other records go through', async () => {
+    const map: AppOptions['map'] = { email: 'email', score: 'score', phone: { from: 'phone', to: (phone: string) => ({ phone: phone.trim() }) } }
+    const { app, crm, theirs, id } = await openWithContact({}, { map })
+    const other = crm.create('contacts', { email: 'two@crm.test' })
+    await app.poll()
+    const { id: otherId } = await app.contact(other.id)
+    const held = crm.hold((request) => request.startsWith('GET /contacts?ids='))
+    await app.save(id, { phone: null, score: 2 })
+    await held.arrived
+    await app.save(otherId, { phone: ' 2 ' })
+    held.release()
+    await app.settled()
+    expect([theirs, other].map((one) => crm.records.contacts.get(one.id))).toMatchObject([{ phone: '1', score: 2 }, { phone: '2' }])
+    expect(await app.issues()).toMatchObject([{ kind: 'invalid', field: 'phone', record_key: String(id), reason: 'It was not sent, as this app could not make the request for it' }])
+    expect(await failures()).toEqual([expect.stringContaining('phone.trim')])
+    await app.poll()
+    expect(crm.writes()).toHaveLength(2)
+  })
+
+  it('waits for a person when the app\'s own code cannot read the refusal', async () => {
+    const { app, crm, id } = await openWithContact({ refuses: () => ({ why: 'No' }) }, { refusal: ({ body }) => ({ reason: body.errors[0].message }) })
+    await app.save(id, { score: 500 })
+    await app.settled()
+    expect(await app.issues()).toMatchObject([{ kind: 'invalid', field: 'score' }])
+    expect(await failures()).toHaveLength(1)
+    await app.poll()
+    expect(crm.writes()).toHaveLength(1)
   })
 
   it('waits for its author when the record is gone there', async () => {
