@@ -27,6 +27,7 @@ import { AssistantButton } from './assistant-button'
 import { bottomBarFromMeta, bottomBarSearch } from './bottom-bar-from-meta'
 import { breadcrumbFor } from './breadcrumb-for'
 import { originReader, trailTo } from './page-origin'
+import { readerNow, useRestoredPage } from './use-restored-page'
 import { SignedOutOrigins, useOpenedFrom, useTrailFromHere } from './use-page-origin'
 import { documentTitle, titleParts, useDocumentTitle } from './document-title'
 import { startErrorReporting } from './error-reporting'
@@ -295,6 +296,7 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   // The start cache may still hold the organization from before a switch, whose trails would show or be stored here
   const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current && organizations.fresh && !organizations.failed ? { id: current.organization?.id } : 'unknown')
   const origin = useOpenedFrom(reader, organizations.failed)
+  useRestoredPage(reader, () => readerNow(session, Boolean(organizationSettings)))
   const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading, origin }
   const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless })
   const singular = view?.names?.singular ?? (resource && humanize(resource))

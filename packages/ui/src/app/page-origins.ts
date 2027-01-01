@@ -10,7 +10,15 @@ type Stored = { reader: string; trails: [string, Crumb[]][] }
 
 // A link a browser keeps on the app's own origin: it reads `//host` and `/\host` as another one
 const appOrigin = 'http://app.invalid'
-const isPath = (value: unknown) => typeof value === 'string' && value.startsWith('/') && !value.includes('\\') && URL.canParse(value, appOrigin) && new URL(value, appOrigin).origin === appOrigin
+const isPath = (value: unknown) => {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.includes('\\')) return false
+  try {
+    return new URL(value, appOrigin).origin === appOrigin
+  } catch (error) {
+    if (error instanceof TypeError) return false
+    throw error
+  }
+}
 
 const isCrumb = (value: unknown): value is Crumb => {
   if (typeof value === 'string') return true

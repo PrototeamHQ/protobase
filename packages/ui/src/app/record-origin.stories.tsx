@@ -268,46 +268,97 @@ export const SignOutChecks: StoryObj = {
   },
 }
 
-// The app in a frame of its own, which a story can reload
+// The app in a frame of its own, which a story can reload. Its session asks who is signed in each time, as a cookie says
+// for every tab; the one it starts with draws the page.
+const signedInNow = () => window.sessionStorage.getItem(signedInKey)
+
 export const InAFrame: StoryObj = {
   name: 'The app in a frame, for the checks below',
   tags: ['!dev'],
   render: () => {
-    const switched = window.sessionStorage.getItem(signedInKey) === 'other'
-    window.history.replaceState({ protobaseIndex: 0, ...window.history.state }, '', switched ? '/clients/1' : filtered)
-    return <Jobs auth={switched ? other : session} />
+    const who = signedInNow()
+    window.history.replaceState({ protobaseIndex: 0, ...window.history.state }, '', who ? '/clients/1' : filtered)
+    const auth = who === 'other' ? other : session
+    return <Jobs auth={{ ...auth, session: async () => (signedInNow() === 'nobody' ? undefined : (signedInNow() === 'other' ? other : session).session()) }} />
   },
 }
 
 const frameAddress = '/iframe.html?id=record-page-back-to-the-filtered-list--in-a-frame&viewMode=story'
 
+const renderFrame = () => {
+  forgetStories()
+  return <iframe title="The app" src={frameAddress} className="h-screen w-full" />
+}
+
+/** The app in the frame, once it shows, and how the browser brings its page back from the back-forward cache. */
+const framed = async (canvasElement: HTMLElement) => {
+  const frame = canvasElement.querySelector('iframe')!
+  const page = () => frame.contentWindow!
+  const root = () => page().document.body
+  const drawn = () => waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
+  await drawn()
+  const bringBack = () => page().dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  /** Brings the page back after `who` took over in another tab, which leaves this tab's storage as it was, and waits for it to load again. */
+  const bringBackTo = async (who: 'other' | 'nobody') => {
+    const first = page().document
+    window.sessionStorage.setItem(signedInKey, who)
+    // The frame loads this story where a server has the app
+    page().history.replaceState(page().history.state, '', frameAddress)
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
+    bringBack()
+    expect(page().getComputedStyle(root()).visibility).toBe('hidden')
+    await loaded
+    expect(page().document).not.toBe(first)
+  }
+  const expectNoTrace = () => expect(decodeURIComponent(JSON.stringify([page().history.state, { ...window.sessionStorage }]))).not.toMatch(/Fix the leak|status = 'open'/)
+  return { page, root, drawn, bringBack, bringBackTo, expectNoTrace }
+}
+
 export const BroughtBackChecks: StoryObj = {
   name: 'A page the browser brings back to another account loads again, without a trace of the first (checks)',
   tags: ['play', '!dev'],
-  render: () => {
-    forgetStories()
-    return <iframe title="The app" src={frameAddress} className="h-screen w-full" />
-  },
+  render: renderFrame,
   play: async ({ canvasElement }) => {
-    const frame = canvasElement.querySelector('iframe')!
-    const page = () => frame.contentWindow!
-    const root = () => page().document.body
-    await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
+    const { root, drawn, bringBackTo, expectNoTrace } = await framed(canvasElement)
     await openClient(root())
-
-    const first = page().document
-
-    // Another tab signed in someone else meanwhile, which leaves this tab's storage as it was; the frame loads this story
-    // where a server has the app
-    window.sessionStorage.setItem(signedInKey, 'other')
-    page().history.replaceState(page().history.state, '', frameAddress)
-    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
-    page().dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-    await loaded
-    expect(page().document).not.toBe(first)
-    await waitFor(() => expect(root().querySelector('main')).not.toBeNull(), { timeout: 10_000 })
+    await bringBackTo('other')
+    await drawn()
     await heading(root(), 'Ada de Vries')
     expect(trailLinks(root())).toEqual(['/clients'])
-    expect(decodeURIComponent(JSON.stringify([page().history.state, { ...window.sessionStorage }]))).not.toMatch(/Fix the leak|status = 'open'/)
+    expectNoTrace()
+  },
+}
+
+export const BroughtBackSignedOutChecks: StoryObj = {
+  name: 'A page the browser brings back after a sign-out in another tab loads again (checks)',
+  tags: ['play', '!dev'],
+  render: renderFrame,
+  play: async ({ canvasElement }) => {
+    const { root, bringBackTo, expectNoTrace } = await framed(canvasElement)
+    await openClient(root())
+    await bringBackTo('nobody')
+    expect(await within(root()).findByLabelText('Email', undefined, { timeout: 10_000 })).toBeVisible()
+    await waitFor(expectNoTrace)
+  },
+}
+
+export const BroughtBackToTheSameReaderChecks: StoryObj = {
+  name: 'A page the browser brings back to the same person keeps what they typed (checks)',
+  tags: ['play', '!dev'],
+  render: renderFrame,
+  play: async ({ canvasElement }) => {
+    const { page, root, bringBack } = await framed(canvasElement)
+    await openList(root())
+    await openJob(root())
+    await follow(root(), 'Edit')
+    await userEvent.type(await main(root()).findByDisplayValue('Fix the leak'), ' today')
+    const first = page().document
+    bringBack()
+    // Hidden until the server says who is there
+    expect(page().getComputedStyle(root()).visibility).toBe('hidden')
+    await waitFor(() => expect(page().getComputedStyle(root()).visibility).toBe('visible'))
+    expect(page().document).toBe(first)
+    expect(main(root()).getByDisplayValue('Fix the leak today')).toBeVisible()
+    expect(trailLinks(root())).toHaveLength(1)
   },
 }

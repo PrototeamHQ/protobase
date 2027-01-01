@@ -42,6 +42,8 @@ type RouterValue = {
   registerGuard: (kind?: GuardKind, params?: readonly string[], within?: string) => () => void
   /** Reloads the page, asking first while a guard holds unsaved changes. */
   reload: () => void
+  /** Reloads the page without asking, for one whose reader is no longer there. */
+  reloadNow: () => void
   /** Whether the person chose to reload despite unsaved changes, so the page leaves without asking again. */
   reloadConfirmed: () => boolean
   /** Opens another site in this tab without asking, for a draft that the address the site sends the person back to keeps. */
@@ -180,17 +182,8 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       setPage({ url: browserUrl(), entry, origin: origins.originOf(entry) })
     }
     window.addEventListener('popstate', onPop)
-    const onShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return
-      // Brought back as it was left, by the back-forward cache: the person may have signed out or switched since, in
-      // another tab too, so it starts afresh, without what it holds of theirs
-      reloading.current = true
-      window.location.reload()
-    }
-    window.addEventListener('pageshow', onShow)
     return () => {
       window.removeEventListener('popstate', onPop)
-      window.removeEventListener('pageshow', onShow)
       window.removeEventListener('pagehide', persist)
       document.removeEventListener('visibilitychange', hidden)
     }
@@ -255,6 +248,11 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     window.location.reload()
   }, [])
 
+  const reloadNow = useCallback(() => {
+    reloading.current = true
+    window.location.reload()
+  }, [])
+
   const reloadConfirmed = useCallback(() => reloading.current, [])
   const leaveFor = useCallback((href: string) => {
     reloading.current = true
@@ -266,10 +264,7 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
     if (!pending) return
     setPending(undefined)
     if (pending.kind === 'link') return followLink(pending, go)
-    if (pending.kind === 'reload') {
-      reloading.current = true
-      return window.location.reload()
-    }
+    if (pending.kind === 'reload') return reloadNow()
     proceeding.current = true
     if (undoing.current) leaveAfterUndo.current = pending.delta
     else window.history.go(pending.delta)
@@ -291,11 +286,12 @@ export const Router = ({ basePath = '', initialUrl, children }: RouterProps) => 
       backIsHistory,
       registerGuard,
       reload,
+      reloadNow,
       reloadConfirmed,
       leaveFor,
       holdsChanges,
     }
-  }, [page, basePath, nameTrail, keepOriginsOf, navigate, back, backIsHistory, registerGuard, reload, reloadConfirmed, leaveFor, holdsChanges])
+  }, [page, basePath, nameTrail, keepOriginsOf, navigate, back, backIsHistory, registerGuard, reload, reloadNow, reloadConfirmed, leaveFor, holdsChanges])
 
   return (
     <RouterContext.Provider value={value}>

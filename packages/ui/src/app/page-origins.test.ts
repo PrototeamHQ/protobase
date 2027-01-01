@@ -62,7 +62,7 @@ describe('createPageOrigins', () => {
     expect(createPageOrigins(storage).originOf('a')).toEqual(sams)
   })
 
-  it.each(['//other.example/jobs', '/\\other.example/jobs', '/jobs\\7', 'https://other.example/', 'jobs/7'])('takes no stored link to %s, which is no path of the app', (href) => {
+  it.each(['//other.example/jobs', '//', '/\\other.example/jobs', '/jobs\\7', 'https://other.example/', 'jobs/7'])('takes no stored link to %s, which is no path of the app', (href) => {
     const storage = memoryStorage()
     storage.setItem('protobase:page-origins', JSON.stringify({ reader: 'user:sam', trails: [['a', [{ label: 'Leak', href }]]] }))
     expect(createPageOrigins(storage).originOf('a')).toBeUndefined()
