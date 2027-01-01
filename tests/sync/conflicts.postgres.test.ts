@@ -175,4 +175,17 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a field changed on both
     await expect(app.settle(id, { name: 'theirs' })).rejects.toThrow('forbidden-fields')
     await expect(app.settle(id, { score: 'both' as 'ours' })).rejects.toThrow('invalid-body')
   })
+
+  it('is read and settled by a key of any text', async () => {
+    const { app, crm, theirs, id } = await openWithContact({}, { keyAs: 'text' })
+    const path = `contacts/${encodeURIComponent(id)}`
+    crm.update('contacts', theirs.id, { score: 10, phone: '9' })
+    await app.ask('PATCH', path, { score: 2, phone: '2' })
+    await app.settled()
+    expect(await app.ask('GET', `${path}:sync`)).toMatchObject({ in_source: true, items: [{ field: 'phone', state: 'conflict' }, { field: 'score', state: 'conflict' }] })
+    expect(await app.ask('POST', `${path}:settle`, { keep: { score: 'theirs', phone: 'ours' } })).toMatchObject({ items: [{ field: 'phone', state: 'waiting' }] })
+    await app.settled()
+    expect(await app.contact(theirs.id)).toMatchObject({ score: 10, phone: '2' })
+    expect(crm.records.contacts.get(theirs.id)).toMatchObject({ score: 10, phone: '2' })
+  })
 })
