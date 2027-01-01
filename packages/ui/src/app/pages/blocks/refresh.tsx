@@ -27,7 +27,7 @@ const none: MainReads = { resources: [], functions: [] }
 
 /** How a `Refresh` with `until` or `times` stands: whether `when` started it, how many reads it made, and how it ended. */
 // `before`: how often each read had answered when it started; `fresh`: whether what it holds was read since; `tries`: the reads sent; `lastSent` once the last of `times` went, which ends it as ran out only once it answered
-type Run = { started: boolean; before: ReadonlyMap<Query, number>; fresh?: boolean; tries: number; lastSent?: boolean; ended?: 'held' | 'ranOut' }
+type Run = { started: boolean; before: WeakMap<Query, number>; fresh?: boolean; tries: number; lastSent?: boolean; ended?: 'held' | 'ranOut' }
 
 /**
  * Its children, read again every `every` seconds while `when` holds and the tab is in view: every read of the resources
@@ -46,13 +46,13 @@ export const RefreshBlock = ({ node, children, slots, className }: BlockProps) =
   const holds = when === undefined ? true : held[0]
   const settled = until === undefined ? false : held[conditions.length - 1]
   const bounded = until !== undefined || times !== undefined
-  const [run, setRun] = useState<Run>({ started: false, before: new Map(), tries: 0 })
+  const [run, setRun] = useState<Run>({ started: false, before: new WeakMap(), tries: 0 })
   const starts = when === undefined || holds === true
   const queryClient = useQueryClient()
   // A bounded one starts once `when` holds, and ends once `until` does. What was read since is told by the answers
   // counted, as one that comes at once can have the time it started at
   useEffect(() => {
-    if (bounded && !run.started && starts) setRun({ started: true, before: new Map(queryClient.getQueryCache().getAll().map((query) => [query, query.state.dataUpdateCount])), tries: 0 })
+    if (bounded && !run.started && starts) setRun({ started: true, before: new WeakMap(queryClient.getQueryCache().getAll().map((query) => [query, query.state.dataUpdateCount])), tries: 0 })
   }, [bounded, run.started, starts, queryClient])
   // The last read may answer after its tries ran out: what it says still ends it as held, never as ran out
   useEffect(() => {
