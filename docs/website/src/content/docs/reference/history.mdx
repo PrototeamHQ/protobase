@@ -22,7 +22,7 @@ A change is what an event sees: one per record and transaction, with the record 
 | `operation` | `create`, `update`, `delete` or `undelete`. Setting a `.softDelete()` field is a delete, clearing it an undelete. |
 | `before`, `after` | The fields by name, without sensitive ones. None before a create, or after a delete. |
 | `changed` | The fields an update changed, sensitive ones included: an IBAN that changed is named, never its value. |
-| Who | For a write through the API, the caller's id and roles. For a change a [sync](/reference/sync/) brought, the source, such as `sync:crm`, without roles. For a write from elsewhere, none; the database role that wrote is kept either way: the one `set role` chose, else the session's. |
+| Who | For a write through the API, the caller's id and roles. For a change a [sync](/reference/sync/) brought, the source, such as `sync:crm`, or the [person who made it there](/reference/sync/#people-on-both-sides) when they are known here, without roles. For a write from elsewhere, none; the database role that wrote is kept either way: the one `set role` chose, else the session's. |
 | `at` | When the writing transaction started. |
 
 <gap>A change cannot show a relation of several columns in `before`, `after` or `changed` because reading its captured key columns back into the field is not implemented.</gap>
@@ -41,7 +41,7 @@ A change is what an event sees: one per record and transaction, with the record 
 
 [`l.history(title?, { limit, when })`](/api/schema/variables/l/#history) shows the record's changes newest first: who made each, how long ago, and each changed field before and after, formatted and labelled as the view shows the field. `limit` changes show at first (default 10), and Show more loads the next ones. A view without a layout shows History last by itself. A view that names `l.history()` for a resource without `.history()` stops startup.
 
-The section reads `GET /api/v1/{resource}/{key}:history` (see [REST API](/reference/api/#record-history)). It answers whoever may read the record, with the same tenant, row filter and record-level rule as a get, a soft-deleted record included, and each change carries only the fields that caller may read. An update of only fields they may not read is left out. A change made through the API names its user, with their name when the project signs people in with Better Auth; a change a [sync](/reference/sync/) brought names the source by its label; a change from elsewhere shows as Database with the database role.
+The section reads `GET /api/v1/{resource}/{key}:history` (see [REST API](/reference/api/#record-history)). It answers whoever may read the record, with the same tenant, row filter and record-level rule as a get, a soft-deleted record included, and each change carries only the fields that caller may read. An update of only fields they may not read is left out. A change made through the API names its user, with their name when the project signs people in with Better Auth; a change a [sync](/reference/sync/) brought names the source by its label, or the person who made it there when they are known here; a change from elsewhere shows as Database with the database role.
 
 A save shows up within a moment: the server keeps a change just after its write commits, and the section looks again shortly after each save.
 
@@ -69,7 +69,7 @@ Once a resource has history, admins get **Activity** (the built-in resource `rec
 | `resource`, `record_key` | The resource and the record's key as its URL has it. |
 | `tenant_id` | The record's tenant, as text. |
 | `operation`, `before`, `after`, `changed` | As above, by field name. |
-| `actor_id`, `actor_roles` | The API's caller; for a change a [sync](/reference/sync/) brought, the source, such as `sync:crm`, and no roles (`[]`); `null` for a write from elsewhere. |
+| `actor_id`, `actor_roles` | The API's caller; for a change a [sync](/reference/sync/) brought, the source, such as `sync:crm`, or the person who made it there when they are known here, and no roles (`[]`); `null` for a write from elsewhere. |
 | `via` | What wrote for the caller, such as `sync:crm` for a change a [sync](/reference/sync/) brought; `null` for their own writes. |
 | `database_role` | The role that wrote. |
 | `transaction`, `at` | The writing transaction's id and when it started. |
