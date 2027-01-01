@@ -25,6 +25,9 @@ on:
   schedule:
     - cron: '17 4 * * 1'
 
+permissions:
+  contents: read
+
 jobs:
   # The checks that read the code without running it: the branch's commits, the docs and features pages, the typecheck,
   # and the dependency rules and lints of `bun run check:boundaries`. `pack-packages`, `unit-tests`, `snapshot-tests` and
@@ -95,11 +98,18 @@ jobs:
           node-version-file: .nvmrc
       # The CLI's build writes the protobase skill's references, which are not committed, so its tarball must carry them.
       - run: |
-          set -o pipefail
-          node scripts/publish.mjs --pack | tee "$RUNNER_TEMP/pack.log"
-          tar tzf "$(grep -o '[^ ]*protobase-cli-[^ ]*\.tgz' "$RUNNER_TEMP/pack.log")" > "$RUNNER_TEMP/cli-files.txt"
+          node scripts/publish.mjs --pack --out "$RUNNER_TEMP/packages"
+          bun tests/create-app/packed.mjs "$RUNNER_TEMP/packages"
+          tar tzf "$RUNNER_TEMP/packages/"protobase-cli-*.tgz > "$RUNNER_TEMP/cli-files.txt"
           grep -qx 'package/skills/protobase/references/reference/access.md' "$RUNNER_TEMP/cli-files.txt"
       - run: bun run --cwd packages/try build
+      # Shared with the presets job so it installs this checkout's packed @protobase packages without rebuilding them.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-packed-packages
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 1
 
   # The tests of `bun run check:unit`, as 2 jobs: `unit-tests`, the Vitest projects unit and unit-isolated, and
   # `snapshot-tests`, the snapshot tests replaying their recorded SQL (snapshot and snapshot-isolated).
@@ -773,6 +783,189 @@ jobs:
       - run: bun install --frozen-lockfile
       - *check-base
       - run: bun scripts/affected-tests.mjs --project portable-postgres
+
+  # The calls contract (`bun run test:calls`, tests/calls/): Chromium and Firefox in peer-to-peer calls and calls
+  # through a real LiveKit server, on Postgres. Runs in the Playwright image on ubuntu-latest so the browsers and
+  # LiveKit share the Docker bridge network. A pull request runs it when its changes reach it; every other run always
+  # does.
+  calls:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 15
+    concurrency:
+      group: calls-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: protobase
+          POSTGRES_PASSWORD: protobase
+          POSTGRES_DB: protobase
+        ports:
+          - 5432
+        options: >-
+          --init
+          --shm-size 1g
+          --health-cmd "pg_isready -U protobase -d protobase"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      livekit:
+        image: livekit/livekit-server:v1.13.11
+        env:
+          LIVEKIT_CONFIG: |
+            port: 7880
+            rtc:
+              tcp_port: 7881
+              udp_port: 7882
+              use_external_ip: false
+            keys:
+              devkey: secretsecretsecretsecretsecretsecret
+            logging:
+              level: info
+        ports:
+          - 7880
+          - 7881
+          - 7882/udp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - *safe-directory
+      - *bun-from-npm
+      - run: bun install --frozen-lockfile
+      - name: Point the tests at Postgres and LiveKit
+        run: |
+          echo "TEST_POSTGRES_URL=postgres://protobase:protobase@postgres:5432/postgres" >> "$GITHUB_ENV"
+          echo "LIVEKIT_URL=ws://livekit:7880" >> "$GITHUB_ENV"
+      - name: Turn off the service Postgres' durability
+        run: >-
+          bun -e "const sql = (await import('postgres')).default(process.env.TEST_POSTGRES_URL, { max: 1 });
+          for (const setting of ['fsync', 'synchronous_commit', 'full_page_writes']) await sql.unsafe('alter system set ' + setting + ' = off');
+          await sql\`select pg_reload_conf()\`; await sql.end()"
+      - name: Wait for the LiveKit server
+        run: >-
+          bun -e "for (let i = 0; i < 30; i++) {
+          if (await fetch('http://livekit:7880').then((r) => r.ok, () => false)) process.exit(0);
+          await Bun.sleep(1000);
+          } console.error('LiveKit did not start in time'); process.exit(1)"
+      - *bun-node
+      - run: bun run test:db calls
+      - run: bun x --bun playwright install chromium firefox
+      - *check-base
+      - run: bun scripts/affected-tests.mjs --project calls
+
+  # The five presets (`bun run test:presets`, packages/presets/tests/): written out, installed from this checkout's
+  # packed @protobase packages (from pack-packages), migrated, seeded, typechecked, tested, checked by doctor and built
+  # on a tenant-style Postgres role. A pull request runs it when its changes reach it; every other run always does.
+  presets:
+    if: github.event_name != 'schedule'
+    needs: pack-packages
+    timeout-minutes: 15
+    concurrency:
+      group: presets-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CHECK_RUNNER || 'ubuntu-latest' }}
+    services: *postgres-services
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: ci-packed-packages
+          path: ${{ runner.temp }}/packages
+      - name: Point the tests at the service's Postgres and packed packages
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          echo "TEST_POSTGRES_URL=postgres://protobase:protobase@localhost:$POSTGRES_PORT/postgres" >> "$GITHUB_ENV"
+          echo "PROTOBASE_PACKED_PACKAGES=$RUNNER_TEMP/packages" >> "$GITHUB_ENV"
+      - name: Turn off the service Postgres' durability
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -U protobase -d protobase -v ON_ERROR_STOP=1
+          -c "alter system set fsync = off" -c "alter system set synchronous_commit = off"
+          -c "alter system set full_page_writes = off" -c "select pg_reload_conf()"
+      - *bun-node
+      - *check-base
+      - run: bun scripts/affected-tests.mjs --project presets
+
+  # The Android plugin's JVM unit tests (packages/mobile/android/jvm-tests.sh), on a plain JDK 21 without Android or
+  # Gradle. A pull request runs them when its changes reach packages/mobile/android/ (scripts/affected-mobile-android.mjs);
+  # every other run always does.
+  mobile-android:
+    if: github.event_name != 'schedule'
+    concurrency:
+      group: mobile-android-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - *check-base
+      - name: Find whether the changes reach the Android JVM tests
+        id: mobile
+        run: bun scripts/affected-mobile-android.mjs
+      - if: steps.mobile.outputs.run == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: steps.mobile.outputs.run == 'true'
+        run: packages/mobile/android/jvm-tests.sh "$RUNNER_TEMP/mobile-jars"
+      - if: failure() && steps.mobile.outputs.pull_request_skips == 'true'
+        name: Report that a pull request would have skipped this failure
+        run: bun scripts/affected-disagreement.mjs 'mobile-android'
+
+  # The iOS plugin's Swift unit tests (packages/mobile/ios-tests/), on an iOS Simulator. A pull request runs them when
+  # its changes reach the iOS plugin, its tests or its page scripts (scripts/affected-mobile-ios.mjs); every other run
+  # always does.
+  mobile-ios:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 15
+    concurrency:
+      group: mobile-ios-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - *check-base
+      - name: Find whether the changes reach the iOS Swift tests
+        id: mobile
+        run: bun scripts/affected-mobile-ios.mjs
+      - if: steps.mobile.outputs.run == 'true'
+        name: Run the iOS plugin's Swift unit tests
+        working-directory: packages/mobile/ios-tests
+        run: |
+          simulator=$(xcrun simctl list devices available -j | bun -e '
+            const { devices } = JSON.parse(await Bun.stdin.text())
+            const iphone = Object.entries(devices)
+              .filter(([runtime]) => runtime.includes("iOS"))
+              .sort(([a], [b]) => b.localeCompare(a))
+              .flatMap(([, list]) => list)
+              .find((device) => device.isAvailable && device.name.includes("iPhone"))
+            if (!iphone) process.exit(1)
+            console.log(iphone.udid)
+          ')
+          xcodebuild test -scheme ProtobaseMobileTests-Package -destination "platform=iOS Simulator,id=$simulator"
+      - if: failure() && steps.mobile.outputs.pull_request_skips == 'true'
+        name: Report that a pull request would have skipped this failure
+        run: bun scripts/affected-disagreement.mjs 'mobile-ios'
 
   # The upgrade check (upgrade.yml) for a push to main, the nightly run and a run by hand. A pull request runs it as a
   # workflow of its own, which an edit of its title or description runs again.
