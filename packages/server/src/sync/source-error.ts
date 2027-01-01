@@ -1,3 +1,5 @@
+import { plainWords } from './plain-words'
+
 type Details = { status?: number; body?: unknown; waitMs?: number; unreachable?: boolean }
 
 /** Why a source did not answer: it asks to `wait`, it `refused` the request as it is, or it `failed`, whatever was asked. */
@@ -12,7 +14,7 @@ export class SourceError extends Error {
   readonly unreachable: boolean
 
   constructor(readonly kind: 'wait' | 'refused' | 'failed', message: string, { status, body, waitMs, unreachable = false }: Details = {}) {
-    super(message)
+    super(plainWords(message))
     this.status = status
     this.body = body
     this.waitMs = waitMs

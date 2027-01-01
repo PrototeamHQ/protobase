@@ -57,6 +57,14 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a change the outside sy
     expect((await app.recordSync(id)).items).toMatchObject([{ state: 'failed', reason: '{"error":"No"}' }])
   })
 
+  it('waits for its author whatever the source says of it', async () => {
+    const { app, crm, id } = await openWithContact({ refuses: () => ({ field: 'score', why: `No\u0000 ${'x'.repeat(996)}😀` }) })
+    await app.save(id, { score: 500 })
+    await app.settled()
+    expect((await app.recordSync(id)).items).toMatchObject([{ state: 'failed', reason: `No ${'x'.repeat(996)}` }])
+    expect(crm.writes()).toHaveLength(1)
+  })
+
   it('names one value its author may not set, and sends the rest', async () => {
     const { app, crm, theirs, id } = await openWithContact({ forbids: (_author, body) => (Number(body.score) > 50 ? { field: 'score', why: 'Only managers score above 50' } : undefined) })
     await app.save(id, { score: 60, phone: '2' })
