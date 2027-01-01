@@ -262,20 +262,20 @@ export const OldStepLinkChecks: StoryObj = {
 export const EarlierStepRefusalChecks: StoryObj = {
   name: 'A form refused over a question on an earlier step (checks)',
   tags: ['play', '!dev'],
-  render: () => <ContactForm form={laidOut} submitForm={() => Promise.reject(refusal(400, 'invalid-record', 'email', [{ field: 'email', code: 'invalid-record', message: 'Enter an email address' }]))} />,
+  render: () => <ContactForm form={laidOut} submitForm={() => Promise.reject(refusal(400, 'invalid-record', 'email', [{ field: 'email', code: 'invalid-record', message: 'This address takes no mail' }]))} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Your name' }), 'Ada')
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada at example')
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Email' }), 'ada@example.test')
     await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Topic' }), 'An order')
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     // Back on the step that asks it, with its problem under it and what was typed kept
-    const problem = await canvas.findByText('Enter an email address')
+    const problem = await canvas.findByText('This address takes no mail')
     await waitFor(() => expect(problem).toBeVisible())
     const email = canvas.getByRole('textbox', { name: 'Email' })
     expect(email).toHaveAttribute('aria-invalid', 'true')
-    expect(email).toHaveValue('ada at example')
+    expect(email).toHaveValue('ada@example.test')
     expect(canvas.queryByRole('alert')).toBeNull()
   },
 }
@@ -297,6 +297,7 @@ export const RequiredWhileShownChecks: StoryObj = {
     await userEvent.type(message, 'My brakes squeak.')
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toBeVisible()
+    expect(saved).toEqual([expect.objectContaining({ topic: 'repair', message: 'My brakes squeak.' })])
   },
 }
 
