@@ -8,6 +8,7 @@ import { orderInvoices } from './modules/order_invoices/module'
 import { orderProducts } from './modules/order_products/module'
 import { orders } from './modules/orders/module'
 import { quoteOrders } from './modules/quote_orders/module'
+import { quotePdf } from './modules/quote_pdf/module'
 import { quoteProducts } from './modules/quote_products/module'
 import { quotes } from './modules/quotes/module'
 import { taxes } from './modules/taxes/module'
@@ -49,6 +50,8 @@ export type FinancialsOptions = {
   order_invoices?: Member<typeof orderInvoices>
   /** The PDF of an invoice, on with invoices. Needs @protobase/documents. */
   invoice_pdf?: Member<typeof invoicePdf>
+  /** The PDF of a quote, on with quotes. Needs @protobase/documents. */
+  quote_pdf?: Member<typeof quotePdf>
 }
 
 /** The currency a selected module puts its records in, which a link that makes such a record must know. */
@@ -80,5 +83,6 @@ export const financials = ({ currency, ...choices }: FinancialsOptions = {}) => 
     ...member(choices.quote_orders ?? (quoted && ordered), quoteOrders, currencyOf(ordering)),
     ...member(choices.order_invoices ?? (ordered && billed), orderInvoices, currencyOf(billing)),
     ...member(choices.invoice_pdf ?? billed, invoicePdf),
+    ...member(choices.quote_pdf ?? quoted, quotePdf),
   ]
 }

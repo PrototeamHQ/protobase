@@ -5,7 +5,7 @@ export type ErpName =
   | 'categories' | 'products' | 'countries' | 'currencies' | 'organizations' | 'users'
   | 'companies' | 'company_tags' | 'people' | 'tags' | 'emp_master' | 'employees' | 'locations'
   | 'stock_levels' | 'stock_moves' | 'warehouses' | 'invoice_lines' | 'invoices'
-  | 'order_lines' | 'orders' | 'quote_lines' | 'quotes' | 'notification_settings' | 'tax_rates' | 'number_series'
+  | 'order_lines' | 'orders' | 'quote_lines' | 'quote_options' | 'quotes' | 'notification_settings' | 'tax_rates' | 'number_series'
   | 'costs'
 
 /** Each person's own notification settings, which the account page's Notifications tab shows. */

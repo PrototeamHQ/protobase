@@ -2,16 +2,17 @@ import { defineModule } from '@protobase/config'
 import { z } from 'zod'
 import { companyQuotesIn } from './config/companies/quotes'
 import { quoteLinesViewIn } from './config/quote_lines/ui'
+import { quoteOptionsViewIn } from './config/quote_options/ui'
 import { quotesIn } from './config/quotes/data'
 import { quotesViewIn } from './config/quotes/ui'
 
-/** Quotes to companies, with their lines, VAT, numbers and the customer's answer. */
+/** Quotes to companies, with their options, lines, VAT, numbers and the customer's answer. */
 export const quotes = defineModule(
   import.meta.url,
   {
     package: '@protobase/modules',
     id: 'quotes',
-    description: "Quotes to companies with lines, VAT, automatic numbers and the customer's answer. Fits an app that offers a price before the work starts. Add it with financials({ quotes: true }), which brings what it needs.",
+    description: "Quotes to companies with lines, VAT, automatic numbers, options to choose from such as Good, Better and Best, and the customer's answer. Fits an app that offers a price before the work starts. Add it with financials({ quotes: true }), which brings what it needs.",
     export: 'quotes',
     version: '0.14.2',
     protobase: '*',
@@ -35,6 +36,7 @@ export const quotes = defineModule(
       quotes: quotesIn({ currency }),
       quotesView: quotesViewIn({ currency }),
       quoteLinesView: quoteLinesViewIn({ currency }),
+      quoteOptionsView: quoteOptionsViewIn({ currency }),
     }),
   }),
 )

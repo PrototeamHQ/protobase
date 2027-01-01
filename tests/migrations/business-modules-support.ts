@@ -81,8 +81,9 @@ export const serve = async (modules: string, appRoles?: object) => {
         method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', host: new URL(origin).host, ...(method === 'PATCH' && { 'if-match': '*' }) },
         ...(body && { body: JSON.stringify(body) }),
       })
-      const text = await response.text()
-      return { status: response.status, body: response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      const text = new TextDecoder().decode(bytes)
+      return { status: response.status, bytes, body: response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
     }
   }
   return { as, database, stop: async () => { await jobs?.stop(); admin.stopHolding(); await remove() } }

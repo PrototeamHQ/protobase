@@ -10,9 +10,15 @@ describe('financials', () => {
   })
 
   it('adds what links quotes, orders and invoices once both sides are on', () => {
-    expect(ids({ quotes: true, orders: true, invoice_pdf: false })).toEqual(['currencies', 'taxes', 'numbering', 'quotes', 'orders', 'quote_products', 'order_products', 'quote_orders'])
+    expect(ids({ quotes: true, orders: true, quote_pdf: false })).toEqual(['currencies', 'taxes', 'numbering', 'quotes', 'orders', 'quote_products', 'order_products', 'quote_orders'])
     expect(ids({ orders: true, invoices: true, order_products: false, invoice_products: false, invoice_pdf: false })).toEqual(['currencies', 'taxes', 'numbering', 'orders', 'invoices', 'order_invoices'])
     expect(ids({ quotes: true, orders: true, quote_orders: false })).not.toContain('quote_orders')
+  })
+
+  it('draws the PDF of quotes as of invoices, each on with what it draws', () => {
+    expect(ids({ quotes: true })).toEqual(['currencies', 'taxes', 'numbering', 'quotes', 'quote_products', 'quote_pdf'])
+    expect(ids({ quotes: true, invoices: true, quote_pdf: false })).not.toContain('quote_pdf')
+    expect(ids({ orders: true })).not.toContain('quote_pdf')
   })
 
   it('puts every member in the one currency, and tells a link the currency of what it makes', () => {

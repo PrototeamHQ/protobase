@@ -36,6 +36,7 @@ description: "Pieces of your own with no code in the browser: named trees, page 
 - [Kept module settings](/reference/app-modules/#keep-settings-across-updates): Keep each installation's module defaults when updating and opt into new defaults in the app config.
 - [Contacts, products and financials](/modules/#contacts-products-and-financials): Add companies and people, a product catalog, and quotes, orders and invoices with VAT and numbers to an app, each as a module that also works without the others it does not need.
 - [From quote to order to invoice](/modules/#from-quote-to-order-to-invoice): Turn an accepted quote into an order and an order into an invoice with one button each, which takes the lines, products and VAT along.
+- [Quotes with options](/modules/#let-the-customer-choose-between-options): Offer options such as Good, Better and Best side by side on one quote and its PDF, each with its own lines and total, and turn the one the customer chooses into the order.
 - [A customer's own quotes, orders and invoices](/modules/#show-customers-their-own-quotes-orders-and-invoices): Let a contact of a company sign in and read that company's quotes, orders and invoices, without drafts or anyone else's.
 - [Stock](/modules/#stock): Keep how many of each product lie at each location of your warehouses, counted from every move in, out and between them.
 - [Staff](/modules/#staff): Keep a list of the people who work for you, with their job, department, manager and account.
