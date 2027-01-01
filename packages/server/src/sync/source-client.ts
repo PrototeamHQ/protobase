@@ -48,10 +48,6 @@ export const sourceClient = (source: SyncSource) => {
   const base = baseOf(source)
   const timeoutMs = parseDuration(source.timeout ?? '30 seconds', `Sync source "${source.name}" timeout`)
 
-  // Whether a request was signed in to as the person whose change it is, whose sign-in is then what a 401 is about.
-  const signedInAs = async (user: SyncUser | undefined, own: Record<string, string> | undefined) =>
-    user !== undefined && JSON.stringify(own) !== JSON.stringify(await source.headers?.({}))
-
   const ask = async ({ method, path, body, headers }: SyncRequest, query: SyncQuery, signal: AbortSignal, user?: SyncUser): Promise<Answer> => {
     const what = `${method} ${path}`
     const answered = async () => {
@@ -64,14 +60,15 @@ export const sourceClient = (source: SyncSource) => {
         redirect: 'manual',
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       })
-      const isPersonal = response.status === 401 && (await signedInAs(user, own))
-      return { response, text: await response.text(), isPersonal }
+      return { response, text: await response.text() }
     }
-    const { response, text, isPersonal } = await answered().catch((error: unknown) => {
+    const { response, text } = await answered().catch((error: unknown) => {
       if (signal.aborted) throw error
       throw new SourceError('failed', `${what}: ${error instanceof Error ? error.message : String(error)}`, { unreachable: true })
     })
     if (!response.ok) {
+      // About the sign-in of the person whose change it is, where they have their own.
+      const isPersonal = response.status === 401 && user !== undefined && source.users?.ownSignIn
       const kind = isPersonal ? 'refused' : kindOf(response.status)
       throw new SourceError(kind, `${what}: ${response.status} ${text.slice(0, 300)}`, { status: response.status, body: jsonOrText(text), waitMs: retryAfterMs(response.headers.get('retry-after')) })
     }

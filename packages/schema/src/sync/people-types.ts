@@ -33,6 +33,11 @@ export type SyncPeople = {
   email: string
   /** Where a row has their name. */
   name?: string
+  /**
+   * Whether `headers` signs a person's requests in as they themselves, with a token of their own. A 401 to one is then
+   * about that person, whose change waits for them. Otherwise it is about the app, and stops the sync.
+   */
+  ownSignIn?: boolean
   /** The app's user ids by address, of those who have an account here. Default the accounts of the app's sign-in whose address is confirmed. */
   match?: (emails: readonly string[]) => Promise<Readonly<Record<string, string>>>
 }
