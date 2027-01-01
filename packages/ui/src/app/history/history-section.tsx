@@ -19,7 +19,7 @@ const Change = ({ change, model, view, ...rest }: { change: HistoryChange; model
 /** The record's changes, newest first, with who made each and the fields before and after; Show more pages further back. `change` names the one a link opened, shown wherever it is. */
 export const HistorySection = ({ item, model, view, recordKey, etag, change: linkedTo }: { item: HistorySectionModel; model: ResourceModel; view?: ViewModel; recordKey: string; etag: string; change?: string }) => {
   const history = useRecordHistory(model.name, recordKey, item.limit ?? 10, etag)
-  const { linked, ref } = useLinkedChange(model.name, recordKey, linkedTo)
+  const { linked, ref } = useLinkedChange(model.name, recordKey, linkedTo, !history.isPending && !history.error)
   const further = linked && !history.items.some((change) => change.id === linked.id)
   return (
     <Section title={item.title}>
@@ -27,7 +27,7 @@ export const HistorySection = ({ item, model, view, recordKey, etag, change: lin
         <Loading />
       ) : history.error ? (
         <ErrorBanner title="Could not load the history" error={history.error} />
-      ) : history.items.length === 0 ? (
+      ) : history.items.length === 0 && !linked ? (
         <p className="text-muted-foreground">No changes kept yet.</p>
       ) : (
         <>

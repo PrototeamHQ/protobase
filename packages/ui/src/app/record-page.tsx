@@ -203,8 +203,10 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   const addressedTab: TabAt = address?.kind === 'record' ? { ...(address.tab && { tab: address.tab }), ...(address.params && { params: address.params }) } : {}
   // The standard page of a view whose record page is another, such as a conversation, stays the standard page as it changes
   const standard = address?.kind === 'record' && address.standard === true
+  // The change a link opened stays with the record as it is read, for a history in another tab or a closed group
+  const change = address?.kind === 'record' ? address.change : undefined
   const recordAt = (open: readonly string[] = [], edit = false, at: TabAt = {}) =>
-    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }) })
+    ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }), ...(change && !edit && { change }) })
   // Edit, Cancel and the save keep the groups the person opened and the tab they are on
   const readAddress = recordAt(openGroups, false, addressedTab)
   const editAddress = recordAt(openGroups, true, addressedTab)
@@ -446,7 +448,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     if (preview && (item.kind === 'map' || item.kind === 'gallery' || item.kind === 'blocks')) return []
     if (item.kind === 'map') return item.sidebar ? [] : [<MapSection key={`map:${index}`} item={item} record={stored.record} />]
     if (item.kind === 'gallery') return [<GallerySection key={`gallery:${index}`} item={item} record={stored.record} recordKey={recordKey} />]
-    if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} {...(address?.kind === 'record' && address.change && { change: address.change })} />]
+    if (item.kind === 'history') return [<HistorySection key={`history:${index}`} item={item} model={model} view={view} recordKey={recordKey} etag={stored.etag} {...(change && { change })} />]
     if (item.kind === 'thread') return [<ThreadSection key={`thread:${index}`} item={item} scope={scope} />]
     if (item.kind === 'blocks') return [<StashSectionProvider key={`blocks:${index}`} value={place}><RecordBlocks item={item} scope={scope} /></StashSectionProvider>]
     // Writing waits for the record, so a message never goes out from the preview
