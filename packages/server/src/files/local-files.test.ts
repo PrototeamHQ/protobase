@@ -84,6 +84,18 @@ describe('the local file store', () => {
     expect(await readFile(path.join(inside, 'a.txt'), 'utf8')).toBe('kept')
   })
 
+  it('deletes and replaces a symlink inside it, not the file it leads to', async () => {
+    const store = localFileStore(folder.dir)
+    await store.put('a.txt', streamOf('kept'))
+    for (const name of ['one.txt', 'two.txt']) await symlink(path.join(folder.dir, 'a.txt'), path.join(folder.dir, name))
+    expect(await textOf(await store.read('one.txt'))).toBe('kept')
+    await store.delete('one.txt')
+    await store.put('two.txt', streamOf('new'))
+    expect((await store.list('')).map((object) => object.path)).toEqual(['a.txt', 'two.txt'])
+    expect(await textOf(await store.read('a.txt'))).toBe('kept')
+    expect(await textOf(await store.read('two.txt'))).toBe('new')
+  })
+
   it('may itself be a symlink to the folder', async () => {
     await mkdir(path.join(folder.dir, 'disk'))
     await symlink(path.join(folder.dir, 'disk'), path.join(folder.dir, 'store'))

@@ -54,7 +54,7 @@ An image with variants also has `variants`, each `{ url, type, width, height }` 
 
 <Code code={config} lang="ts" title="protobase.config.ts" />
 
-- `{ kind: 'local', dir, public?, publicUrl?, retention? }` keeps files in a folder on local disk. Writes go to a temporary file first and are renamed into place, so nobody reads half a file. `dir` may be a symlink, but one inside it that leads out of it is refused. A full disk or quota answers `507`.
+- `{ kind: 'local', dir, public?, publicUrl?, retention? }` keeps files in a folder on local disk. Writes go to a temporary file first and are renamed into place, so nobody reads half a file. `dir` may be a symlink, but one inside it that leads out of it is refused. Let only the server write to the folder: someone else who can swap its folders while a file is stored or read can lead the server elsewhere, and already has the server's own access to its files. A full disk or quota answers `507`.
 - `{ kind: 's3', bucket, prefix?, endpoint?, region?, public?, publicUrl?, retention? }` keeps them in an S3-compatible bucket, see [S3-compatible buckets](#s3-compatible-buckets).
 - `{ kind: 'custom' }` is a `FileProvider` of the project's own, the default export of `files/<name>.ts`.
 - Without config, `private` and `public` are the folders `data/files/private` and `data/files/public`, created when needed. Any other provider a field names must be configured.

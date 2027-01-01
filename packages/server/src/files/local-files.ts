@@ -36,82 +36,90 @@ export type LocalFilesOptions = FileLimits & {
 
 /** A store in a folder on local disk. Writes go to `.tmp/` first and are renamed into place, so they are atomic. */
 export const localFileStore = (dir: string): FileStore => {
-  // Undefined for a path outside the folder, by its text or through a symlink in it; the folder itself may be a symlink.
-  // Its parent is checked too: a rename or a delete acts on the entry there, wherever a symlink of that name leads.
+  // Where a path leads: `entry`, its name in the real folder that holds it, which a rename or a delete acts on, and
+  // `real`, the file behind it, which a read opens. Undefined when either is outside the folder, by the path's text or
+  // through a symlink; the folder itself may be a symlink. What was checked is what is used: no caller takes the path as given.
   const inside = async (relative: string) => {
     const { path } = await node()
     const root = path.resolve(dir)
     const full = path.resolve(root, relative)
     if (full === root || !isWithin(full, root, path.sep)) return
     const realRoot = await realPath(root)
-    const real = [await realPath(path.dirname(full)), await realPath(full)]
-    return real.every((target) => isWithin(target, realRoot, path.sep)) ? full : undefined
+    const entry = path.join(await realPath(path.dirname(full)), path.basename(full))
+    const real = await realPath(entry)
+    return [path.dirname(entry), real].every((target) => isWithin(target, realRoot, path.sep)) ? { entry, real } : undefined
   }
 
   const resolve = async (relative: string) => {
-    const full = await inside(relative)
-    if (full === undefined) throw new Error(`"${relative}" is outside the file store`)
-    return full
+    const place = await inside(relative)
+    if (place === undefined) throw new Error(`"${relative}" is outside the file store`)
+    return place
   }
 
-  const head = async (relative: string): Promise<StoredObject | undefined> => {
+  // Undefined for what is no file, or is gone.
+  const find = async (relative: string, place: () => Promise<{ real: string }>) => {
     const { fs } = await node()
     try {
-      const stat = await fs.stat(await resolve(relative))
-      return stat.isFile() ? { path: relative, size: stat.size, modified: stat.mtime } : undefined
+      const { real } = await place()
+      const stat = await fs.stat(real)
+      return stat.isFile() ? { real, object: { path: relative, size: stat.size, modified: stat.mtime } satisfies StoredObject } : undefined
     } catch (error) {
       if (codeOf(error) === 'ENOENT' || codeOf(error) === 'ENOTDIR') return undefined
       throw error
     }
   }
 
+  const head = async (relative: string): Promise<StoredObject | undefined> => (await find(relative, () => resolve(relative)))?.object
+
   const put = async (relative: string, body: ReadableStream<Uint8Array>) => {
     const { fs, streams, path, stream, pipeline, crypto } = await node()
-    const full = await resolve(relative)
-    const temporary = await resolve(`.tmp/${crypto.randomUUID()}`)
+    const { entry } = await resolve(relative)
+    const temporary = (await resolve(`.tmp/${crypto.randomUUID()}`)).entry
     await fs.mkdir(path.dirname(temporary), { recursive: true })
-    await fs.mkdir(path.dirname(full), { recursive: true })
+    await fs.mkdir(path.dirname(entry), { recursive: true })
     try {
       // Writable.toWeb() would buffer the whole body on Node; a pipeline streams it.
       await pipeline(stream.Readable.fromWeb(body as import('node:stream/web').ReadableStream<Uint8Array>), streams.createWriteStream(temporary, { flags: 'wx' }))
-      await fs.rename(temporary, full)
+      await fs.rename(temporary, entry)
     } catch (error) {
       await fs.rm(temporary, { force: true })
       if (codeOf(error) === 'ENOSPC' || codeOf(error) === 'EDQUOT') throw storageFull()
       throw error
     }
-    return { size: (await fs.stat(full)).size }
+    return { size: (await fs.stat(entry)).size }
   }
 
   const read = async (relative: string, range?: { start: number; end: number }) => {
     const { streams, stream } = await node()
-    if (!(await head(relative))) return undefined
-    const reader = streams.createReadStream(await resolve(relative), range ? { start: range.start, end: range.end } : {})
+    const found = await find(relative, () => resolve(relative))
+    if (!found) return undefined
+    const reader = streams.createReadStream(found.real, range ? { start: range.start, end: range.end } : {})
     return stream.Readable.toWeb(reader) as unknown as ReadableStream<Uint8Array>
   }
 
   const remove = async (relative: string) => {
     const { fs } = await node()
-    await fs.rm(await resolve(relative), { force: true })
+    await fs.rm((await resolve(relative)).entry, { force: true })
   }
 
   const list = async (prefix: string) => {
     const { fs, path } = await node()
-    const root = path.resolve(dir)
-    const folder = prefix === '' ? root : await resolve(prefix.replace(/\/$/, ''))
+    const folder = prefix.replace(/\/$/, '')
+    const real = folder === '' ? await realPath(path.resolve(dir)) : (await resolve(folder)).real
     let names: string[]
     try {
-      names = await fs.readdir(folder, { recursive: true })
+      names = await fs.readdir(real, { recursive: true })
     } catch (error) {
       if (codeOf(error) === 'ENOENT') return []
       throw error
     }
     const found: StoredObject[] = []
     for (const name of names) {
-      const relative = path.relative(root, path.join(folder, name)).split(path.sep).join('/')
+      const relative = path.join(folder, name).split(path.sep).join('/')
       // A symlink out of the folder is no file of the store.
-      const object = (await inside(relative)) && (await head(relative))
-      if (object) found.push(object)
+      const place = await inside(relative)
+      const file = place && (await find(relative, async () => place))
+      if (file) found.push(file.object)
     }
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   }
