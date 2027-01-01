@@ -34,7 +34,13 @@ export default defineConfig({
 
 With `quotes` and `orders` on, an accepted quote has **Create order**. With `orders` and `invoices` on, an order past draft has **Create invoice**, which asks for the issue and due date. Each opens the record it made, and the record page lists what came from it.
 
-The new record takes the lines, products and VAT of the one it came from. This also holds for a record made through the API with a `quote_id` or `order_id`. When you write lines of your own in the same [batch](/reference/api/#batch-writes), such as to bill half an order, it keeps those instead. A column your app adds to both kinds of lines is copied too.
+The new record takes the lines, products and VAT of the one it came from. This also holds for a record made through the API with a `quote_id` or `order_id`. When you write lines of your own in the same [batch](/reference/api/#batch-writes), such as to bill half an order, it keeps those instead. A column your app adds to both kinds of lines is copied too. The lines are copied as the write commits, so the response to a create still shows a total of zero: read the record again for its totals.
+
+- The percentage of the VAT stays the one agreed, also when its tax rate has changed since.
+- Prices are never copied into another currency. The button is there only for a quote or order in the currency of what it makes, and the API refuses such a record unless it brings lines of its own.
+- Only a role that may read every quote and its lines can name a quote on an order, as the order shows what the quote says. The same holds for the order on an invoice. Grant `quotes.read` and `quote_lines.read` by name, as `*.read` does not count here.
+
+<gap>A role whose `quotes.read` or `orders.read` has a filter cannot make an order or invoice from the records it does read because checking the one record a relation names is not implemented.</gap>
 
 <gap>A quote cannot become an invoice without an order in between because a link between the two is not implemented.</gap>
 

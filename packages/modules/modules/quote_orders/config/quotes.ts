@@ -6,7 +6,7 @@ export const quoteOrdersIn = ({ currency }: { currency?: string }) => extendReso
     a.create('create_order', {
       label: 'Create order',
       icon: 'plus',
-      when: "status = 'accepted'",
+      when: `status = 'accepted'${currency === undefined ? '' : ` AND currency_code = '${currency}'`}`,
       resource: 'orders',
       values: { quote_id: '{{id}}', company_id: '{{company_id}}', person_id: '{{person_id}}', notes: '{{notes}}', ...(currency === undefined && { currency_code: '{{currency_code}}' }) },
       open: true,

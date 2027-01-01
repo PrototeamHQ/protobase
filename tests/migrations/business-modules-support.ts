@@ -75,7 +75,7 @@ export const serve = async (modules: string, appRoles?: object) => {
   const as = async (id: keyof typeof people) => {
     const { token } = await issueToken(project.auth!, { email: `${id}@example.com`, role: people[id] })
     return async (route: string, body?: object, method = body ? 'POST' : 'GET') => {
-      const response = await admin.request(`${origin}/api/v1/${route}`, {
+      const response = await admin.request(`${origin}/api/v1${route.startsWith(':') ? '' : '/'}${route}`, {
         method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', host: new URL(origin).host, ...(method === 'PATCH' && { 'if-match': '*' }) },
         ...(body && { body: JSON.stringify(body) }),
       })

@@ -21,7 +21,8 @@ const ownOrders = 'owner_id = @user.id'
 export const roles = defineRoles<ErpName>({
   admin: ['*'],
   auditor: ['*.read', ...ownNotificationSettings],
-  manager: ['*.read', '*.create', '*.update', 'costs.read'],
+  // Making an order from a quote, or an invoice from an order, needs the right to read them by name.
+  manager: ['*.read', '*.create', '*.update', 'costs.read', 'quotes.read', 'quote_lines.read', 'orders.read', 'order_lines.read'],
   sales: [
     ...ownNotificationSettings,
     // The orders they own (config/orders/sales.ts)

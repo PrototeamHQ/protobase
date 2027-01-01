@@ -12,6 +12,11 @@ const portalRoles = {
     ...['quotes', 'orders', 'invoices'].map((name) => ({ [`${name}.read`]: { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } })),
     'quote_lines.read', 'order_lines.read', 'invoice_lines.read',
   ],
+  // Makes orders and invoices, and reads only some of the quotes and orders they could come from.
+  clerk: [
+    { 'quotes.read': { filter: 'status = "sent"' } }, { 'orders.read': { filter: 'status = "confirmed"' } }, 'invoices.read',
+    'quote_lines.read', 'order_lines.read', 'invoice_lines.read', 'orders.create', 'orders.update', 'invoices.create',
+  ],
 }
 
 type App = Awaited<ReturnType<typeof serve>>
@@ -95,6 +100,51 @@ describe.skipIf(!ready)('quotes and orders with what links them to invoices, on 
     expect(await read(`invoices/${whole.id}`)).toMatchObject({ vat: '0.00', total: '100.00' })
   })
 
+  it('keeps the percentage agreed when the tax rate has changed since', async () => {
+    const rate = await create('tax_rates', { name: 'Low', rate: '9' })
+    const { id } = await company('Gale')
+    const offer = await quote(id, { tax_rate_id: rate.id })
+    await create('quote_lines', { quote_id: offer.id, position: 1, description: 'Work', quantity: 1, unit_price: '100' })
+    const before = await order(id, { quote_id: offer.id })
+    expect(before).toMatchObject({ tax_rate_id: rate.id, vat_rate: '9.00' })
+    expect((await books(`tax_rates/${rate.id}`, { rate: '12' }, 'PATCH')).status).toBe(200)
+    const sold = await order(id, { quote_id: offer.id })
+    expect(await read(`orders/${sold.id}`)).toMatchObject({ tax_rate_id: null, vat_rate: '9.00', total: '109.00' })
+    const bill = await create('invoices', { company_id: id, order_id: before.id, issued_at: '2026-10-01', due_at: '2026-10-31', currency_code: 'EUR' })
+    expect(await read(`invoices/${bill.id}`)).toMatchObject({ tax_rate_id: null, vat_rate: '9.00', total: '109.00' })
+  })
+
+  it('takes no prices into another currency, but does take lines given with it', async () => {
+    const { id } = await company('Hale')
+    const offer = await quote(id)
+    await create('quote_lines', { quote_id: offer.id, position: 1, description: 'Work', quantity: 1, unit_price: '100' })
+    const sold = await order(id, { quote_id: offer.id })
+    const dollars = { company_id: id, currency_code: 'USD' }
+    const dates = { issued_at: '2026-10-01', due_at: '2026-10-31' }
+    expect((await books('orders', { ...dollars, quote_id: offer.id })).status).toBe(400)
+    expect((await books('invoices', { ...dollars, ...dates, order_id: sold.id })).status).toBe(400)
+    expect((await read(`orders?filter=quote_id=${offer.id}`)).items).toHaveLength(1)
+
+    const batch = await books(':batchWrite', { ops: [
+      { op: 'create', resource: 'orders', ref: 'sold', data: { ...dollars, quote_id: offer.id } },
+      { op: 'create', resource: 'order_lines', data: { order_id: { $ref: 'sold' }, position: 1, description: 'Half of it', quantity: 1, unit_price: '55' } },
+    ] })
+    expect(batch.status, JSON.stringify(batch.body)).toBe(200)
+    expect(await linesOf('order', batch.body.results[0].record.id)).toEqual([[1, null, 'Half of it', 1, '55.00']])
+  })
+
+  it('takes lines only for a caller who may read every quote or order they could come from', async () => {
+    const { id } = await company('Iris')
+    const [draft, sent] = [await quote(id), await quote(id, { status: 'sent' })]
+    const secret = await order(id)
+    const clerk = await app.as('kim')
+    expect((await clerk(`quotes/${draft.id}`)).status).toBe(404)
+    for (const { id: quoteId } of [draft, sent]) expect(await clerk('orders', { company_id: id, currency_code: 'EUR', quote_id: quoteId })).toMatchObject({ status: 400, body: { errors: [{ field: 'quote_id' }] } })
+    expect(await clerk('invoices', { company_id: id, currency_code: 'EUR', order_id: secret.id, issued_at: '2026-10-01', due_at: '2026-10-31' })).toMatchObject({ status: 400, body: { errors: [{ field: 'order_id' }] } })
+    const own = await creator(clerk)('orders', { company_id: id, currency_code: 'EUR', status: 'confirmed' })
+    expect((await clerk(`orders/${own.id}`, { quote_id: draft.id }, 'PATCH')).status).toBe(400)
+  })
+
   it("shows a customer the quotes and orders of their companies and the lines on them, no drafts and nobody else's", async () => {
     const [mine, theirs] = [await company('Dune'), await company('Echo')]
     await create('people', { company_id: mine.id, first_name: 'Ann', last_name: 'Dune', user_id: 'ann' })
@@ -128,7 +178,7 @@ describe.skipIf(!ready)('quotes and orders with what links them to invoices, on 
 describe.skipIf(!ready)('quotes, orders and invoices in one currency, without products', () => {
   it('writes the currency itself, also on what it makes from them, and refuses another', async () => {
     const selection = "currency: 'EUR', quotes: true, orders: true, invoices: true, quote_products: false, order_products: false, invoice_products: false, invoice_pdf: false"
-    const app = await serve(`contacts(), financials({ ${selection} })`, { admin: roles.admin, bookkeeper: roles.bookkeeper })
+    const app = await serve(`contacts(), financials({ ${selection} })`, { admin: roles.admin, bookkeeper: roles.bookkeeper, clerk: ['orders.read', 'orders.create', 'order_lines.read'] })
     try {
       const books = await app.as('books')
       const create = creator(books)
@@ -137,6 +187,7 @@ describe.skipIf(!ready)('quotes, orders and invoices in one currency, without pr
       await create('quote_lines', { quote_id: offer.id, position: 1, description: 'Work', quantity: 1, unit_price: '10' })
       const sold = (await books(`quotes/${offer.id}:create`, { action: 'create_order', inputs: {} })).body
       expect(sold).toMatchObject({ quote_id: offer.id, currency_code: 'EUR' })
+      expect((await (await app.as('kim'))('orders', { company_id: id, quote_id: offer.id })).status).toBe(400)
       await books(`orders/${sold.id}`, { status: 'confirmed' }, 'PATCH')
       const bill = await books(`orders/${sold.id}:create`, { action: 'create_invoice', inputs: { issued_at: '2026-11-01', due_at: '2026-12-01' } })
       expect(bill.status, JSON.stringify(bill.body)).toBe(201)
