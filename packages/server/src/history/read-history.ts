@@ -46,8 +46,11 @@ const defaultPageSize = 20
 // Who a caller without a token is in a history, such as someone who sent a public form.
 const visitorName = 'Visitor'
 
-// A change holds a relation's key as it was, whoever may read that record, so a reader shown it on some rows only sees none
-const historyModel = ({ readable, model }: RequestAccess): ResourceModel => {
+/**
+ * The fields of a record whose kept values its reader may see. A change holds a relation's key as it was, whoever may read
+ * that record, so a reader shown it on some rows only sees none.
+ */
+export const historyModel = ({ readable, model }: RequestAccess): ResourceModel => {
   const partly = (name: string) => Object.hasOwn(model.fields, name) && shownWhereOf(model.fields[name]!) !== undefined
   return { ...readable, fields: Object.fromEntries(Object.entries(readable.fields).filter(([name]) => !partly(name))) }
 }
