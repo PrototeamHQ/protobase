@@ -18,7 +18,7 @@ const cli = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 export const ofMyCompanies = (field: string) => `related(${field}, people.company_id, (user_id = @user.id))`
 export const roles = {
   admin: ['*'],
-  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*'],
+  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*'],
   customer: [
     { 'companies.read': { filter: ofMyCompanies('id') } },
     { 'invoices.read': { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } },
@@ -32,7 +32,7 @@ export const rolesWithoutCompanies = { ...roles, customer: [] }
 
 const configText = (modules: string) => `
   import { defineConfig } from '@protobase/config'
-  import { contacts, currencies, financials, products, staff, stock } from '@protobase/modules'
+  import { contacts, currencies, equipment, financials, products, staff, stock } from '@protobase/modules'
   export default defineConfig({
     url: ${JSON.stringify(origin)}, secret: ${JSON.stringify(secret)}, statementTimeoutMs: ${statementTimeoutMs},
     auth: { mailer: false, roles: { bookkeeper: 'Bookkeeper', customer: 'Customer', clerk: 'Clerk' } },
