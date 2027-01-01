@@ -1,6 +1,6 @@
 import { solveChallenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/web/sha'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { memorySingleUse } from '../limits/testing/memory-single-use'
 import { createFormChallenges } from './challenge'
 
@@ -44,6 +44,21 @@ describe('createFormChallenges', () => {
     const issuedAt = Date.now() - 5 * 60 * 1000 - 1000
     const challenges = createFormChallenges('secret', memorySingleUse(), { difficulty, now: () => issuedAt })
     expect(await challenges.verify('contact', await solve(await challenges.issue('contact')))).toBe('expired')
+  })
+
+  it('takes a challenge until the moment it expires, and calls it expired, not used, from then on', async () => {
+    const challenges = createFormChallenges('secret', memorySingleUse(), { difficulty })
+    const [first, second] = [await solve(await challenges.issue('contact')), await solve(await challenges.issue('contact'))]
+    const at = (proof: typeof first, offset: number) => {
+      vi.setSystemTime(proof.challenge.parameters.expiresAt! * 1000 + offset)
+      return challenges.verify('contact', proof)
+    }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    expect(await at(first, -1)).toBe('ok')
+    expect(await at(first, 0)).toBe('expired')
+    expect(await at(second, 0)).toBe('expired')
+    expect(await at(second, 1)).toBe('expired')
   })
 
   it('makes the browser count to a number in the range', async () => {

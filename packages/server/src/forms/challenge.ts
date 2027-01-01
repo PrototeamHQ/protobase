@@ -53,8 +53,11 @@ export const createFormChallenges = (secret: string, used: SingleUse, { difficul
     const result = await verifySolution({ challenge: proof.challenge, solution: proof.solution, deriveKey: deriveProofKey, hmacSignatureSecret, hmacKeySignatureSecret })
     if (result.expired) return 'expired'
     if (!result.verified) return 'invalid'
+    // At the very moment it expires the check above still takes it, and the claim would call it used
+    const expiresAt = proof.challenge.parameters.expiresAt! * 1000
+    if (expiresAt <= Date.now()) return 'expired'
     // The signature covers the challenge's random nonce and salt, so it names this challenge alone
-    return (await used.claim(`forms|${proof.challenge.signature!}`, proof.challenge.parameters.expiresAt! * 1000)) ? 'ok' : 'replayed'
+    return (await used.claim(`forms|${proof.challenge.signature!}`, expiresAt)) ? 'ok' : 'replayed'
   }
 
   return { issue, verify }
