@@ -20,6 +20,33 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('the values of an outsid
     expect(await app.problems()).toMatchObject([{ remote_key: bad.id, problem: expect.stringContaining('invalid input syntax for type uuid') }])
   })
 
+  it('finds a related record by a number the database computes', async () => {
+    const app = await open({}, { push: false, map: { company_id: { from: 'company.id', matchBy: 'number' } } })
+    const [company] = await app.all(sqlOf(`insert into companies (name) values ('Ours') returning id, number`))
+    const theirs = app.crm.create('contacts', { company: { id: String(company.number), name: '' } })
+    await app.poll()
+    expect(await app.contact(theirs.id)).toMatchObject({ company_id: company.id })
+  })
+
+  it('counts the last of a record a page lists twice, whether it fits or not', async () => {
+    const app = await open()
+    const { contacts } = app.crm.records
+    const later = (time: string, ms: number) => new Date(Date.parse(time) + ms).toISOString()
+    const twice = (first: object, last: object) => {
+      const one = app.crm.create('contacts', { company: { id: 'later', name: '' } })
+      contacts.set(one.id, { ...one, ...first })
+      // After the other in both lists: what changed is oldest first, and everything newest first.
+      contacts.set(`${one.id} again`, { ...one, ...last, modified: later(one.modified, 1), created: later(one.created, -1) })
+      return one.id
+    }
+    const [right, wrong] = [twice({ score: 'many' }, { score: 5 }), twice({ score: 5 }, { score: 'many' })]
+    await app.poll()
+    expect(await app.contact(right)).toMatchObject({ score: 5 })
+    expect(await app.contact(wrong)).toBeUndefined()
+    expect(await app.problems()).toEqual([{ resource: 'contacts', remote_key: wrong, problem: 'score “many” is not a number' }])
+    expect(await app.all(sqlOf('select remote_key, value from sync.unmatched'))).toEqual([{ remote_key: right, value: 'later' }])
+  })
+
   it('fills a relation with the key the source gives, and sets a row aside whose value is no key', async () => {
     const app = await open({}, { map: { company_id: 'company.id' } })
     const [company] = await app.all(sqlOf(`insert into companies (name) values ('Ours') returning id`))

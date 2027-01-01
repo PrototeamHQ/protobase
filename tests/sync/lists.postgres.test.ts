@@ -104,6 +104,20 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('reading the lists of an
     expect(await app.contact(kept!.id)).toBeDefined()
   })
 
+  it('notes nothing of a record that is here when a page of everything has an older version that does not fit', async () => {
+    const app = await open({}, { overlap: '1 second' })
+    const { crm } = app
+    const theirs = crm.create('contacts', { score: 5 })
+    // Older than the poll's overlap, which starts at a whole second, so only the page of everything has it.
+    await wait(2100)
+    await app.poll()
+    Object.assign(crm.records.contacts.get(theirs.id)!, { score: 'many' })
+    await app.all(sqlOf(`update sync.reads set done_at = null where "read" = 'everything'`))
+    await app.poll()
+    expect(await app.contact(theirs.id)).toMatchObject({ score: 5 })
+    expect(await app.problems()).toEqual([])
+  })
+
   it.each([['the first read of everything', 'order=newest', undefined], ['a poll', 'since=', 'poll']] as const)('misses nothing when pages by number move during %s', async (_when, list, poll) => {
     const app = await open({ offsetPages: true }, { pageSize: 5, bySkip: true, recheck: '1 second', overlap: '1 second' })
     const { crm } = app

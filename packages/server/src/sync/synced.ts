@@ -27,13 +27,16 @@ export type Synced = {
 
 export const field = (entry: Entry, name: string): FieldModel => entry.model.fields[name]!
 
+// Whether a value of the source can be compared with what the field's column holds. One the database computes has a column too.
+const isComparable = (field: FieldModel) => canConvert(field) && !field.encrypted && (field.relation?.columns.length ?? 1) === 1
+
 // The field a relation is found by is another resource's, which the resource itself cannot check.
 const checkRelations = (registry: Registry, { name, entry, sync }: Synced) => {
   for (const [filled, rule] of Object.entries(sync.map)) {
     if (typeof rule !== 'object' || rule.matchBy === undefined) continue
     const { resource } = field(entry, filled).relation!
     const by = registry.find(resource)?.model.fields[rule.matchBy]
-    if (!by || !canConvert(by)) throw new Error(`Resource "${name}": its sync finds "${filled}" by "${rule.matchBy}", which is not a field of "${resource}" that holds a value`)
+    if (!by || !isComparable(by)) throw new Error(`Resource "${name}": its sync finds "${filled}" by "${rule.matchBy}", which is not a field of "${resource}" that a value of the source can be compared with`)
   }
 }
 

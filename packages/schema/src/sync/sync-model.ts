@@ -1,5 +1,5 @@
 import { canConvert } from '../convert/convert-cell'
-import type { ResourceModel } from '../model'
+import type { FieldModel, ResourceModel } from '../model'
 import type { SyncDefinition, SyncModel, SyncRule } from './sync-types'
 
 // A path is written where it is read; what a function made or a relation holds goes back only as the rule says.
@@ -17,12 +17,22 @@ export const syncModel = ({ source, key, map, push }: SyncDefinition, fields: Re
   creates: push?.create !== undefined,
 })
 
+// Why a value of the source cannot be kept in the field.
+const valueProblem = (field: FieldModel) => {
+  if (!canConvert(field)) return `is a ${field.type} field: a sync cannot fill one`
+  if (field.relation && field.relation.columns.length > 1) return 'is a relation of several columns: a sync cannot fill one'
+  if (field.sensitive || field.formula !== undefined || field.rollup) return 'is sensitive or computed'
+  return
+}
+
 const keyProblem = (model: ResourceModel, name: string) => {
   const field = model.fields[name]
   if (!field) return `keeps the source's id in "${name}", which is not a field`
   if (!field.readOnly) return `keeps the source's id in "${name}", which must be readOnly(), as Protobase writes it`
   if (model.primaryKey.includes(name)) return `keeps the source's id in "${name}", which is the key`
-  return
+  if (model.softDelete === name) return `keeps the source's id in "${name}", which says when a record was deleted`
+  const problem = valueProblem(field)
+  return problem && `keeps the source's id in "${name}", which ${problem}`
 }
 
 const fieldProblem = ({ fields, primaryKey }: ResourceModel, name: string, rule: SyncRule, { key, pushed }: SyncModel) => {
@@ -30,9 +40,8 @@ const fieldProblem = ({ fields, primaryKey }: ResourceModel, name: string, rule:
   if (!field) return `fills "${name}", which is not a field`
   if (primaryKey.includes(name)) return `fills "${name}", which is the key`
   if (name === key) return `fills "${name}", which already keeps the source's id`
-  if (!canConvert(field)) return `fills "${name}", which is a ${field.type} field: a sync cannot fill one`
-  if (field.relation && field.relation.columns.length > 1) return `fills "${name}", which is a relation of several columns: a sync cannot fill one`
-  if (field.sensitive || field.formula !== undefined || field.rollup) return `fills "${name}", which is sensitive or computed`
+  const problem = valueProblem(field)
+  if (problem) return `fills "${name}", which ${problem}`
   if (!field.readOnly && !pushed.includes(name)) return `fills "${name}", which must be readOnly(), as a change made here would not reach the source`
   if (typeof rule === 'object' && rule.matchBy !== undefined && !field.relation) return `finds "${name}" by "${rule.matchBy}", but it is no relation`
   return
