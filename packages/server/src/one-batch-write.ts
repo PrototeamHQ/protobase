@@ -7,6 +7,7 @@ import { ifMatchCheckable, ifMatchCondition } from './etag'
 import { anyHookApplies } from './hook-scope'
 import { stored } from './records'
 import { fetchReadable } from './fetch-readable'
+import { hasFileChildren } from './files/child-files'
 import { targetFilter, type RequestAccess } from './request-access'
 import { actorSettings, sessionActor } from './changes/actor'
 import { filterCondition, keyConditions, returningList, scopeConditions, tableId, whereClause } from './sql-parts'
@@ -35,7 +36,7 @@ export const batchable = (deps: Deps, access: RequestAccess, request: WriteReque
   // A new record's lookup fields are read after its insert, by a key the batch cannot know before
   if (request.operation === 'create') return !entry.source.preparers?.length && !full.openExisting && !resolved.rowFilter.create && lookupFields(access).length === 0
   const files = Boolean(deps.files) && fields.some((field) => field.file)
-  if (request.operation === 'delete') return !files && (request.ifMatch === null || ifMatchCheckable(entry, request.ifMatch))
+  if (request.operation === 'delete') return !files && !hasFileChildren(deps.registry, full) && (request.ifMatch === null || ifMatchCheckable(entry, request.ifMatch))
   return request.ifMatch !== null && ifMatchCheckable(entry, request.ifMatch) && !entry.source.preparers?.length && entry.source.validators.length === 0
     && !resolved.rowFilter.update && !files && !fields.some((field) => field.type === 'mail_sender' || field.relation?.picks)
 }

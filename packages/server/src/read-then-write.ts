@@ -13,6 +13,7 @@ import { withAuthor } from './author'
 import { checkMailSenders } from './personal-mail/check-mail-senders'
 import { checkPicks } from './picks'
 import { attachFiles } from './files/attach'
+import { hasFileChildren } from './files/child-files'
 import { checkRules, validateFields } from './validate-body'
 import { createInput } from './create-input'
 import { insertStatement, updateStatement, deleteStatement } from './write-statements'
@@ -36,6 +37,7 @@ export const readsFirst = (deps: Deps, access: RequestAccess, request: WriteRequ
   const { entry, full } = access
   const fields = Object.values(full.fields)
   if (request.operation === 'undelete') return false
+  if (request.operation === 'delete' && hasFileChildren(deps.registry, full)) return false
   if (anyHookApplies(deps.hooks, full) || entry.source.preparers?.length) return false
   if (fields.some((field) => field.encrypted) || (deps.files && fields.some((field) => field.file))) return false
   if (request.operation === 'create') return !full.openExisting && lookupFields(access).length === 0
