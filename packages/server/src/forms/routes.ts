@@ -83,7 +83,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   })
 
   // The raw file is the body, so the version comes in the address
-  app.post('/:target{[^/]+:upload}', async (c) => {
+  app.post('/:target{[^/:]+:upload}', async (c) => {
     const { form } = await find(c.req.param('target'), c.req.query('version'))
     return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
   })
