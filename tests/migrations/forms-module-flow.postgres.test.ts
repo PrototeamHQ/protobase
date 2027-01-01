@@ -231,8 +231,8 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await publish(template)).status).toBe(201)
     expect((await books(`form_questions/${safe.id}`, undefined, 'DELETE')).status).toBe(409)
 
-    const { body: { fields, view, version } } = await form('boiler-check', 'books')
-    expect(fields).toEqual(['left_safe', 'why'])
+    const { body: { fields, view, version, answersByQuestion } } = await form('boiler-check', 'books')
+    expect([fields, answersByQuestion]).toEqual([['left_safe', 'why'], true])
     expect(view.createPage.children[1]).toMatchObject({ type: 'Show', props: { when: '@form.left_safe = false' }, children: [{ type: 'Section', props: { title: 'Left unsafe' } }] })
     const answer = async (values: object) => {
       const { status, body } = await send('boiler-check', { version, values }, 'books')
