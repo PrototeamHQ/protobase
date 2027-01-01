@@ -40,7 +40,8 @@
   ],
   "peerDependencies": {
     "@protobase/config": "workspace:*",
-    "@protobase/schema": "workspace:*"
+    "@protobase/schema": "workspace:*",
+    "@protobase/server": "workspace:*"
   },
   "dependencies": {
     "zod": "^4.6.5"
