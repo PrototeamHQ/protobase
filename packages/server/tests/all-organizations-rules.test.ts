@@ -28,6 +28,7 @@ const cases = resource('cases')
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
   .access({ readWithoutOrganization: () => 'kind = "notice"' })
+  .history()
 // Lookups of a field that holds another record's key: the one record there is, and one picked of many
 const notes = resource('notes')
   .table('notes')
@@ -69,6 +70,8 @@ const roles = defineRoles({
   clerk: [...everywhere, 'apps.read', 'topics.read', 'links.read', 'shots.read'],
   duty: ['cases.read', { 'cases.read.all_organizations': { filter: 'kind = "request"' } }, 'apps.read.all_organizations', 'topics.read'],
   curator: [{ 'cases.read.all_organizations': { filter: 'related(topic_id, topics.id, (name = "Billing"))' } }, 'topics.read'],
+  // Reads one app of all there are
+  partner: ['cases.read.all_organizations', { 'apps.read.all_organizations': { filter: 'name = "Secret"' } }],
   // Reads less of another organization's cases than of its own
   auditor: ['cases.read', { 'cases.read.all_organizations': { fields: ['organization_id', 'kind'] } }, 'apps.read', 'topics.read'],
   customer: ['cases.read', 'apps.read', 'topics.read'],
@@ -96,7 +99,7 @@ beforeAll(async () => {
     create table memos (id integer primary key, organization_id integer, body text not null);
     create index on cases (organization_id); create index on cases (kind); create index on cases (app_id); create index on cases (topic_id); create index on cases (board_id);
     create index on notes (case_id); create index on shots (case_id);`)
-  for (const sql of [jobsSchemaSql(), captureSchemaSql([memos.toModel()]), commentsSchemaSql()]) await pg.exec(sql)
+  for (const sql of [jobsSchemaSql(), captureSchemaSql([memos.toModel(), cases.toModel()]), commentsSchemaSql()]) await pg.exec(sql)
   await pg.exec(`
     insert into apps values (10, 1, 'Shop'), (20, 2, 'Secret');
     insert into topics values (1, 'Billing'), (2, 'Login');
@@ -106,7 +109,8 @@ beforeAll(async () => {
     insert into links values (1, 20);
     insert into shots values (1, 1, 1, 'local:shots/1.jpg');
     insert into memos values (1, 1, 'ours'), (2, null, 'of none');
-    insert into changes.history (resource, record_key, tenant_id, operation, before, after, changed, transaction, at) values ('memos', '2', null, 'create', null, '{"id": 2, "body": "of none"}', '["body"]', 1, '2026-01-01');
+    insert into changes.history (resource, record_key, tenant_id, operation, before, after, changed, transaction, at) values ('memos', '2', null, 'create', null, '{"id": 2, "body": "of none"}', '["body"]', 1, '2026-01-01'),
+      ('cases', '3', null, 'create', null, '{"id": 3, "kind": "notice", "topic_id": 1}', '["kind", "topic_id"]', 2, '2026-01-01');
     insert into comments.comments (resource, record_key, tenant_id, author_id, body, mentions, created_at) values ('memos', '2', null, 'u1', 'Seen it', '[]', '2026-01-01');`)
   db = new Kysely({ dialect: pg.dialect })
   const commentUsers = { names: async () => ({}), search: async () => [], roles: async () => [], email: async () => undefined }
@@ -166,6 +170,13 @@ describe('records of no organization opened by a rule, beside a role that reads 
     expect((await get('clerk', `cases?filter=${encodeURIComponent('related(app_id, apps.id)')}`)).status).toBe(400)
   })
 
+  it('keeps a term to the page its list has, a record whose key is hidden counted in it', async () => {
+    expect((await rows('partner', 'cases')).map((row) => row.app_id)).toEqual([null, 20, 20, null])
+    const page = (limit: number) => ids('partner', 'cases', undefined, `related(app_id, cases.app_id, (id > 0), "id", ${limit})`)
+    expect(await page(1)).toEqual([])
+    expect(await page(2)).toEqual([2, 3])
+  })
+
   it('widens nothing for a member', async () => {
     expect(await related('customer', 1)).toEqual({ listed: [1, 3], apps: [1], shop: [1], noApp: [3], topics: [1, 3], noTopic: [] })
     expect(await ids('customer', 'cases')).toEqual([3])
@@ -198,6 +209,19 @@ describe('a grant that reads fewer fields than the role does in its own organiza
   it('opens a record of none with those fields alone, unless the rule opens it', async () => {
     expect(Object.keys((await get('auditor', 'cases/4', 1)).body).sort()).toEqual(['etag', 'id', 'kind', 'organization_id', 'permissions'])
     for (const tenant of [undefined, 1]) expect((await get('auditor', 'cases/4?fields=kind,app_id', tenant)).status).toBe(400)
+  })
+
+  it('opens a record of none that the rule opens as the list beside it shows it, with its history', async () => {
+    const [listed, opened] = [(await rows('auditor', 'cases', 1)).find((row) => row.id === 3), (await get('auditor', 'cases/3', 1)).body]
+    expect(opened).toMatchObject({ kind: 'notice', topic_id: 1 })
+    expect(Object.keys(opened).sort()).toEqual(Object.keys(listed!).sort())
+    expect(opened).toEqual((await get('customer', 'cases/3', 1)).body)
+    expect((await get('auditor', 'cases/3?fields=kind,topic_id', 1)).body).toMatchObject({ kind: 'notice', topic_id: 1 })
+    expect((await get('auditor', 'cases/3:history', 1)).body.items[0].after).toEqual({ id: 3, kind: 'notice', topic_id: 1 })
+    // With none open the list shows the fields of the grant, and so does the record
+    expect((await get('auditor', 'cases/3')).body).not.toHaveProperty('topic_id')
+    // A role that reads as much everywhere reads it with what its lookups show there
+    expect((await get('lead', 'cases/3', 1)).body.app_name).toBe('Secret')
   })
 })
 

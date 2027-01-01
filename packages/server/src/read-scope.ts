@@ -22,7 +22,7 @@ const memberSession = (session: Session, membership: Membership): Session => ({
 // Another tenant joins the list only when the person's access there lists the resource and reads every field their own
 // access lists, so the list shows no field their role there hides. A lookup field is left empty there instead, and so is
 // what a reader field reads of one.
-const listsAsMuch = (own: RequestAccess, other: RequestAccess) => {
+export const listsAsMuch = (own: RequestAccess, other: RequestAccess) => {
   if (!other.resolved.operations.list) return false
   const allowed = new Set([...other.resolved.readableFields, ...other.entry.addedReaders])
   const reads = (name: string): boolean => {

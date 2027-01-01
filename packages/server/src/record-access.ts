@@ -1,7 +1,7 @@
 import type { Db } from '@protobase/query'
 import type { Deps } from './deps'
 import { fetchReadable } from './fetch-readable'
-import { everyOrganizationAccess } from './read-scope'
+import { everyOrganizationAccess, listsAsMuch } from './read-scope'
 import type { Shape } from './records'
 import type { Entry } from './registry'
 import { andFilters, requestAccess, type RequestAccess } from './request-access'
@@ -11,11 +11,16 @@ import type { Session } from './types'
 /**
  * The accesses one record is read with, in turn: the caller's in the organization the session works in, then theirs on
  * the records of none, for a role that reads every organization or by the resource's `readWithoutOrganization` rule, each
- * where the resource's own rules allow that read. A record of another organization is read in that one.
+ * where the resource's own rules allow that read. Of those two the rule's comes first where a list beside it reads the
+ * organization that is open alone, as the role reads fewer fields elsewhere: the record then shows what its row does. A
+ * record of another organization is read in that one.
  */
 export const recordAccesses = async (deps: Deps, entry: Entry, session: Session): Promise<[RequestAccess, ...RequestAccess[]]> => {
   const own = await requestAccess(deps, entry, session)
-  const ofNone = [await everyOrganizationAccess(own), withoutOrganizationAccess(own)].filter((access): access is RequestAccess => access?.resolved.operations.read === true)
+  const every = await everyOrganizationAccess(own)
+  const opened = withoutOrganizationAccess(own)
+  const openedFirst = session.tenant !== undefined && every !== undefined && !listsAsMuch(own, every)
+  const ofNone = (openedFirst ? [opened, every] : [every, opened]).filter((access): access is RequestAccess => access?.resolved.operations.read === true)
   const [first, ...rest] = ofNone
   if (!first) return [own]
   return session.tenant === undefined ? [first, ...rest] : [own, ...ofNone]
