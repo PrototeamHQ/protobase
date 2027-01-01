@@ -51,11 +51,12 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
     peer.pc = pc
     peer.senders = new Map()
     pc.onnegotiationneeded = async () => {
+      if (pc.signalingState !== 'stable') return
       const making = pc.setLocalDescription()
       peer.makingOffer = making
       try {
         await making
-        if (peer.pc === pc) {
+        if (peer.pc === pc && pc.pendingLocalDescription?.type === 'offer') {
           send({ type: 'signal', to: member, description: { ...withKeptRole(pc), ...(fresh && { fresh }) } })
           fresh = false
         }
@@ -96,6 +97,20 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
       open(member, peer, true)
     } else pc.restartIce()
   }
+  const restartPaths = async (restart: boolean, resuming: boolean) => {
+    for (const [member, peer] of peers) {
+      const { pc } = peer
+      await peer.makingOffer
+      if (peers.get(member) !== peer || peer.pc !== pc) continue
+      // Only a lost socket strands an offer. On a manual restart its answer can still arrive.
+      const lostOffer = resuming && pc.signalingState === 'have-local-offer'
+      if (lostOffer) {
+        await pc.setLocalDescription({ type: 'rollback' })
+        if (peers.get(member) !== peer || peer.pc !== pc) continue
+      }
+      if (restart || lostOffer) restartPath(member, peer)
+    }
+  }
   const disconnect = (member: string) => {
     peers.get(member)?.pc.close()
     peers.delete(member)
@@ -121,8 +136,9 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
       }
       emitTracks()
     }
-    // A candidate of an offer this side gave way on belongs to nothing here.
-    if (candidate) {
+    // Peer descriptions precede their candidates on the socket. Until the fresh answer,
+    // a candidate still in transit belongs to the connection we replaced.
+    if (candidate && pc.remoteDescription) {
       await pc.addIceCandidate(candidate).catch((error: unknown) => {
         if (!peer.ignoreOffer) throw error
       })
@@ -197,23 +213,13 @@ export const peerLink = (self: string, { iceServers, send, onTracks, onPathLost,
       sending.track.enabled = !muted
       send({ type: 'mute', sid: sending.sid, muted })
     },
-    restartIce: async () => {
-      for (const [member, peer] of peers) restartPath(member, peer)
-    },
+    restartIce: () => restartPaths(true, false),
     // The browsers' connections outlast the server's session: a new one only needs the member's tracks.
     resumeState: async (participant) => ({
       participant,
       tracks: [...local].map(([source, { track, sid }]) => ({ cid: sid, sid, kind: track.kind as 'audio' | 'video', source })),
     }),
-    resumed: async (restart) => {
-      for (const [member, peer] of peers) {
-        await peer.makingOffer
-        const { pc } = peer
-        const lostOffer = pc.signalingState === 'have-local-offer'
-        if (lostOffer) await pc.setLocalDescription({ type: 'rollback' })
-        if (restart || lostOffer) restartPath(member, peer)
-      }
-    },
+    resumed: (restart) => restartPaths(restart, true),
     sending: () => new Map([...local].map(([source, { track }]) => [source, { track, simulcast: false }])),
     connections: () => Promise.all([...peers].map(([member, peer]) => connectionOf(peer.pc, member))),
     close: () => {

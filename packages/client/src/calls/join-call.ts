@@ -162,14 +162,17 @@ export const joinCall = (options: JoinCallOptions): Promise<Call> => {
         for (const [source, { track, simulcast }] of before ?? []) if (maySend.includes(source)) void call.publish({ [source]: track }, { simulcast }).catch((error: unknown) => end('ended', error))
         return
       }
-      case 'resumed':
+      case 'resumed': {
+        // Consume only this socket's request. Another path can be lost while the link resumes.
+        const shouldRestart = restart
+        restart = false
         resumedSinceOpen = true
         failures = 0
         maySend = message.publish
         setState({ state: 'joined', maySend })
-        await link?.resumed(restart, message.iceServers)
-        restart = false
+        await link?.resumed(shouldRestart, message.iceServers)
         return
+      }
       case 'speakers':
         options.onSpeakers?.(message.speakers)
         return

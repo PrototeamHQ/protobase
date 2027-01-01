@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CallClientMessage } from '@protobase/schema/internal'
 import { peerLink } from './peer-link'
 
@@ -34,7 +34,17 @@ class FakeConnection {
     this.currentRemoteDescription = remote
     this.signalingState = 'stable'
   }
-  async addIceCandidate() {}
+  get pendingLocalDescription() {
+    return this.signalingState === 'have-local-offer' ? this.localDescription : null
+  }
+  addTransceiver() {
+    return { sender: {} }
+  }
+  candidates: string[] = []
+  async addIceCandidate(candidate: RTCIceCandidateInit) {
+    if (!this.remoteDescription) throw new DOMException('No remote description', 'InvalidStateError')
+    this.candidates.push(candidate.candidate!)
+  }
   getTransceivers() {
     return []
   }
@@ -59,10 +69,60 @@ const annAndBob = async () => {
   })
   await link.receive({ type: 'peers', members: ['bob'] })
   const offerFromBob = (sdp = 'bob') => link.receive({ type: 'signal', from: 'bob', description: { type: 'offer', sdp } })
-  return { connections, sent, offerFromBob }
+  return { link, connections, sent, offerFromBob }
+}
+
+const oneWay = async () => {
+  const pair = await annAndBob()
+  vi.stubGlobal('MediaStream', class { id = 'stream' })
+  try {
+    const publishing = pair.link.publish({ microphone: { kind: 'audio' } as MediaStreamTrack })
+    await vi.waitFor(() => expect(pair.sent.at(-1)?.type).toBe('publish'))
+    await pair.link.receive({ type: 'published', tracks: [{ cid: 'stream', sid: 'stream' }] })
+    await publishing
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  await pair.connections[0]!.onnegotiationneeded!()
+  await pair.link.receive({ type: 'signal', from: 'bob', description: { type: 'answer', sdp: 'v=0\no=mozilla...' } })
+  return pair
 }
 
 describe('the peer link', () => {
+  it('ignores candidates from the replaced connection until the fresh answer arrives', async () => {
+    const { link, connections, sent } = await oneWay()
+    await link.resumed(true)
+    const fresh = connections[1]!
+    await fresh.onnegotiationneeded!()
+    expect(sent.at(-1)).toEqual({ type: 'signal', to: 'bob', description: { type: 'offer', sdp: 'offer', fresh: true } })
+    const candidate = (value: string) => link.receive({ type: 'signal', from: 'bob', candidate: { candidate: value } })
+    await candidate('old')
+    await link.receive({ type: 'signal', from: 'bob', description: { type: 'answer', sdp: 'answer' } })
+    await candidate('new')
+    expect(fresh.candidates).toEqual(['new'])
+  })
+
+  it('waits for the local offer before replacing the connection on a manual restart', async () => {
+    const { link, connections } = await oneWay()
+    const old = connections[0]!
+    const offer = old.onnegotiationneeded!()
+    const restart = link.restartIce()
+    expect(old.signalingState).toBe('have-local-offer')
+    await Promise.all([offer, restart])
+    expect(connections.map((pc) => pc.signalingState)).toEqual(['closed', 'stable'])
+  })
+
+  it('does not send an offer rolled back while the other side was offering', async () => {
+    const { connections, sent } = await annAndBob()
+    const pc = connections[0]!
+    const offer = pc.onnegotiationneeded!()
+    await pc.setRemoteDescription({ type: 'offer', sdp: 'crossing' })
+    await offer
+    await pc.onnegotiationneeded!()
+    expect(pc.signalingState).toBe('have-remote-offer')
+    expect(sent).toEqual([])
+  })
+
   it('answers a crossing offer on a new connection when the one it gave way on was never negotiated', async () => {
     const { connections, sent, offerFromBob } = await annAndBob()
     void connections[0]!.onnegotiationneeded!()

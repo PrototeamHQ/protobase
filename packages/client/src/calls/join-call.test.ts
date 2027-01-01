@@ -129,6 +129,32 @@ describe('joining a call', () => {
     ;(await call).leave()
   })
 
+  it.each(['online', 'disconnected'])('keeps a second restart requested by %s during resume', async (event) => {
+    const network = new EventTarget()
+    vi.stubGlobal('addEventListener', network.addEventListener.bind(network))
+    vi.stubGlobal('removeEventListener', network.removeEventListener.bind(network))
+    try {
+      const pc = Object.assign(fakePeerConnection(), { iceConnectionState: 'disconnected' as const, restartIce: vi.fn() })
+      const { opened, call } = start({ createPeerConnection: () => pc })
+      opened[0]!.receive({ type: 'joined', call: '7', mode: 'sfu', member: 'ann', publish: [], participant: 'ann', iceServers: [] })
+      const member = await call
+      const online = () => network.dispatchEvent(new Event('online'))
+      pc.restartIce.mockImplementationOnce(() => {
+        if (event === 'online') online()
+        else pc.oniceconnectionstatechange!(new Event('iceconnectionstatechange'))
+      })
+      online()
+      for (const index of [1, 2]) {
+        await vi.waitFor(() => expect(opened[index]?.sent).toEqual([expect.objectContaining({ type: 'resume' })]))
+        opened[index]!.receive({ type: 'resumed', publish: [] })
+      }
+      await vi.waitFor(() => expect(pc.restartIce).toHaveBeenCalledTimes(2))
+      member.leave()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('tries a resume again when it reached no server', async () => {
     const { opened, call, reachable } = start()
     await vi.waitFor(() => expect(opened[0]?.sent).toHaveLength(1))
