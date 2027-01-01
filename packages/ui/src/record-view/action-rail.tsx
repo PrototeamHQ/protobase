@@ -15,6 +15,8 @@ export type RailAction = {
   running?: boolean
   /** `danger` draws an action that destroys something, such as Delete, in red. */
   tone?: 'danger'
+  /** For an action that is on or off, whether it is on. */
+  checked?: boolean
   /**
    * Draws the action as the caller's own element, such as a link, given the rail's classes and content, instead of a
    * button; in a menu, with the `menuitem` role too.

@@ -32,11 +32,32 @@ const call = async (who: Person, path: string, init: { method?: string; body?: u
     ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
   })
   const text = await response.text()
-  return { status: response.status, text, json: text ? (JSON.parse(text) as any) : undefined }
+  return { status: response.status, contentType: response.headers.get('content-type'), text, json: text ? (JSON.parse(text) as any) : undefined }
 }
 
 const dbCount = async (table: string, organization: number) =>
   Number((await sql<{ n: string }>`select count(*)::text as n from ${sql.table(table)} where organization_id = ${organization}`.execute(db)).rows[0]!.n)
+
+describe.skipIf(!seeded)('lease conflicts', () => {
+  it('returns a conflict problem when two leases overlap on one unit', async () => {
+    const { rows } = await sql<{ unit_id: string; start_date: string }>`
+      select unit_id::text, start_date::text from leasing.leases where organization_id = 1 order by id limit 1
+    `.execute(db)
+    const result = await call('admin1', '/leases', {
+      method: 'POST',
+      body: { ...rows[0]!, number: 'HC-TEST-API-OVERLAP', term: 'indefinite', monthly_rent: '1500.00' },
+    })
+    expect(result.status, result.text).toBe(409)
+    expect(result.contentType).toBe('application/problem+json')
+    expect(result.json).toEqual({
+      type: 'urn:protobase:problem:conflict',
+      title: 'Conflict',
+      status: 409,
+      detail: 'The record conflicts with another record under an exclusion constraint',
+      instance: '/api/v1/leases',
+    })
+  })
+})
 
 const enc = encodeURIComponent
 

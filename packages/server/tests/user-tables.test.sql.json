@@ -34,18 +34,18 @@
   "the migration of user tables > adds the two schemas, their tables and pg_trgm as its first step, which a baseline reads back": {
     "(hooks)#0": [
       {"sql":"select\n    to_regclass($1) is not null as tables,\n    exists (select from information_schema.columns where table_schema = $2 and table_name = 'tables' and column_name = 'version' and column_default is not null) as \"versionDefault\",\n    exists (select from information_schema.columns where table_schema = $3 and table_name = 'tables' and column_name = 'table_name') as organizations,\n    to_regclass($4) is not null as fields,\n    to_regclass($5) is not null as \"positionIndex\",\n    exists (select from pg_namespace where nspname = $6) as data,\n    exists (select from pg_extension where extname = 'pg_trgm') as trgm","params":["table_definitions.tables","table_definitions","table_definitions","table_definitions.fields","table_definitions.fields_position_idx","user_tables"],"result":{"command":"SELECT","rowCount":1,"columns":[["tables",16],["versionDefault",16],["organizations",16],["fields",16],["positionIndex",16],["data",16],["trgm",16]],"rows":[["t","t","t","t","t","t","t"]]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["table_definitions","tables"],"result":{"command":"SELECT","rowCount":6,"columns":[["name",19]],"rows":[
-        ["tables_pkey"],
-        ["tables_table_name_key"],
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["table_definitions","tables"],"result":{"command":"SELECT","rowCount":6,"columns":[["name",19]],"rows":[
         ["tables_id_tenant_key_key"],
         ["tables_name_key"],
+        ["tables_organization_idx"],
         ["tables_organization_name_key"],
-        ["tables_organization_idx"]
+        ["tables_pkey"],
+        ["tables_table_name_key"]
       ]}},
-      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2","params":["table_definitions","fields"],"result":{"command":"SELECT","rowCount":3,"columns":[["name",19]],"rows":[
+      {"sql":"select indexname as name from pg_indexes where schemaname = $1 and tablename = $2 order by indexname","params":["table_definitions","fields"],"result":{"command":"SELECT","rowCount":3,"columns":[["name",19]],"rows":[
+        ["fields_organization_idx"],
         ["fields_pkey"],
-        ["fields_position_idx"],
-        ["fields_organization_idx"]
+        ["fields_position_idx"]
       ]}}
     ]
   },

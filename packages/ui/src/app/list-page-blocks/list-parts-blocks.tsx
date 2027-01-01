@@ -26,8 +26,8 @@ export const SortMenuBlock = (_: BlockProps) => {
 
 /** The choice between the table and the view's displays, a menu on a phone. */
 export const DisplaySwitchBlock = (_: BlockProps) => {
-  const { actions, desktop } = useListPage()
-  return actions.displaySwitch(!desktop)
+  const { displaySwitch, desktop } = useListPage()
+  return displaySwitch({ menu: !desktop })
 }
 
 /** The view's chart, nothing without one. */
