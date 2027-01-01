@@ -20,6 +20,9 @@ describe('webhook secrets', () => {
     expect(() => hookSecret('standard_webhooks', `whsec_${'A'.repeat(34)}`)).toThrow(HttpProblem)
     expect(usableSecret('standard_webhooks', `whsec_${'A'.repeat(34)}`)).toBe(false)
     expect(() => hookSecret('bearer', 'short')).toThrow(HttpProblem)
+    const spaced = 'a secret of more than thirty-two characters'
+    expect(() => hookSecret('bearer', spaced)).toThrow(HttpProblem)
+    expect(hookSecret('hmac', spaced)).toBe(spaced)
     expect(usableSecret('standard_webhooks', 'not whsec')).toBe(false)
     expect(usableSecret('hmac', null)).toBe(false)
   })

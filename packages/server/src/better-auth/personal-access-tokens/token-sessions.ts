@@ -25,7 +25,7 @@ export type PersonalAccessTokenSessionsInput = {
 /** The bearer token of a request, when it has this app's prefix; anything else is left to the app's other tokens. */
 export const personalAccessTokenOf = (request: Request, prefix: string) => {
   const token = bearerToken(request.headers.get('authorization'))
-  if (!token?.startsWith(prefix) || token.includes(' ')) return
+  if (!token?.startsWith(prefix)) return
   return token
 }
 
