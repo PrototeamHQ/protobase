@@ -33,7 +33,7 @@ const fakeModel = (answers: Array<() => Response>) => {
 }
 const sse = (chunk: unknown) => new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
 const says = (content: string) => () => sse({ choices: [{ delta: { content } }] })
-const proposes = (statement: string) => () => sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-write', type: 'function', function: { name: 'propose_write_query', arguments: JSON.stringify({ sql: statement }) } }] } }] })
+const proposes = (title: string) => () => sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-write', type: 'function', function: { name: 'create_record', arguments: JSON.stringify({ resource: 'tasks', data: { title } }) } }] } }] })
 
 // One serving process: an admin on a pool of its own on `store`.
 const instance = (store: PostgresDatabase, fetch: typeof globalThis.fetch) => {
@@ -134,12 +134,12 @@ describe.runIf(ready)('the assistant on two instances on one database', () => {
 
   it('runs a write asked for on one instance once the user approves it on the other, and takes one answer only', async () => {
     const store = await setup()
-    const model = fakeModel([proposes(`insert into tasks (title) values ('Ship') returning title`), says('Added.')])
+    const model = fakeModel([proposes('Ship'), says('Added.')])
     const [a, b] = [instance(store, model.fetch), instance(store, model.fetch)]
 
     const asked = await send(a, 'Add a task Ship', 2)
     const card = cardOf(asked)!
-    expect(card).toMatchObject({ type: 'card', title: 'Run this change?' })
+    expect(card).toMatchObject({ type: 'card', title: 'Create Tasks "Ship"?' })
 
     const stream = await watch(b)
     expect(cardOf(stream.state())).toMatchObject({ id: card.id, actions: [{ id: 'approve' }, { id: 'reject' }] })
@@ -149,14 +149,14 @@ describe.runIf(ready)('the assistant on two instances on one database', () => {
 
     expect(cardOf(stream.state())).toMatchObject({ note: 'Approved.' })
     expect((await sql<{ title: string }>`select title from tasks`.execute(store.db)).rows).toEqual([{ title: 'Ship' }])
-    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-write', content: '{"columns":["title"],"rows":[["Ship"]],"truncated":false}' })
+    expect(model.bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'call-write', content: expect.stringContaining('"title":"Ship"') })
     expect((await a.request('/api/assistant/actions', json({ partId: card.id, actionId: 'approve' }, as(1, 'admin')))).status).toBe(404)
     expect((await sql`select count(*)::int as n from tasks`.execute(store.db)).rows).toEqual([{ n: 1 }])
   })
 
   it('gives one of two answers sent to both instances at once the card', async () => {
     const store = await setup()
-    const model = fakeModel([proposes(`insert into tasks (title) values ('Once') returning title`), says('Added.')])
+    const model = fakeModel([proposes('Once'), says('Added.')])
     const [a, b] = [instance(store, model.fetch), instance(store, model.fetch)]
     const card = cardOf(await send(a, 'Add a task Once', 2))!
 

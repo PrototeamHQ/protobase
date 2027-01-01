@@ -141,6 +141,8 @@ export const edges = [
   { from: ['tests/e2e/support/bundle-client.ts'], loads: ['tests/e2e/support/browser-client.ts', 'tests/e2e/support/sources-client.ts'] },
   // The calls' contract bundles its members' pages by path.
   { from: ['tests/calls/support/call-browsers.ts'], loads: ['tests/calls/support/call-page.ts', 'packages/ui/src/calls/testing/call-view-page.tsx'] },
+  // The presets test packs and installs the workspace's @protobase packages on copies of the five preset examples.
+  { from: ['packages/presets/tests/presets.integration.test.ts'], reads: ['packages/**', 'tests/apps/{automations,erp,property-portal,real-estate,scratch}/**'] },
   { from: ['scripts/shell-release/shell-release.ts'], reads: ['scripts/shell-release/public-key.pem'] },
   // The release scripts the release tests run, and the serve runtime's Dockerfile whose labels one reads.
   { from: ['tests/release/release.test.ts'], starts: ['scripts/release.mjs'] },
@@ -252,3 +254,9 @@ export const snapshotRecording = [
   'tests/apps/*/db/migrations/**',
   'tests/apps/*/seed/**',
 ]
+
+// The Android plugin's JVM unit tests (packages/mobile/android/jvm-tests.sh): its Java sources and tests.
+export const mobileAndroid = ['packages/mobile/android/**']
+
+// The iOS plugin's Swift unit tests (packages/mobile/ios-tests/): its Swift package, sources, tests and page scripts.
+export const mobileIos = ['packages/mobile/Package.swift', 'packages/mobile/ios/**', 'packages/mobile/ios-tests/**', 'packages/mobile/page-scripts/**']

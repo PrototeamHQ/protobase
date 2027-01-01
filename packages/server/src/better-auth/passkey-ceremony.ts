@@ -10,8 +10,6 @@ export type PasskeyPluginOptions = {
   domain: string
   /** Every RP ID a passkey of the app can have: the host names of its origins. */
   hosts: string[]
-  /** The RP ID of a passkey made before passkeys kept theirs: the host of `baseURL`, which they all had then. */
-  formerDomain: string
   /**
    * The only origins a passkey's answer may name, exactly (`appOrigins`): never the request's `Origin` header, which
    * may be any trusted origin, such as a dev tunnel in `trustedOrigins`.
@@ -19,7 +17,7 @@ export type PasskeyPluginOptions = {
   origins: string[]
 }
 
-export type StoredPasskey = { id: string; userId: string; credentialID: string; publicKey: string; counter: number; transports?: string | null; rpID?: string | null }
+export type StoredPasskey = { id: string; userId: string; credentialID: string; publicKey: string; counter: number; transports?: string | null; rpID: string }
 
 type AllowedPasskey = Pick<StoredPasskey, 'credentialID' | 'transports'>
 
@@ -30,7 +28,7 @@ const unknownDomain = { code: 'UNKNOWN_PASSKEY_DOMAIN', message: 'This app has n
 const decodeBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
 
 /** Asking a browser for a passkey, and checking the one it answers with against its own RP ID, without signing anyone in. */
-export const passkeyCeremony = ({ domain, hosts, formerDomain, origins }: PasskeyPluginOptions) => ({
+export const passkeyCeremony = ({ domain, hosts, origins }: PasskeyPluginOptions) => ({
   /** The RP ID to ask for: `asked`, one of the app's hosts, or the passkey domain. */
   domainFor: (asked: string | undefined) => {
     const rpID = asked?.toLowerCase() ?? domain
@@ -66,12 +64,13 @@ export const passkeyCeremony = ({ domain, hosts, formerDomain, origins }: Passke
     if (type !== 'authentication') throw new APIError('BAD_REQUEST', PASSKEY_ERROR_CODES.CHALLENGE_NOT_FOUND)
     const stored = await adapter.findOne<StoredPasskey>({ model: 'passkey', where: [{ field: 'credentialID', value: response.id }] })
     if (!stored) throw new APIError('UNAUTHORIZED', PASSKEY_ERROR_CODES.PASSKEY_NOT_FOUND)
+    if (!stored.rpID) throw new APIError('UNAUTHORIZED', PASSKEY_ERROR_CODES.AUTHENTICATION_FAILED)
 
     const verification = await verifyAuthenticationResponse({
       response,
       expectedChallenge,
       expectedOrigin: origins,
-      expectedRPID: stored.rpID ?? formerDomain,
+      expectedRPID: stored.rpID,
       credential: { id: stored.credentialID, publicKey: decodeBase64(stored.publicKey), counter: stored.counter, ...(stored.transports && { transports: stored.transports.split(',') as never }) },
       requireUserVerification: userVerified,
     }).catch((error: unknown) => {

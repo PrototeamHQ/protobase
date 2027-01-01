@@ -5,7 +5,6 @@ import type { Step } from '../step'
 export const staffSignInIndexes: Step = {
   step: 2,
   name: 'staff_sign_in_indexes',
-  version: 13,
   title: 'The indexes that find staff sign-ins',
   tables: [],
   statements: ({ table }) => {

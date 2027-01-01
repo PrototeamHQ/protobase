@@ -9,7 +9,7 @@ const testDatabase = 'scripts/test-db/global-setup.ts'
 // Unit tests sit next to the code; tests that start a database, a subprocess or the network live in each package's
 // tests/, and the examples' in tests/examples. Everything in the mobile app's page-scripts folder ships in the app, so
 // their tests sit beside it, in packages/mobile/page-script-tests.
-const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/modules/*.test.ts', 'packages/mobile/page-script-tests/**/*.test.ts', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/shell-classes/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/shell-release/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/boundaries/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
+const unit = ['packages/*/src/**/*.test.{ts,tsx}', 'packages/modules/*.test.ts', 'packages/mobile/page-script-tests/**/*.test.ts', 'commitlint.branch.config.test.ts', 'scripts/release-speed/**/*.test.ts', 'scripts/db/**/*.test.ts', 'scripts/release-commits.test.ts', 'scripts/affected/**/*.test.ts', 'scripts/ci/**/*.test.ts', 'scripts/older-code/**/*.test.ts', 'scripts/release-lint/**/*.test.ts', 'scripts/config-schema/**/*.test.ts', 'scripts/shell-classes/**/*.test.ts', 'scripts/publish/**/*.test.ts', 'scripts/shell-release/**/*.test.ts', 'scripts/play-tests/**/*.test.ts', 'scripts/a11y-tree/**/*.test.ts', 'scripts/docs-agent-files/**/*.test.ts', 'scripts/boundaries/**/*.test.ts', 'scripts/plugin-network/**/*.test.ts', 'scripts/org-scope-lint/**/*.test.ts', 'scripts/google-recording/**/*.test.ts', 'scripts/apns-recording/**/*.test.ts', 'scripts/fcm-recording/**/*.test.ts', 'docs-examples/**/*.test.ts', 'tests/apps/*/{config,jobs,hooks,emails,seed,map}/**/*.test.ts']
 // Unit tests share one module registry per worker (`isolate: false`), which saves most of their time. These replace a
 // module with `vi.mock`, change a global, the environment or the console without always putting it back, or send the
 // process signals that a handler another file loaded would act on, so each runs in a registry of its own (project
@@ -30,6 +30,7 @@ const mocking = [
   'packages/cli/src/migration/migrate-command.test.ts',
   'packages/cli/src/mobile/build.test.ts',
   'packages/cli/src/mobile/child-process.test.ts',
+  'packages/cli/src/mobile/live-dev.test.ts',
   'packages/cli/src/mobile/run.test.ts',
   'packages/cli/src/project/examples-admin.test.ts',
   'packages/cli/src/project/project-admin.test.ts',
@@ -41,6 +42,7 @@ const mocking = [
   'packages/cli/src/supabase/functions/samples.test.ts',
   'packages/client/src/authorize-device.test.ts',
   'packages/client/src/sign-in-flows.test.ts',
+  'packages/documents/src/render/font-faces.test.ts',
   'packages/server/src/better-auth/authenticator.test.ts',
   'packages/server/src/bridges/tcp-bridge.test.ts',
   'packages/server/src/dropped-connections.test.ts',
@@ -62,8 +64,12 @@ const mocking = [
   'packages/ui/src/app/field-types/workflow-status/status-reason.test.ts',
   'packages/ui/src/app/field-types/workflow/use-layout.test.ts',
   'packages/ui/src/app/pages/action-href.test.ts',
+  'packages/ui/src/app/relation-scan.test.tsx',
+  'packages/ui/src/calls/use-call-session.test.tsx',
   'packages/ui/src/locale/load-texts.test.tsx',
   'packages/ui/src/people/use-members.test.ts',
+  'packages/ui/src/scan/code-reader.test.ts',
+  'packages/ui/src/scan/scan-dialog.test.tsx',
   'packages/workflows/src/run/runner.test.ts',
   'packages/ui/src/app/file-viewers/built-in-viewers.test.tsx',
   'packages/ui/src/app/pages/blocks/refresh-ends.test.tsx',

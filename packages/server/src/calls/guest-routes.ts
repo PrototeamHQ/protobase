@@ -1,5 +1,6 @@
 import { Hono, type Context, type ErrorHandler } from 'hono'
 import type { UpgradeWebSocket } from 'hono/ws'
+import { limitBody } from '../body-limit'
 import { socketAcceptor } from '../functions/accept-socket'
 import { allowedOrigin } from '../functions/upgrade-caller'
 import { forbidden, HttpProblem, notFound, unauthorized } from '../problem'
@@ -22,6 +23,9 @@ export type GuestRoutesInput = {
   onError: ErrorHandler
   report: (error: unknown) => void
 }
+
+// A link and a name, in bytes.
+const maxLobbyBodyBytes = 4096
 
 // Each answer is one guest's wait: no cache may keep it.
 const noStore = { 'Cache-Control': 'no-store' }
@@ -61,7 +65,7 @@ export const guestRoutes = ({ calls, limiter, addressOf, origins, upgradeWebSock
     return hash
   }
 
-  app.post('/lobby', async (c) => {
+  app.post('/lobby', limitBody(maxLobbyBodyBytes), async (c) => {
     const at = await open(c)
     const body = (await c.req.json().catch(() => undefined)) as { link?: unknown; name?: unknown } | undefined
     if (!(await limits.enter(at))) throw tooMany()

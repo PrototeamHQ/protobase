@@ -52,7 +52,6 @@ Guides:
 - When changing colors, corners or font → read [Theming an app](references/guides/theme-an-app.md)
 - When showing or editing a field your own way, by a format, choices or a frame element → read [Showing a field your own way](references/guides/field-type.md)
 - When drawing the cards of a list from blocks of your own → read [A custom record card](references/guides/record-card.md)
-- When an app that had a `protobase.ui.tsx` or loaded client plugins moves to config and server code → read [Moving off client code](references/guides/plugin-build.md)
 - When showing another Protobase app's records → read [Showing another app's records](references/guides/remote-resources.md)
 - When letting users save a list as Excel or CSV → read [Exporting a list](references/guides/export-a-list.md)
 - When importing records from a spreadsheet → read [Importing records from a spreadsheet](references/guides/import-records.md)

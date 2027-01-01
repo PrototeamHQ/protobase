@@ -12,8 +12,7 @@ const settings = ({ organizations }: Pick<StepInput, 'organizations'>): Organiza
   return organizations
 }
 
-// Whether the config names no default organization for a store whose organizations were on before, as one a Protobase
-// before 0.130 left, which had none: no organization is made, until the config names one (`missingDefault`).
+// Whether the config names no default organization for a store whose organizations were on before: none is made.
 const noDefault = (input: StepInput) => !input.organizations && !input.firstOn
 
 // The check that keeps the tokens' organization set while it is validated, named after their table.
@@ -33,7 +32,6 @@ const setCheckName = ({ table }: MigrationNames) => generatedName(`${table('pers
 export const defaultOrganization: Step = {
   step: 3,
   name: 'default_organization',
-  version: 18,
   title: 'The default organization, its members, and the organization of every personal access token',
   tables: [],
   check: (names, input) => {

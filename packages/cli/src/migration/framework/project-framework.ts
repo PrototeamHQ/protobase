@@ -14,6 +14,6 @@ import { readSnapshot } from '../snapshot/snapshot-file'
  */
 export const configFramework = async (config: MergedConfig, snapshotDir: string, url: string): Promise<FrameworkRun> => {
   const [snapshot, auth, modules] = await Promise.all([readSnapshot(snapshotDir), authTarget(config), configModules(config)])
-  const contractions: FrameworkTarget['contractions'] = (sections, dropped) => trialContractions(url, sections, dropped)
+  const contractions: FrameworkTarget['contractions'] = (sections) => trialContractions(url, sections)
   return { target: { snapshot, auth, modules, contractions }, protobaseVersion }
 }

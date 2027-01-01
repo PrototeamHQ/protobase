@@ -13,7 +13,7 @@ export const senderRows = (rows: MailSenderRow[] = []): MailSenderStore & { rows
       const found = rows.find((row) => row.connectionId === sender.connectionId && key(row.address) === key(sender.address))
       const typedAt = found?.removedAt && found.removedAt >= at ? new Date(found.removedAt.getTime() + 1) : at
       if (found) return { ...Object.assign(found, { typedAt, name: sender.name, signature: sender.signature }) }
-      const row: MailSenderRow = { id: `typed-${++made}`, ...sender, sharedAt: null, isDefault: false, createdAt: at, typedAt: at, listedAt: null, providerState: null, providerStateReadAt: null, removedAt: null }
+      const row: MailSenderRow = { id: `typed-${++made}`, ...sender, sharedAt: null, sharedOrganizationId: null, isDefault: false, createdAt: at, typedAt: at, listedAt: null, providerState: null, providerStateReadAt: null, removedAt: null }
       rows.push(row)
       return { ...row }
     },
@@ -23,7 +23,7 @@ export const senderRows = (rows: MailSenderRow[] = []): MailSenderStore & { rows
         const found = rows.find((row) => row.connectionId === connectionId && key(row.address) === key(address))
         if (found && found.providerStateReadAt && found.providerStateReadAt > readAt) continue
         if (found) Object.assign(found, evidence)
-        else rows.push({ id: `listed-${++made}`, userId, connectionId, address, name: null, sharedAt: null, signature: null, isDefault: false, createdAt: readAt, typedAt: null, removedAt: null, ...evidence })
+        else rows.push({ id: `listed-${++made}`, userId, connectionId, address, name: null, sharedAt: null, sharedOrganizationId: null, signature: null, isDefault: false, createdAt: readAt, typedAt: null, removedAt: null, ...evidence })
       }
       const keys = listed.map(({ address }) => key(address))
       for (const row of rows) {
@@ -39,13 +39,16 @@ export const senderRows = (rows: MailSenderRow[] = []): MailSenderStore & { rows
     clearDefault: async (userId) => {
       for (const row of rows) if (row.userId === userId) row.isDefault = false
     },
-    share: async (userId, id, at) => {
+    share: async (userId, id, at, organizationId = null) => {
       const found = own(userId, id)
-      return found && { ...Object.assign(found, { sharedAt: at && (found.sharedAt ?? at) }) }
+      if (!found) return
+      const org = at === null ? null : organizationId
+      const sharedAt = at === null ? null : found.sharedOrganizationId !== org ? at : (found.sharedAt ?? at)
+      return { ...Object.assign(found, { sharedAt, sharedOrganizationId: org }) }
     },
     remove: async (userId, id, at) => {
       const found = own(userId, id)
-      if (found) Object.assign(found, { removedAt: at, isDefault: false, sharedAt: null })
+      if (found) Object.assign(found, { removedAt: at, isDefault: false, sharedAt: null, sharedOrganizationId: null })
     },
   }
 }
@@ -55,6 +58,7 @@ export const typedRow = (row: Partial<MailSenderRow> & Pick<MailSenderRow, 'id' 
   connectionId: null,
   name: null,
   sharedAt: null,
+  sharedOrganizationId: null,
   signature: null,
   isDefault: false,
   createdAt: at,

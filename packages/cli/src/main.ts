@@ -8,7 +8,6 @@ import { defaultConnectionEnv, isConnectionString, resolveConnectionUrl } from '
 import { loadNearestEnvFile } from './dev/env'
 import { devServerOptions, runDevCommand } from './dev/command'
 import { devDevice } from './mobile/dev-device'
-import { placeholderSecretWarning } from './project/placeholder-secret'
 import { registerOrganizations } from './organizations/register'
 import { registerFiles } from './files/register'
 import { registerEject } from './eject/register'
@@ -30,8 +29,6 @@ import { checkProjectVersion } from './version/project-version'
 
 // Each command imports what it runs when it runs, so that --help and a command that needs little start fast.
 const out = (text: string) => process.stdout.write(text)
-
-const warn = (message: string | undefined) => message && process.stderr.write(`warning: ${message}\n`)
 
 const collect = (value: string, previous: string[]) => [...previous, value]
 
@@ -239,7 +236,6 @@ program
   .argument('<bundle>', 'the bundle folder, e.g. dist, or its dist/protobase.config.js')
   .action(async (bundle: string) => {
     loadNearestEnvFile(process.cwd())
-    warn(placeholderSecretWarning(process.env))
     // Under Bun the bundle gets the CLI's own host modules, as the runtime image gives them; under Node they resolve
     // from the node_modules next to the bundle.
     const { provideHostModules } = await import('./serve/host-modules')

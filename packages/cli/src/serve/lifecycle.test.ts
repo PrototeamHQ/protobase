@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { AppError } from '@protobase/server/internal/config'
 import { watchReplica } from '@protobase/server/internal/migrations'
 import type { Db } from '@protobase/query'
 import { servedConfig } from '../../tests/support/served-config'
@@ -19,5 +20,13 @@ describe('startServe', () => {
     await expect(startServe({ config: servedConfig({ authenticate: () => ({ user: { id: 1, roles: ['admin'] } }) }), env, openDb: () => ({ db }) })).rejects.toThrow('definitions unreadable')
     expect(replica.stop).toHaveBeenCalledTimes(1)
     expect(db.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to start on a placeholder or short secret before opening the database', async () => {
+    const openDb = vi.fn()
+    const start = (secret: string) => startServe({ config: servedConfig({ secret, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }) }), env, openDb })
+    await expect(start('change-me-generate-with-openssl-rand-base64-32')).rejects.toThrow(AppError)
+    await expect(start('too-short')).rejects.toThrow(/at least 32 bytes/)
+    expect(openDb).not.toHaveBeenCalled()
   })
 })

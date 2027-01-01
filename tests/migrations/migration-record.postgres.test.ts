@@ -11,12 +11,12 @@ import { frameworkSteps } from '../../packages/cli/src/migration/framework/frame
 import { applyMigrations } from '../../packages/cli/src/migration/apply-migrations'
 import { recordMigration, type MigrationWritten } from '../../packages/cli/src/migration/snapshot/run-migration'
 import { stepsText } from '../../packages/cli/src/migration/snapshot/project-fixture'
-import { readSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
+import { readSnapshot, writeSnapshot } from '../../packages/cli/src/migration/snapshot/snapshot-file'
 import postgres from 'postgres'
 import { f, resource, type ResourceModel } from '@protobase/schema'
 import { type AdminAuth, type ModuleApp } from '../../packages/server/src/index'
 import { mailFeedbackResource } from '../../packages/server/src/internal'
-import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, querySchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from '../../packages/server/src/internal/migrations'
+import { callsSchemaSql, captureSchemaSql, channelSendsSchemaSql, commentsSchemaSql, computedSchemaSql, derivedSchemaSql, userTablesSchemaSql, jobsSchemaSql, limitsSchemaSql, mailFeedbackSchemaSql, neededModules, notificationsSchemaSql, realtimeBroadcastsSchemaSql, realtimeRelaySchemaSql, relaySchemaSql, statusSchemaSql, unsubscribesSchemaSql, webhooksSchemaSql, workflowsSchemaSql } from '../../packages/server/src/internal/migrations'
 import { createAuth, modelHash, noInput, plainStoreDb, recordTable, runtimeModel, schemaModules, storeNames, storeNamesList, type ModuleTargets, type RecordModel } from '../../packages/server/src/internal'
 import { moduleDifference } from '../../packages/server/src/schema-modules/module-difference'
 import { functionsVersion } from '../../packages/server/src/jobs/functions-sql'
@@ -454,46 +454,25 @@ ${limitsSchemaSql()}`)
     await rm(second.project, { recursive: true, force: true })
   })
 
-  it("writes the query role on a fresh database after the auth store's steps, baselines one an earlier migration made, and writes only the grants of a resource added", async () => {
-    const queries = (models: ResourceModel[]): Partial<ModuleApp> => ({ models, readOnlyQueries: true })
-    const fresh = await openPostgresDatabase('empty')
-    const freshAuth = authOn(fresh)
-    const freshProject = await mkdtemp(path.join(tmpdir(), 'protobase-migration-record-'))
-    await fresh.exec(tables)
-    const written = await migrateApp(freshProject, freshAuth, queries([notes.toModel()]), 'fresh-id')
-    expect(stepsText(written)).toContain('-- The role read-only queries run as')
-    await written.apply(fresh)
-    expect(await appliedOrder(fresh)).toEqual(['fresh-id'])
-    await expect(check(freshAuth, featureModules(freshAuth, queries([notes.toModel()])))).resolves.toBeUndefined()
-    await rm(freshProject, { recursive: true, force: true })
-
+  it('migrates and starts a project whose snapshot and database hold a module only an earlier version had, and a fresh database from it', async () => {
     const database = await openPostgresDatabase('empty')
     const { auth, project } = await migratedByThisVersion(database, true)
-    await expect(check(auth, featureModules(auth, queries([notes.toModel()])))).rejects.toThrow("the database lacks the query role of read-only queries, which this version needs at step 1 (role)")
-    // What the migration of the version before wrote, which wrote the same statements (`written-before-steps.test.ts`), and the limits schema of sign-in.
-    await database.exec(`${tables}\n${querySchemaSql([notes.toModel()], auth)}\n${limitsSchemaSql()}`)
-    const modules = featureModules(auth, queries([notes.toModel()]))
-    const baseline = await writeBaseline({ projectDir: project, dir: path.join(project, 'db/migrations'), auth: { names: storeNames(auth), organizationsOn: false, organizations: undefined }, modules, url: database.url, protobaseVersion: '1.0.0', newId: () => 'baseline-id' })
-    const text = await readFile(baseline, 'utf8')
-    expect(text).toContain("-- The role read-only queries run as, which reads only the resources' tables: at step 1 (role), its runner at version 1, its grants of notes.")
-    await database.exec(text)
-    expect((await migrateApp(project, auth, queries([notes.toModel()]), 'nothing', database)).snapshot).toBeUndefined()
-    await expect(check(auth, modules)).resolves.toBeUndefined()
+    const removed = { lastStep: 1, replaceables: { runner: 1 }, resources: { grants: { notes: { version: 1, digest: '0123456789abcdef', table: { name: 'notes' } } } } }
+    const snapshot = (await readSnapshot(project))!
+    const model = { ...snapshot.model, modules: { ...snapshot.model.modules, query: removed } }
+    await writeSnapshot(project, { ...snapshot, model, modelHash: modelHash(model) })
+    await sql`update migrations.history set model = ${JSON.stringify(model)}::jsonb, model_hash = ${modelHash(model)}`.execute(database.db)
 
-    const both = queries([notes.toModel(), refunds.toModel()])
-    await expect(check(auth, featureModules(auth, both))).rejects.toThrow("the query role of read-only queries lacks its grants of refunds")
-    const added = await migrateApp(project, auth, both, 'added-id', database)
-    expect(added.text).toContain('-- The grants of the query role of refunds.')
-    expect(added.text).not.toContain('of notes.')
-    expect(added.text).not.toContain('create schema if not exists query')
-    expect(added.text).not.toContain('run_read_only')
-    await added.apply(database)
-    await expect(check(auth, featureModules(auth, both))).resolves.toBeUndefined()
-    const role = sql.raw("left(current_database(), 57) || '_query'")
-    const reads = await sql<{ refunds: boolean }>`select has_table_privilege(${role}, 'refunds', 'select') as refunds`.execute(database.db)
-    expect(reads.rows).toEqual([{ refunds: true }])
+    const next = await migrateApp(project, auth, { assistant: true }, 'assistant-id', database)
+    expect(next.text).toContain('assistant')
+    expect(next.text).not.toContain('query role')
+    await next.apply(database)
+    await expect(check(auth, featureModules(auth, { assistant: true }))).resolves.toBeUndefined()
+
+    const fresh = await openPostgresDatabase('empty')
+    const freshAuth = authOn(fresh)
+    await recorded(project, freshAuth, featureModules(freshAuth, { assistant: true }), next).apply(fresh)
+    await expect(check(freshAuth, featureModules(freshAuth, { assistant: true }))).resolves.toBeUndefined()
     await rm(project, { recursive: true, force: true })
-    // Roles belong to the whole server, so each database's query role goes with it.
-    for (const one of [fresh, database]) await one.exec(`do $$ begin execute format('drop owned by %I', left(current_database(), 57) || '_query'); execute format('drop role %I', left(current_database(), 57) || '_query'); end $$`)
   })
 })
