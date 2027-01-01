@@ -270,6 +270,9 @@
   "(hooks)": {
     "(hooks)#1": [
       {"sql":"\n      create table listings (id integer primary key, for_sale boolean not null, for_rent boolean not null, status text not null, published_at timestamptz not null, city text not null);\n      insert into listings select i, i % 10 < 4, i % 10 between 4 and 5, (array['available', 'sold'])[1 + i % 2], timestamptz '2026-01-01+00' + i * interval '1 minute', 'city-' || i % 50\n        from generate_series(1, 15000) i;\n      create index listings_sale_idx on listings (for_sale, status, published_at desc);\n      create index listings_rent_idx on listings (for_rent, status, published_at desc);\n      analyze listings;\n    ","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":15000,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"ANALYZE","rowCount":null,"columns":[],"rows":[]}]}
+    ],
+    "(hooks)#2": [
+      {"sql":"create table notes (id integer primary key, organization_id integer not null, body text not null); insert into notes values (1, 1, 'hello');","result":[{"command":"CREATE","rowCount":null,"columns":[],"rows":[]},{"command":"INSERT","rowCount":1,"columns":[],"rows":[]}]}
     ]
   },
   "scan guard on a broad filter that an index serves > lists them without raising any limit, with an exact count": {
@@ -316,6 +319,23 @@
       ]}},
       {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"listings\" as \"t\" where \"t\".\"id\" > $1","params":["0"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"listings\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 298.50,\n      \"Plan Rows\": 15000,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"(t.id > 0)\"\n    }\n  }\n]"]]}},
       {"sql":"select count(*)::text as \"n\" from (select 1 as \"one\" from \"listings\" as \"t\" where \"t\".\"id\" > $1 limit $2) as \"found\"","params":["0","10001"],"result":{"command":"SELECT","rowCount":1,"columns":[["n",25]],"rows":[["10001"]]}},
+      {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
+    ]
+  },
+  "scan guard on a tenant resource > refuses a list when no index leads with the tenant, and passes once one does": {
+    "(hooks)#2": [
+      {"sql":"select relkind from pg_class where oid = to_regclass($1)","params":["\"notes\""],"result":{"command":"SELECT","rowCount":1,"columns":[["relkind",18]],"rows":[["r"]]}},
+      {"sql":"\n    select ic.relname as name, am.amname as method, (i.indpred is not null) as partial, a.attname::text as column,\n      pg_get_indexdef(i.indexrelid, k.ord::int, true) as definition, oc.opcname::text as opclass\n    from pg_index i\n    join pg_class ic on ic.oid = i.indexrelid\n    join pg_am am on am.oid = ic.relam\n    cross join lateral unnest(i.indkey::int2[], i.indclass::oid[]) with ordinality k(attnum, opclass, ord)\n    left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum and k.attnum > 0\n    join pg_opclass oc on oc.oid = k.opclass\n    where i.indrelid = to_regclass($1) and i.indisvalid and i.indisready and k.ord <= i.indnkeyatts\n    order by ic.relname, k.ord\n  ","params":["\"notes\""],"result":{"command":"SELECT","rowCount":1,"columns":[["name",19],["method",19],["partial",16],["column",25],["definition",25],["opclass",25]],"rows":[["notes_pkey","btree","f","id","id","int4_ops"]]}},
+      {"sql":"create index notes_org_idx on notes (organization_id)","result":{"command":"CREATE","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select relkind from pg_class where oid = to_regclass($1)","params":["\"notes\""],"result":{"command":"SELECT","rowCount":1,"columns":[["relkind",18]],"rows":[["r"]]}},
+      {"sql":"\n    select ic.relname as name, am.amname as method, (i.indpred is not null) as partial, a.attname::text as column,\n      pg_get_indexdef(i.indexrelid, k.ord::int, true) as definition, oc.opcname::text as opclass\n    from pg_index i\n    join pg_class ic on ic.oid = i.indexrelid\n    join pg_am am on am.oid = ic.relam\n    cross join lateral unnest(i.indkey::int2[], i.indclass::oid[]) with ordinality k(attnum, opclass, ord)\n    left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum and k.attnum > 0\n    join pg_opclass oc on oc.oid = k.opclass\n    where i.indrelid = to_regclass($1) and i.indisvalid and i.indisready and k.ord <= i.indnkeyatts\n    order by ic.relname, k.ord\n  ","params":["\"notes\""],"result":{"command":"SELECT","rowCount":2,"columns":[["name",19],["method",19],["partial",16],["column",25],["definition",25],["opclass",25]],"rows":[
+        ["notes_org_idx","btree","f","organization_id","organization_id","int4_ops"],
+        ["notes_pkey","btree","f","id","id","int4_ops"]
+      ]}},
+      {"sql":"start transaction read only","result":{"command":"START","rowCount":null,"columns":[],"rows":[]}},
+      {"sql":"select set_config($1, $2, true)","params":["statement_timeout","1000"],"result":{"command":"SELECT","rowCount":1,"columns":[["set_config",25]],"rows":[["1s"]]}},
+      {"sql":"select \"t\".\"id\" as \"id\", \"t\".\"organization_id\" as \"organization_id\", \"t\".\"body\" as \"body\", \"t\".\"id\"::text as \"__pb_key0\" from \"notes\" as \"t\" where \"t\".\"organization_id\" = $1 order by \"t\".\"id\" asc limit $2","params":["1","51"],"result":{"command":"SELECT","rowCount":1,"columns":[["id",23],["organization_id",23],["body",25],["__pb_key0",25]],"rows":[["1","1","hello","1"]]}},
+      {"sql":"EXPLAIN (VERBOSE, FORMAT JSON) select 1 as \"one\" from \"notes\" as \"t\" where \"t\".\"organization_id\" = $1","params":["1"],"result":{"command":"EXPLAIN","rowCount":null,"columns":[["QUERY PLAN",114]],"rows":[["[\n  {\n    \"Plan\": {\n      \"Node Type\": \"Seq Scan\",\n      \"Parallel Aware\": false,\n      \"Async Capable\": false,\n      \"Relation Name\": \"notes\",\n      \"Schema\": \"public\",\n      \"Alias\": \"t\",\n      \"Startup Cost\": 0.00,\n      \"Total Cost\": 1.01,\n      \"Plan Rows\": 1,\n      \"Plan Width\": 4,\n      \"Disabled\": false,\n      \"Output\": [\"1\"],\n      \"Filter\": \"(t.organization_id = 1)\"\n    }\n  }\n]"]]}},
       {"sql":"commit","result":{"command":"COMMIT","rowCount":null,"columns":[],"rows":[]}}
     ]
   }

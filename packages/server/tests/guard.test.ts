@@ -156,6 +156,6 @@ describe('scan guard on a tenant resource', () => {
     await pg.exec('create index notes_org_idx on notes (organization_id)')
     const allowed = await serve().request('/api/v1/notes', { headers: as(1) })
     expect(allowed.status).toBe(200)
-    expect((await allowed.json()).items).toEqual([{ id: 1, organization_id: 1, body: 'hello', etag: expect.any(String) }])
+    expect((await allowed.json()).items).toEqual([{ id: 1, organization_id: 1, body: 'hello', etag: expect.any(String), permissions: { update: true, delete: true } }])
   })
 })
