@@ -29,22 +29,22 @@ type SaveSearchInput = {
  */
 export const useSaveSearchActions = ({ model, view, search, filter, chips }: SaveSearchInput): { actions: ListAction[]; dialogs?: ReactNode } => {
   const state = useSaveSearch(search, filter)
-  // What is asked, about the filter it was asked for: another filter closes it
-  const [asked, setAsked] = useState<{ filter: string } & ({ kind: 'sign-in' | 'update' } | { kind: 'name'; title: string })>()
-  const asking = asked?.filter === filter ? asked : undefined
-  const close = () => setAsked(undefined)
+  // What is asked, about the filter it was asked for; another filter drops it, so going back does not ask again
+  const [asking, setAsking] = useState<{ filter: string } & ({ kind: 'sign-in' | 'update' } | { kind: 'name'; title: string })>()
+  const close = () => setAsking(undefined)
+  if (asking && asking.filter !== filter) close()
   if (!search || !state.mode) return { actions: [] }
   const label = search.label ?? text('saveSearch')
   if (state.mode === 'sign-in') {
     return {
-      actions: [{ name: label, icon: Bookmark, opensDialog: true, onRun: () => setAsked({ kind: 'sign-in', filter }) }],
+      actions: [{ name: label, icon: Bookmark, opensDialog: true, onRun: () => setAsking({ kind: 'sign-in', filter }) }],
       dialogs: <SignInPrompt as="dialog" prompt={state.prompt!} open={asking?.kind === 'sign-in'} onClose={close} />,
     }
   }
 
   // A new search is named in a dialog titled `title`, or saved at once when searches have no name
   const saveNew = (title: string) => {
-    if (state.naming) return setAsked({ kind: 'name', title, filter })
+    if (state.naming) return setAsking({ kind: 'name', title, filter })
     close()
     state.saveNew(null)
   }
@@ -66,7 +66,7 @@ export const useSaveSearchActions = ({ model, view, search, filter, chips }: Sav
     const saveNewLabel = text('saveAsNew', { noun: state.noun })
     return {
       actions: [
-        { name: text('updateName', { name: opened.name ?? state.noun }), icon: RefreshCw, truncated: true, opensDialog: true, running, onRun: () => setAsked({ kind: 'update', filter }) },
+        { name: text('updateName', { name: opened.name ?? state.noun }), icon: RefreshCw, truncated: true, opensDialog: true, running, onRun: () => setAsking({ kind: 'update', filter }) },
         { name: saveNewLabel, icon: BookmarkPlus, opensDialog: state.naming !== undefined, running, onRun: () => saveNew(saveNewLabel) },
       ],
       dialogs: (

@@ -153,7 +153,7 @@ export const useListPageState = ({ model, address, scope, heading, placed }: Lis
   ]
   const shownHeading = heading ?? { title: plural, ...(view?.help !== undefined && { subtitle: view.help }) }
   const titleInBar = useTitleInBar(shownHeading.title)
-  const displaySwitch: ListPageValue['displaySwitch'] = ({ menu, touch }) => !handSorting && <DisplaySwitch view={view} choices={listDisplayChoices(model, view, xs)} value={display?.name ?? tableDisplay} onChange={(name) => set({ display: name })} menu={menu} {...(touch && { menuClassName: 'min-h-11' })} />
+  const displaySwitch: ListPageValue['displaySwitch'] = ({ menu, touch }) => !handSorting && <DisplaySwitch view={view} choices={listDisplayChoices(model, view, xs)} value={display?.name ?? tableDisplay} onChange={(name) => set({ display: name })} menu={menu} touch={touch} />
   const chart =
     view?.chart &&
     !handSorting &&

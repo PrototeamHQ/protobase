@@ -18,7 +18,7 @@ export type ListPageValue = {
   /** The dialogs of the page's actions, drawn by the root. */
   dialogs: ReactNode
   heading: { title: string; subtitle?: string }
-  /** The switch between the table and the view's displays, as buttons or a `menu`, whose button `touch` makes a phone's size. */
+  /** The switch between the table and the view's displays, as buttons or a `menu`, whose button `touch` fits into a phone's row of buttons. */
   displaySwitch: (look: { menu: boolean; touch?: boolean }) => ReactNode
   /** The header's actions the caller may use, before `create`, which adds a record. */
   actions: ListAction[]

@@ -13,12 +13,12 @@ const icons: Record<string, LucideIcon> = { table: Table2, cards: LayoutGrid, ka
 
 /**
  * The list page's switch between the table and the view's displays, or `choices`, as buttons or, on a phone, as a menu,
- * whose button `menuClassName` goes on; nothing for a list with only its table.
+ * whose button `touch` fits into a phone's row of buttons; nothing for a list with only its table.
  */
-export const DisplaySwitch = ({ view, value, onChange, menu = false, menuClassName, choices = displayChoices(view) }: { view: ViewModel | undefined; value: string; onChange: (display: string) => void; menu?: boolean; menuClassName?: string; choices?: DisplayChoice[] }) => {
+export const DisplaySwitch = ({ view, value, onChange, menu = false, touch, choices = displayChoices(view) }: { view: ViewModel | undefined; value: string; onChange: (display: string) => void; menu?: boolean; touch?: boolean; choices?: DisplayChoice[] }) => {
   if (choices.length < 2) return null
   const options = choices.map((choice) => ({ value: choice.name, label: choice.label, icon: choice.icon === undefined ? undefined : icons[choice.icon] }))
-  if (menu) return <MenuSelect label={text('display')} value={value} onChange={onChange} options={options} className={menuClassName} />
+  if (menu) return <MenuSelect label={text('display')} value={value} onChange={onChange} options={options} touch={touch} />
   return <Segmented label={text('display')} size="md" value={value} onChange={onChange} options={options} />
 }
 

@@ -41,8 +41,9 @@ div | block
                 div .relative shrink-0 | block relative
                   button .inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-background px-2.5 text-body font-medium shadow-sm transition-colors hover:bg-muted pointer-coarse:h-11 min-h-11 | inline-flex row nowrap center normal
                     svg .lucide lucide-list size-3.5 | block
+                    span .max-w-[max(2.75rem,calc(100vw-17.25rem))] truncate | block
                     svg .lucide lucide-chevron-down size-3.5 text-muted-foreground | block
-                button .inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default bg-background text-foreground border border-border-strong hover:bg-muted shadow-sm h-8 px-3 text-body gap-2 min-h-11 min-w-11 | flex row nowrap center center
+                button .inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default bg-background text-foreground border border-border-strong hover:bg-muted shadow-sm h-8 px-3 text-body gap-2 min-h-11 min-w-11 relative | flex row nowrap center center relative
                   svg .lucide lucide-sliders-horizontal size-4 | block
                 div .flex min-w-11 flex-1 items-center gap-2 | flex row nowrap center normal
                   button .inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default bg-background text-foreground border border-border-strong hover:bg-muted shadow-sm h-8 px-3 text-body gap-2 min-h-11 min-w-11 | flex row nowrap center center

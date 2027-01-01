@@ -4,6 +4,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession } from '@protobase/client'
 import { f, resource, view } from '@protobase/schema'
 import { App } from '../app'
+import { overview } from '../pages/guide/sales-steps/step-4'
+import { salesResources, salesRows, salesViews } from '../pages/guide/sales-domain'
 import { fakeApi } from '../testing/fake-api'
 
 const meta = { title: 'List page/Title in the top bar', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -18,7 +20,7 @@ const tickets = resource('tickets')
   .position((r) => r.position)
   .search((r) => [r.title])
 
-const Tickets = ({ tabs = false }: { tabs?: boolean }) => {
+const Tickets = ({ tabs = false, cards = 'Cards', at = '/tickets' }: { tabs?: boolean; cards?: string; at?: string }) => {
   const [api] = useState(() =>
     fakeApi({
       resources: [tickets.toModel()],
@@ -26,7 +28,7 @@ const Tickets = ({ tabs = false }: { tabs?: boolean }) => {
         view<typeof tickets>('tickets')
           .names({ singular: 'Ticket', plural: 'Tickets' })
           .title((r) => r.title)
-          .list((r, d) => ({ columns: [r.title, r.state], displays: [d.cards({ title: r.title }, { label: 'Cards' })] }))
+          .list((r, d) => ({ columns: [r.title, r.state], displays: [d.cards({ title: r.title }, { label: cards })] }))
           .filters((r, w) => [w.facets(r.state)])
           .toModel(tickets.toModel()),
       ],
@@ -41,7 +43,7 @@ const Tickets = ({ tabs = false }: { tabs?: boolean }) => {
   )
   return (
     <div className="h-screen">
-      <App client={api.client} auth={session} initialUrl="/tickets" workspace="Repairs" />
+      <App client={api.client} auth={session} initialUrl={at} workspace="Repairs" />
     </div>
   )
 }
@@ -81,6 +83,69 @@ export const OnAPhoneChecks: StoryObj = {
     expect(menu.getByRole('menuitem', { name: 'Export' })).toBeVisible()
     await userEvent.click(menu.getByRole('menuitem', { name: 'Import' }))
     expect(await within(document.body).findByRole('dialog', { name: /import/i })).toBeVisible()
+  },
+}
+
+/** A long display name is cut off, and the number of active filters sits on the button's corner, so the row stays one row. */
+export const LongNameChecks: StoryObj = {
+  name: 'A long display name on a phone (checks)',
+  tags: ['play', 'phone', '!dev'],
+  render: () => <Tickets cards="Cards per neighbourhood and street" at={`/tickets?filter=${encodeURIComponent('state = "open"')}`} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await heading(canvasElement)
+    const display = canvas.getByRole('button', { name: 'Display: Cards per neighbourhood and street' })
+    const filters = canvas.getByRole('button', { name: 'Filters (1)' })
+    const create = canvas.getByRole('link', { name: 'New ticket' })
+    for (const button of [filters, canvas.getByRole('button', { name: 'Actions' }), create]) {
+      expect(middle(button)).toBeCloseTo(middle(display), 0)
+      expect(button.getBoundingClientRect().width).toBeCloseTo(filters.getBoundingClientRect().width, 0)
+    }
+    expect(create.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth)
+  },
+}
+
+/** As the row gets wider the menu's actions become buttons, and go back into the menu as it gets narrower. */
+export const ResizedChecks: StoryObj = {
+  name: 'Resized on a phone (checks)',
+  tags: ['play', 'phone', '!dev'],
+  render: () => <Tickets />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await heading(canvasElement)
+    const names = ['Reorder', 'Import', 'Export']
+    const buttons = () => names.filter((name) => canvas.queryByRole('button', { name }))
+    const row = canvas.getByRole('button', { name: 'Filters' }).parentElement!
+    const narrow = buttons()
+    expect(narrow.length).toBeLessThan(names.length)
+    row.style.width = '40rem'
+    await waitFor(() => expect(buttons()).toEqual(names))
+    expect(canvas.queryByRole('button', { name: 'Actions' })).toBeNull()
+    row.style.width = ''
+    await waitFor(() => expect(buttons()).toEqual(narrow))
+    expect(canvas.getByRole('button', { name: 'Actions' })).toBeVisible()
+  },
+}
+
+const ComposedPage = () => {
+  const [api] = useState(() => fakeApi({ resources: salesResources, views: salesViews, pages: [overview.toModel()], rows: salesRows }))
+  return (
+    <div className="h-screen">
+      <App client={api.client} auth={session} initialUrl="/overview" workspace="Sales" />
+    </div>
+  )
+}
+
+/** A composed page is the app's own, so it keeps its heading though the bar shows the same title. */
+export const ComposedPageChecks: StoryObj = {
+  name: 'A composed page on a phone (checks)',
+  tags: ['play', 'phone', '!dev'],
+  render: () => <ComposedPage />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('heading', { level: 1, name: 'Sales overview' })).not.toHaveClass('sr-only')
+    expect(within(canvas.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Sales overview')).toBeVisible()
   },
 }
 

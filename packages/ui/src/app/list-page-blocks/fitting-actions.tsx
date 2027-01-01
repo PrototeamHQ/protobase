@@ -1,3 +1,4 @@
+import { MoreVertical } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../../primitives/button'
@@ -24,7 +25,7 @@ export const FittingActions = ({ actions }: { actions: ListAction[] }) => {
   return (
     <div ref={row} className="flex min-w-11 flex-1 items-center gap-2">
       {actions.slice(0, shown).map((action) => <ListActionButton key={action.name} action={action} iconOnly touch />)}
-      <ActionMenu actions={actions.slice(shown)} className={cn(buttonClass(), touchButton)} />
+      <ActionMenu actions={actions.slice(shown)} icon={<MoreVertical className="size-4" />} className={cn(buttonClass(), touchButton)} />
     </div>
   )
 }
