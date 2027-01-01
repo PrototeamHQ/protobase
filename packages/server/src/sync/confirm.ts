@@ -2,6 +2,8 @@ import { sql } from 'kysely'
 import type { Db } from '@protobase/query'
 import { actAs } from './acting'
 import { onTheWay } from './put-back'
+import { SourceError } from './source-error'
+import { sourceKeys } from './source-keys'
 import { answered } from './source-state'
 import { logging } from './sync-log'
 import { keysOf, keyValue, type Synced } from './synced'
@@ -12,7 +14,10 @@ type Taken = { key: string; fields: readonly string[]; created?: string }
 
 // Gives the record its id in the source. A poll may have brought the same one in while it was made, which goes. Any other
 // record that has the id was here before, so the source made none: neither is touched, and it answers false.
-const giveId = async (trx: Db, synced: Synced, changes: string, key: string, created: string) => {
+const giveId = async (trx: Db, synced: Synced, changes: string, key: string, given: string) => {
+  const { keys, problems: [unfit] } = await sourceKeys(trx, synced, [given])
+  if (unfit) throw new SourceError('refused', `The id of the new record cannot be kept here: ${unfit.problem}`)
+  const created = keys.get(given)!
   const [table, own, remote] = [synced.table, sql.id(synced.key), sql.id(synced.remote)]
   await actAs(trx, synced, changes)
   const { rows: [other] } = await sql<{ key: string; brought: boolean }>`select t.${own}::text as key, exists (select 1 from "sync"."creations" c where c."resource" = ${synced.name} and c."key" = ${key} and ${created} = any(c."brought")) as brought

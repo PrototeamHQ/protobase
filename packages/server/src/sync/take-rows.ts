@@ -11,7 +11,7 @@ import { settlePending } from './settle-pending'
 import { sourceKeys } from './source-keys'
 import { logging } from './sync-log'
 import { field, keysOf, type Synced } from './synced'
-import { insertRows, updateRows, writeEach, type Problem } from './write-rows'
+import { insertRows, readAsColumns, updateRows, writeEach, type Problem } from './write-rows'
 
 /** What taking a page needs of the app: `changes` is the schema of the change capture, and `people` who changed the rows. */
 export type Taking = { registry: Registry; changes: string; people: People }
@@ -80,9 +80,12 @@ export const takeChanged = async (trx: Db, synced: Synced, taking: Taking, given
   const keys = [...rows.map((row) => row.key), ...problems.map((one) => one.remote_key)]
   if (keys.length === 0) return
   const unfit = await matchRelations(trx, synced, taking.registry, rows)
-  const fitting = without(rows, unfit)
-  if (synced.pushed.length > 0) await settlePending(trx, synced, fitting, requestedAt)
-  const refused = await writeAs(trx, synced, taking, fitting, async (some) => {
+  if (synced.pushed.length > 0) {
+    // Ours is compared with values of the columns, so a row that has one that is none is left out of that first.
+    unfit.push(...(await writeEach(trx, without(rows, unfit), (some) => readAsColumns(trx, synced, some))))
+    await settlePending(trx, synced, without(rows, unfit), requestedAt)
+  }
+  const refused = await writeAs(trx, synced, taking, without(rows, unfit), async (some) => {
     await restoreRows(trx, synced, some.map((row) => row.key))
     await updateRows(trx, synced, some)
     await insertRows(trx, synced, some)
