@@ -21,7 +21,7 @@ export const failedRowsCsv = (headers: string[], rows: FailedRow[]) => {
   const lines = [...rows]
     .sort((a, b) => a.line - b.line)
     .map((row) => [...headers.map((_, column) => cellText(row.cells[column] ?? null)), String(row.line), row.problems.join('; ')])
-  const guarded = [...headers, ...lines.flat()].some(takesApostrophe)
+  const guarded = [headers, ...lines].some((fields) => fields.some(takesApostrophe))
   const added = guarded ? [message('line'), message('problemsGuarded')].map((header) => `${header}${guardMark}`) : [message('line'), message('problems')]
   const columns = [...headers, ...added]
   const field = (text: string) => csvField(takesApostrophe(text) ? `'${text}` : text)
