@@ -1,4 +1,4 @@
-import { recordText, type RecordAddress } from '@protobase/schema'
+import { recordText } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { anyVersion } from '../etag'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
@@ -15,6 +15,7 @@ import type { ServedForm } from './check-forms'
 import { findAbout, type FormSubject } from './list-forms'
 import { changesAnswers, keptBy, mayReopen, savedAs } from './may-reopen'
 import { statusValue } from './sourced-form'
+import { toldSubjects } from './told-subjects'
 import { uploadAnswer } from './upload-answer'
 
 type Sourced = NonNullable<ServedForm['sourced']>
@@ -28,8 +29,9 @@ const unreadAnswers = () => forbidden('access-denied', 'You may not change this 
 // The files of its answers as its reader gets them, each with its link, by question
 const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) => {
   const questions = Object.entries(files?.keys ?? {})
-  const entry = files && deps.registry.find(files.resource)
-  if (!entry || questions.length === 0) return {}
+  if (!files || questions.length === 0) return {}
+  const entry = deps.registry.find(files.resource)
+  if (!entry) throw unreadAnswers()
   const key = entry.model.primaryKey[0]!
   const { body } = await listRecords(deps, entry, session, { filter: questions.map(([, of]) => `${key} = ${JSON.stringify(of)}`).join(' OR '), fields: `${key},${files.field}`, page_size: String(questions.length) })
   const found = new Map((body.items as Row[]).map((record) => [String(record[key]), record[files.field]]))
@@ -66,18 +68,6 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   return read
 }
 
-// The records it is about that its links tell this person of; all of them where the app keeps no links
-const toldSubjects = async (deps: Deps, sourced: Sourced, session: Session) => {
-  const { links } = sourced
-  if (!links) return subjectsOf(sourced)
-  const linked = subjectsOf(sourced).flatMap((subject): Array<{ subject: RecordAddress; link: RecordAddress }> => {
-    const key = links.keys[recordText(subject)]
-    return key === undefined ? [] : [{ subject, link: { resource: links.resource, key } }]
-  })
-  const readable = await readableRecords(deps.db, deps, session, linked.map(({ link }) => link))
-  return linked.filter(({ link }) => readable.has(recordText(link))).map(({ subject }) => subject)
-}
-
 /**
  * A filled-in form as the page opens it again, for someone who may change it, with the record it is about. `deps` reads
  * one snapshot, the one `saved` was found in, so its ETag, its answers and their files are of one version.
@@ -87,7 +77,8 @@ export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { record, etag } = await readToChange(deps, saved)
   const { answers, status } = sourced.creates
   const about: FormSubject[] = []
-  for (const subject of await toldSubjects(deps, sourced, session)) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
+  const [told = []] = await toldSubjects(deps, session, [{ ...sourced, about: subjectsOf(sourced) }])
+  for (const subject of told) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
   const draft = status !== undefined && record[status.field] === status.draft
   return {
     ...(about[0] && { about: about[0] }),

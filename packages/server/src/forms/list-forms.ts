@@ -8,6 +8,7 @@ import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
 import { openableDrafts } from './openable-drafts'
 import type { FormsRuntime } from './runtime'
+import { withToldDrafts } from './told-subjects'
 
 /** A record someone may read, with what to call it. */
 export type FormSubject = NonNullable<Awaited<ReturnType<typeof findAbout>>>
@@ -35,7 +36,8 @@ export const listForms = async (deps: Deps, { forms, source }: FormPlaces, sessi
   const asked = { ...(session.tenant !== undefined && { tenant: session.tenant }), ...(record && { about: record.resource, key: record.key }), user: String(session.user.id) }
   const found = (source?.list && (await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => source.list!(trx, asked)))) ?? []
   // A template of the config opens at its name instead
-  const listed = found.filter(({ name }) => !forms.has(name))
+  const named = found.filter(({ name }) => !forms.has(name))
+  const listed = record ? await withToldDrafts(deps, session, named, record) : named
   const operations = new Map<string, ResolvedAccess['operations']>()
   for (const resource of new Set(listed.map(({ creates }) => creates))) {
     const entry = deps.registry.find(resource)

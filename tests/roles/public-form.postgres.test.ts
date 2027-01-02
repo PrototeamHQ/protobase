@@ -84,7 +84,8 @@ const deskForms = formSource({
 // The source of another app on these tables, whose forms are opened again and finished later
 const surveys = formSource({
   reopens: true,
-  find: async (_, { name }) => name === 'survey' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } } } : undefined,
+  // The second names a resource for its files that the app does not have
+  find: async (_, { name, submission }) => name === 'survey' || name === 'album' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } }, ...(name === 'album' && { files: { resource: 'photos', field: 'file', keys: submission === undefined ? {} as Record<string, string> : { caller: '1' } } }) } : undefined,
   list: async (trx) => (await sql<{ key: string }>`select id::text as key from call_notes where state = 'draft'`.execute(trx)).rows
     .map(({ key }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', answers: 'answers', status: 'state' } })),
 })
@@ -226,6 +227,16 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const again = await ask('survey', 'admin', json({ values: { caller: 'Flo' }, draft: true }, { ...as(undefined, 'admin'), 'if-match': sent.etag }))
     expect([again.status, ((await again.json()) as { detail: string }).detail]).toEqual([422, 'A form that was sent is no draft again'])
     expect((await sql`delete from call_notes returning answers, state`.execute(db)).rows).toEqual([{ answers: { caller: 'Eve' }, state: 'sent' }])
+  })
+
+  it('opens and saves none whose files cannot be found, and keeps its answers', async () => {
+    const { rows: [{ id }] } = (await sql`insert into call_notes (answers, state) values ('{"caller": "Dee"}', 'sent') returning id`.execute(db)) as { rows: [{ id: number }] }
+    const admin = as(undefined, 'admin')
+    const { submission } = (await (await surveyApp.request(`/api/forms/survey?submission=${id}`, { headers: admin })).json()) as { submission: { etag: string } }
+    const at = `/api/forms/album?submission=${id}`
+    expect((await surveyApp.request(at, { headers: admin })).status).toBe(403)
+    expect((await surveyApp.request(at, json({ values: { caller: 'Eve' } }, { ...admin, 'if-match': submission.etag }))).status).toBe(403)
+    expect((await sql`delete from call_notes returning answers`.execute(db)).rows).toEqual([{ answers: { caller: 'Dee' } }])
   })
 
   it('may be finished later only by who reads whether it was sent, and may change its answers', async () => {
