@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
-import { readRecordText, recordText, type FormAsked } from '@protobase/schema'
+import type { FormAsked } from '@protobase/schema'
+import { readRecordText, recordAddressText } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import { limitBody, maxUnauthenticatedBodyBytes } from '../body-limit'
 import type { Deps } from '../deps'
@@ -149,7 +150,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
     else await createAccess(form, session)
-    await subjectOf(form, session, record && recordText(record), refusedAbout)
+    await subjectOf(form, session, record && recordAddressText(record), refusedAbout)
     const write = formWrite(form, values, record && [record])
     // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
     // than a public form, which is itself the rule of who may send it where a source made it.

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { isApiError, type Client, type PublicForm } from '@protobase/client'
-import { recordText, type RecordAddress } from '@protobase/schema'
+import type { RecordAddress } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import { AuthLayout } from '../auth/auth-layout'
 import { useSignInAddress } from '../auth/use-sign-in-address'
 import { useAuth } from '../auth/auth-provider'
@@ -30,7 +31,7 @@ type Api = Pick<ApiProviderProps, 'baseUrl' | 'client'>
 const OpenForm = ({ name, step, about, unauthenticated }: FormPageProps & { unauthenticated: ReactNode }) => {
   const client = useClient()
   // Read once: a form read again under what is filled in, back from the camera or online, could ask other questions
-  const form = useQuery({ queryKey: keys.publicForm(name, about && recordText(about)), queryFn: () => client.form(name, about), staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false })
+  const form = useQuery({ queryKey: keys.publicForm(name, about && recordAddressText(about)), queryFn: () => client.form(name, about), staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false })
   if (form.isPending) return <Opening />
   if (form.error) {
     if (isApiError(form.error) && form.error.status === 404) return <Notice title={text('notFound')}>{text('noForm')}</Notice>

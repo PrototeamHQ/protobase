@@ -28,7 +28,7 @@ const stepParam = 'step'
 const aboutParam = 'about'
 
 /** `record` as one text, `<resource>/<key>`. */
-export const recordText = ({ resource, key }: RecordAddress) => `${resource}/${key}`
+export const recordAddressText = ({ resource, key }: RecordAddress) => `${resource}/${key}`
 
 /** The record `text` names; `undefined` for any other text. */
 export const readRecordText = (text: string): RecordAddress | undefined => {
@@ -38,7 +38,7 @@ export const readRecordText = (text: string): RecordAddress | undefined => {
 
 /** The path below the base path of the form at `address`. */
 export const formPath = ({ name, step, about }: FormAddress) => {
-  const query = new URLSearchParams({ ...(about && { [aboutParam]: recordText(about) }), ...(step !== undefined && { [stepParam]: step }) })
+  const query = new URLSearchParams({ ...(about && { [aboutParam]: recordAddressText(about) }), ...(step !== undefined && { [stepParam]: step }) })
   return `${formRoute}${name === undefined ? '' : `/${name}`}${query.size > 0 ? `?${query}` : ''}`
 }
 
