@@ -571,7 +571,7 @@ export type FieldViewModel = {
   html?: boolean
   /** Text before a number wherever it is shown, such as `€`. */
   prefix?: string
-  /** The ISO 4217 code of the currency a decimal is an amount of, such as `EUR`: lists show it as money in that currency. */
+  /** The ISO 4217 code of the currency a decimal is an amount of, such as `EUR`. Shown amounts use the currency’s sign and decimals. */
   currency?: string
   /** Text after a number wherever it is shown, such as a unit: `m²` shows `120 m²`. */
   suffix?: string

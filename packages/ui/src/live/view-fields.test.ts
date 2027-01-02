@@ -95,6 +95,14 @@ describe('widgetFields secondary', () => {
 })
 
 describe('rangeFormat', () => {
+  it('keeps the requested currency precision on whole and fractional range labels', () => {
+    const priced = view<typeof listings>('listings').fields((r) => ({ price: r.price.currency('EUR').decimals(2).suffix(' per unit') })).toModel()
+    expect(rangeFormat(priced, 'price')(4)).toBe('€4.00 per unit')
+    expect(rangeFormat(priced, 'price')(-4.1)).toBe('-€4.10 per unit')
+    const rounded = view<typeof listings>('listings').fields((r) => ({ price: r.price.currency('EUR').decimals(0) })).toModel()
+    expect(rangeFormat(rounded, 'price')(4.6)).toBe('€5')
+  })
+
   it("reads a range as money in the view's currency, else with its prefix and suffix", () => {
     const hinted = view<typeof listings>('listings').fields((r) => ({ price: r.price.currency('EUR'), living_area: r.living_area.prefix('±').suffix(' m²') })).toModel()
     expect(rangeFormat(hinted, 'price')(450000)).toBe('€450,000')

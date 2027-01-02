@@ -5,6 +5,14 @@ import { displayValue, valueTitle } from './display-value'
 const field = (type: FieldModel['type']) => ({ name: 'x', column: 'x', type, nullable: false, readOnly: false, filterable: false, sortable: false, aliases: [] }) as FieldModel
 
 describe('displayValue', () => {
+  it('uses the currency for the sign and default decimals, keeping the suffix', () => {
+    const amount = field('decimal')
+    expect(displayValue(amount, '-4.13', { currency: 'EUR', prefix: '€' })).toBe('-€4.13')
+    expect(displayValue(amount, '1234.5', { currency: 'USD', suffix: ' per unit' })).toBe('US$1,234.50 per unit')
+    expect(displayValue(amount, 0, { currency: 'EUR', decimals: 0 })).toBe('€0')
+    expect(displayValue(amount, '1.234', { currency: 'EUR', decimals: 3 })).toBe('€1.234')
+    expect(displayValue(amount, null, { currency: 'EUR' })).toBe('—')
+  })
   it('formats money with prefix and decimals', () => {
     expect(displayValue(field('decimal'), '1234.5', { prefix: '€', decimals: 2 })).toBe('€1,234.50')
   })

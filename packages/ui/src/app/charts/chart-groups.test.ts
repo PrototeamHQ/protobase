@@ -31,6 +31,7 @@ describe('periodPoints and measureText', () => {
   })
 
   it('writes counts whole and amounts with the field hints', () => {
+    expect(measureText(-4, { kind: 'sum', field: total, hints: { currency: 'EUR', prefix: '€' } })).toBe('-€4.00')
     expect(measureText(1234, { kind: 'count' })).toBe('1,234')
     expect(measureText(1234.5, { kind: 'average', field: total, hints: { prefix: '€' } })).toBe('€1,234.50')
     expect(measureText(1234.5, { kind: 'sum', field: total, hints: { decimals: 0, suffix: ' m²' } })).toBe('1,235 m²')
