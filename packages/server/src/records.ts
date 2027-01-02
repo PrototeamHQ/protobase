@@ -57,7 +57,7 @@ export const recordKey = (entry: Entry, record: Row) => JSON.stringify(entry.mod
  * The rows of the caller's tenant with these keys, live unless `deleted` says otherwise, optionally narrowed by a filter
  * and the parents the caller reads, in one read, by `recordKey`.
  */
-export const fetchRecords = async (db: Db, entry: Entry, keys: readonly (readonly (string | number)[])[], tenant?: TenantValue, options: Shape & Pick<FetchOptions, 'deleted' | 'filter' | 'parents'> = {}) => {
+export const fetchRecords = async (db: Db, entry: Entry, keys: readonly (readonly (string | number)[])[], tenant?: TenantValue | null, options: Shape & Pick<FetchOptions, 'deleted' | 'filter' | 'parents'> = {}) => {
   const { deleted, filter, parents = [], ...shape } = options
   const found = new Map<string, StoredRecord>()
   if (keys.length === 0) return found

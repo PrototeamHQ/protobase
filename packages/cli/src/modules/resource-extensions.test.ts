@@ -171,6 +171,15 @@ it('refuses attempts to replace policies or reuse a physical column through a re
   })).rejects.toThrow(/unknown option "access"[\s\S]*Column "id" is already declared/)
 })
 
+it('adds record items to the standard page of a resource whose record page is another', async () => {
+  const { resources: [resource], views: [composed] } = await effective({
+    noteExtension: extendResource('notes', { fields: { parent_id: f.relation('notes').optional().filterable() }, layout: () => [l.related('Links', { resource: 'notes', field: 'parent_id', columns: ['title'] })] }),
+  }, [[notes, { rows, notesView: notesView.record((r) => ({ surface: r.title })) }]])
+  const model = composed!.toModel()
+  expect(model).toMatchObject({ record: { surface: 'title' } })
+  expect(recordLayoutItems(resource!.toModel(), model, true, (name) => name)).toContainEqual(expect.objectContaining({ kind: 'related', title: 'Links' }))
+})
+
 it('preserves the record items declared in a standard record page tree', async () => {
   const composed = await effective({
     add: extendResource('notes', { fields: { reference: f.text() }, layout: (field) => [l.section('Extra', [field('reference')])] }),

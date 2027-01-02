@@ -28,7 +28,10 @@ const requests = resource('contact_requests')
 
 const products = resource('products').table('products').fields({ id: f.integer().readOnly(), name: f.text().filterable() }).primaryKey((r) => r.id)
 
-const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
+// Places of an organization, and those of none, which everybody reads beside their own
+const places = resource('places').table('places').fields({ id: f.integer().readOnly(), organization_id: f.integer().optional().readOnly(), name: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).access({ readWithoutOrganization: () => true })
+
+const roles = defineRoles<'contact_requests' | 'products' | 'call_notes' | 'places'>({
   admin: ['*'],
   // Change notes, one without reading what they say, the other without reading whether they were sent
   reviewer: ['call_notes.create', 'call_notes.update', { 'call_notes.read': ['id', 'about', 'state'] }],
@@ -39,7 +42,7 @@ const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
   // Changes only the notes that were sent
   keeper: ['call_notes.create', 'call_notes.read', { 'call_notes.update': { filter: 'state = "sent"' } }],
   viewer: ['call_notes.read', 'products.read'],
-  desk: ['call_notes.create', { 'products.read': { filter: 'name != "Secret pump"' } }],
+  desk: ['call_notes.create', 'places.read', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
 
@@ -70,7 +73,7 @@ const deskForms = formSource({
     if (name === 'call') return { ...asks, title: 'A call', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
     if (name === 'walk-in') return { ...asks, title: 'A walk-in', access: 'public', creates: { resource: 'products', values: {}, answers: 'answers' } }
     // One address whose form is another for each kind of record it is about, and none without one
-    if (name === 'visit' && (about === 'products' || about === 'contact_requests')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
+    if (name === 'visit' && (about === 'products' || about === 'contact_requests' || about === 'places')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
     return
   },
   // The first opens the config's form of that name. Nobody at the desk creates products, which the one for anyone makes
@@ -86,8 +89,8 @@ const surveys = formSource({
   reopens: true,
   // The second names a resource for its files that the app does not have
   find: async (_, { name, submission }) => name === 'survey' || name === 'album' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } }, ...(name === 'album' && { files: { resource: 'photos', field: 'file', keys: submission === undefined ? {} as Record<string, string> : { caller: '1' } } }) } : undefined,
-  list: async (trx) => (await sql<{ key: string }>`select id::text as key from call_notes where state = 'draft'`.execute(trx)).rows
-    .map(({ key }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', answers: 'answers', status: 'state' } })),
+  list: async (trx) => (await sql<{ key: string; about: Array<{ resource: string; key: string }> | null }>`select id::text as key, about from call_notes where state = 'draft'`.execute(trx)).rows
+    .map(({ key, about }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', about: about ?? [], answers: 'answers', status: 'state' } })),
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -110,10 +113,11 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
       create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb, state text);
+      create table places (id integer primary key, organization_id integer, name text not null);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    const instance = (formSources = [deskForms]) => createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources, db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    const instance = (formSources = [deskForms]) => createAdmin({ resources: [requests, products, notes, places], views: [requestsView], formTemplates: [contact, laidOut], formSources, db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     app = await instance()
     secondApp = await instance()
     surveyApp = await instance([surveys])
@@ -177,6 +181,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     for (const key of ['999999', 'abc']) expect(await answer(`products/${key}`), key).toEqual(unread)
     await sql`delete from call_notes`.execute(db)
     await sql`delete from products`.execute(db)
+  })
+
+  it.each(aboutRoutes)('%s is about a record of no organization too, for who reads it beside those of their own', async (_, taken, refused, ask) => {
+    await sql`insert into places values (1, null, 'Everywhere'), (2, 1, 'Ours'), (3, 2, 'Theirs')`.execute(db)
+    const statuses: number[] = []
+    for (const key of [1, 2, 3]) statuses.push((await ask(`places/${key}`, as(1, 'desk'))).status)
+    expect(statuses).toEqual([taken, taken, refused])
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from places`.execute(db)
   })
 
   it.each(aboutRoutes)('%s tells nobody who is not signed in which records it is about', async (_, _taken, _refused, ask) => {
@@ -254,6 +267,16 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       expect([forms.length, (await ask(`/survey?submission=${id}`)).status], role).toEqual(may ? [1, 200] : [0, 403])
     }
     expect((await sql`delete from call_notes returning state`.execute(db)).rows).toEqual([{ state: 'draft' }])
+  })
+
+  it('lists the drafts about a record of no organization too, for who reads it beside those of their own', async () => {
+    await sql`insert into places values (1, null, 'Everywhere'), (2, 1, 'Ours'), (3, 2, 'Theirs')`.execute(db)
+    await sql`insert into call_notes (answers, state, about) select '{}', 'draft', jsonb_build_array(jsonb_build_object('resource', 'places', 'key', id::text)) from places order by id`.execute(db)
+    const { rows: notes } = await sql<{ id: number }>`select id from call_notes order by id`.execute(db)
+    const { forms } = (await (await surveyApp.request('/api/forms', { headers: as(1, 'admin') })).json()) as { forms: Array<{ draft: { key: string } }> }
+    expect(forms.map(({ draft }) => draft.key)).toEqual(notes.slice(0, 2).map(({ id }) => String(id)))
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from places`.execute(db)
   })
 
   it('tells a visitor with a key nothing of the forms for people who sign in', async () => {
