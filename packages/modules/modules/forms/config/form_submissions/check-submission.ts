@@ -12,7 +12,7 @@ type Submission = { template_id: string | number; version_id: string | number; t
  * Files a submission under the template of the version it fills in, its answers checked against the questions asked. A
  * draft may leave some open. One sent with a signature is locked.
  */
-export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row extends Partial<Submission>>(values: Row, { before, tenant, trx, takeFile, canRead }: PrepareContext<any>): Promise<Row> => {
+export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row extends Partial<Submission>>(values: Row, { before, tenant, trx, takeFile, canRead, session }: PrepareContext<any>): Promise<Row> => {
   if (before && values.answers === undefined) return values
   const { version_id, status } = { ...before, ...values } as Submission
   if (before?.status === 'submitted' && status === 'draft') throw new FieldIssue('status', 'A form that was sent is no draft again')
@@ -24,7 +24,7 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
   if ((version.archived && !before) || (before?.status !== 'submitted' && !isAboutNow(about, version.about))) throw new FieldIssue('version_id', 'This form is no longer filled in')
   // One begun is gone on with only by who may still read what it is about
   if (before) await checkReadable(before.about as RecordAddress[], canRead)
-  const records = before ? undefined : await checkAbout(values.about, version.about, canRead)
+  const records = before ? undefined : await checkAbout(values.about, version.about, { canRead, session })
   const stored = (before?.answers ?? {}) as Record<string, unknown>
   const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, values.answers, { draft: status === 'draft' }), { stored, takeFile })
   const sent = {

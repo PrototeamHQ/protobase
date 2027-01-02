@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
+import { checkAbout } from './modules/forms/form/about'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { questionKey, slugOf } from './modules/forms/form/names'
@@ -77,6 +78,17 @@ describe('the answers of a form saved unfinished', () => {
   it('may miss a required one, but hold none that does not fit', () => {
     expect(checkAnswers(questions, { result: 'Pass' }, { draft: true })).toEqual({ result: 'Pass' })
     expect(() => checkAnswers(questions, { co_ppm: 'high' }, { draft: true })).toThrow()
+  })
+})
+
+describe('the records of a form', () => {
+  it('are named only by someone signed in, whatever a visitor may read', async () => {
+    const records = [{ resource: 'jobs', key: '1' }]
+    const canRead = async () => true
+    expect(await checkAbout(records, 'jobs', { canRead, session: { user: { id: 'tim' } } })).toEqual(records)
+    const visitor = { canRead, session: { user: { id: '' }, anonymous: true as const } }
+    await expect(checkAbout(records, 'jobs', visitor)).rejects.toThrow('Only people who sign in can fill in a form about a record')
+    expect(await checkAbout([], null, visitor)).toEqual([])
   })
 })
 
