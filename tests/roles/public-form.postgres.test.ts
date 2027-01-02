@@ -36,6 +36,8 @@ const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
   // Change notes, but not what they say; and write notes they cannot change
   filer: ['call_notes.create', 'call_notes.read', { 'call_notes.update': ['about'] }],
   writer: ['call_notes.create', 'call_notes.read'],
+  // Changes only the notes that were sent
+  keeper: ['call_notes.create', 'call_notes.read', { 'call_notes.update': { filter: 'state = "sent"' } }],
   viewer: ['call_notes.read', 'products.read'],
   desk: ['call_notes.create', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
@@ -84,7 +86,7 @@ const surveys = formSource({
   reopens: true,
   find: async (_, { name }) => name === 'survey' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } } } : undefined,
   list: async (trx) => (await sql<{ key: string }>`select id::text as key from call_notes where state = 'draft'`.execute(trx)).rows
-    .map(({ key }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', fields: ['answers', 'state'] } })),
+    .map(({ key }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', answers: 'answers', status: 'state' } })),
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -231,7 +233,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     for (const draft of ['true', 1, null]) expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft }, as(undefined, 'admin')))).status, String(draft)).toBe(400)
     // Listed for nobody it would not open for, as for someone whose role was changed since
     const { rows: [{ id }] } = (await sql`select id from call_notes`.execute(db)) as { rows: [{ id: number }] }
-    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false]] as const) {
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false], ['keeper', false]] as const) {
       const ask = async (address: string) => surveyApp.request(`/api/forms${address}`, { headers: as(undefined, role) })
       const { forms } = (await (await ask('')).json()) as { forms: object[] }
       expect([forms.length, (await ask(`/survey?submission=${id}`)).status], role).toEqual(may ? [1, 200] : [0, 403])
