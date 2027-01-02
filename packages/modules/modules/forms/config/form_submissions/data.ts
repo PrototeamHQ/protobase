@@ -25,7 +25,7 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
     about: f.json().default([]).access({ read: () => false, create: () => true, update: () => false }),
     has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
-    status: f.enum(['draft', 'submitted']).default('submitted').filterable().access({ update: () => false }),
+    status: f.enum(['draft', 'submitted']).default('submitted').filterable().access({ create: () => false, update: () => false }),
     locked: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),
@@ -39,7 +39,9 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
   // Who changed it and when, without the answers, as those of a draft are its maker's alone, also once it is sent
   .history({ ignore: ['answers', 'search_text'] })
   .access({
-    read: byRole().and((ctx) => where.or(where.eq('status', 'submitted'), where.eq('submitted_by', String(ctx.user!.id)))),
+    // Whoever may fill in forms reads their own drafts, whatever else their role lets them read, so what is saved opens again
+    read: byRole().and((ctx) => where.or(where.eq('status', 'submitted'), where.eq('submitted_by', String(ctx.user!.id))))
+      .or(byRole('create').and((ctx) => (ctx.user?.id ? where.and(where.eq('status', 'draft'), where.eq('submitted_by', String(ctx.user.id))) : false))),
     update: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
       .or(byRole('update').and((_, row: Written) => row.status === 'submitted' && !row.locked)),
     delete: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
