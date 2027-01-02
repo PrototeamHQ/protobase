@@ -18,8 +18,8 @@ const reading: PublicForm = { name: 'co-reading', access: 'signed_in', answersBy
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
 
-const Reading = ({ locale = 'en' }: { locale?: 'en' | 'nl' }) => {
-  const [client] = useState(() => fakeApi({ resources: [readings], views: [view], rows: { [readings.name]: [] }, forms: [reading] }).client)
+const Reading = ({ locale = 'en', answers }: { locale?: 'en' | 'nl'; answers?: Record<string, unknown> }) => {
+  const [client] = useState(() => fakeApi({ resources: [readings], views: [view], rows: { [readings.name]: [] }, forms: [{ ...reading, ...(answers && { submission: { key: '1', etag: '1', draft: true, answers } }) }] }).client)
   return (
     <div className="h-screen">
       <App client={client} auth={signedIn} locale={locale} initialUrl={formPath({ name: 'co-reading' })} />
@@ -81,5 +81,21 @@ export const EachKindChecks: StoryObj = {
     await waitFor(() => expect(said()).toEqual([expect.stringContaining('Measure again'), 'Replace the seal.']))
     await userEvent.click(canvas.getByLabelText('Left safe'))
     await waitFor(() => expect(said()).toEqual([expect.stringContaining('Measure again'), 'Replace the seal.', 'Close the valve before you leave.']))
+  },
+}
+
+export const OpenedAgainChecks: StoryObj = {
+  name: 'An answer as it was saved, opened again in Dutch (checks)',
+  tags: ['play', '!dev'],
+  // Below the limit of 9, though 1.234 typed in Dutch is above a thousand
+  render: () => <Reading locale="nl" answers={{ co_ppm: '1.234' }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const level = await canvas.findByLabelText(/CO \(ppm\)/)
+    expect(level).toHaveValue('1.234')
+    expect(canvas.queryByRole('alert')).toBeNull()
+    await userEvent.clear(level)
+    await userEvent.type(level, '1.235')
+    expect(await canvas.findByRole('alert')).toHaveTextContent('Measure again')
   },
 }

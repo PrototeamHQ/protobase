@@ -23,7 +23,7 @@ import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { useDebounced } from '../../lib/use-debounced'
 import { checkProblems, isCountInRange } from './form-checks'
 import { nothingSaved, useLiveSave, type SaveMode } from '../use-live-save'
-import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, numberDefault, openedDraft, untouchedAnswers, type Draft } from './create-values'
+import { createBody, emptiedBody, givenValue, hasDatabaseDefault, initialDraft, isChosen, isRequired, isUntouched, numberDefault, openedDraft, untouchedAnswers, type Draft } from './create-values'
 import type { CreateFormField } from './create-record-form'
 import type { FieldShown, RecordForm, UploadState } from './record-form'
 import { text } from './messages'
@@ -403,7 +403,8 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const sections = shape.map((section) => ({ title: section.title, help: section.help, fields: section.fields.flatMap((name) => fieldOf(name) ?? []) }))
 
   const counting = counted ? { [counted.name]: count } : {}
-  const compared = names.map((name) => comparedValue(model.fields[name], formValue(current[name])))
+  // An answer it opened with is a number as the API writes it, `1.234` in Dutch too
+  const compared = names.map((name) => comparedValue(model.fields[name], formValue(current[name]), isUntouched(current, opened, name) ? '.' : undefined))
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name, at) => [name, compared[at]])), ...counting }), [JSON.stringify(compared), count])
   // How many it makes, out of range once Create was pressed, is refused until it is put right
   const refusedCount = submitted && counted && countProblem ? { [counted.name]: countProblem } : {}
