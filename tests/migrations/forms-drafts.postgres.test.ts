@@ -73,6 +73,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await ask(`/sign-off?submission=${key}`, 'tim')).status).toBe(404)
 
     const form = await opened('co-reading', key, 'tim')
+    // Saved only as what it says it is: unfinished or sent
+    expect((await ask(`/co-reading?submission=${key}`, 'tim', { etag: form.submission.etag, body: { values: { co_ppm: '1' }, draft: 'true' } })).status).toBe(400)
+    expect((await opened('co-reading', key, 'tim')).submission).toMatchObject({ etag: form.submission.etag, draft: true })
     expect(form).toMatchObject({ drafts: true, submission: { key, draft: true, answers: { meter: { name: 'meter.png', url: expect.any(String) } } } })
     expect((await app.request(form.submission.answers.meter.url, { as: 'tim' })).status).toBe(200)
 
