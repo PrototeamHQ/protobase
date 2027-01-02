@@ -1,4 +1,4 @@
-import { readRecordText, recordText, type ListedForm, type ResolvedAccess } from '@protobase/schema'
+import { readRecordText, recordText, type ListedForm } from '@protobase/schema'
 import { readableTitle, recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
@@ -35,15 +35,20 @@ export const listForms = async (deps: Deps, { forms, source }: FormPlaces, sessi
   const found = (source?.list && (await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => source.list!(trx, asked)))) ?? []
   // A template of the config opens at its name instead
   const listed = found.filter(({ name }) => !forms.has(name))
-  const operations = new Map<string, ResolvedAccess['operations']>()
+  const accesses = new Map<string, RequestAccess>()
   for (const resource of new Set(listed.map(({ creates }) => creates))) {
     const entry = deps.registry.find(resource)
-    if (entry) operations.set(resource, (await requestAccess(deps, entry, session)).resolved.operations)
+    if (entry) accesses.set(resource, await requestAccess(deps, entry, session))
   }
-  // One they no longer read, or about a record they no longer read, would not open
+  // One they no longer read, with its answers and whether it was sent, or about a record they no longer read, would not open
   const neededFor = ({ creates, draft }: ListedForm) => (draft ? [{ resource: creates, key: draft.key }, ...(draft.about ?? [])] : [])
   const readable = await readableRecords(deps.db, deps, session, listed.flatMap(neededFor))
-  const mayGoOn = (form: ListedForm) => neededFor(form).every((each) => readable.has(recordText(each)))
-  const may = (form: ListedForm) => form.access === 'public' && !form.draft ? !record : operations.get(form.creates)?.create && mayGoOn(form)
+  const mayGoOn = (form: ListedForm, { model }: RequestAccess) =>
+    neededFor(form).every((each) => readable.has(recordText(each))) && (form.draft?.fields ?? []).every((field) => Object.hasOwn(model.fields, field))
+  const may = (form: ListedForm) => {
+    if (form.access === 'public' && !form.draft) return !record
+    const access = accesses.get(form.creates)
+    return access !== undefined && access.resolved.operations.create && mayGoOn(form, access)
+  }
   return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft: { key: draft.key, savedAt: draft.savedAt } }) })) }
 }

@@ -57,6 +57,10 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return entry
   }
 
+  // Whoever names a record signs in before the form is looked up, as only forms for people who sign in are about one: a
+  // form that is there for one resource and not for another would tell a visitor what it is about
+  const signedInFor = async (about: unknown, request: Request) => (about === undefined ? undefined : authenticate(request))
+
   // The person signed in, whose organization's form it must be. To a visitor with a key of their own, who is nobody signed
   // in, a form for people who sign in is not there.
   const personOf = async ({ template, sourced }: ServedForm, request: Request, signedIn?: Session): Promise<Session> => {
@@ -68,9 +72,9 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   }
 
   // Who sends the form: a visitor, in the organization the form is of, or the person signed in
-  const senderOf = async (form: ServedForm, request: Request): Promise<Session> => {
+  const senderOf = async (form: ServedForm, request: Request, signedIn?: Session): Promise<Session> => {
     const tenant = form.sourced?.tenant
-    return form.template.access === 'public' ? { ...anonymousSession(), ...(tenant !== undefined && { tenant }) } : personOf(form, request)
+    return form.template.access === 'public' ? { ...anonymousSession(), ...(tenant !== undefined && { tenant }) } : personOf(form, request, signedIn)
   }
 
   // Runs `use` on a filled-in form for the person signed in, also one of a public form. Who they are comes first, and one
@@ -97,8 +101,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
   }
 
   // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
-  const senderAccess = async (form: ServedForm, request: Request) => {
-    const session = await senderOf(form, request)
+  const senderAccess = async (form: ServedForm, request: Request, signedIn?: Session) => {
+    const session = await senderOf(form, request, signedIn)
     if (form.template.access === 'public') return
     const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
     requireOperation(access, 'create')
@@ -144,11 +148,12 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const about = c.req.query('about')
     // Opened about a record it is not for, it would only be refused once it is filled in
     const resource = readRecordText(about ?? '')?.resource
+    const signedIn = await signedInFor(about, c.req.raw)
     const { form, action } = await find(c.req.param('target'), { ...(resource !== undefined && { about: resource }) })
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
-    const access = await senderAccess(form, c.req.raw)
+    const access = await senderAccess(form, c.req.raw, signedIn)
     if (access) c.header('Cache-Control', 'private, no-store')
     const subject = await subjectOf(form, access?.session ?? anonymousSession(), about)
     return c.json({ ...formResponse(deps, form, languages), ...(form.sourced && access && (await mayFinishLater(deps, form.sourced, access.session)) && { drafts: true }), ...(subject && { about: subject }) })
@@ -161,8 +166,9 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const version = c.req.query('version')
     const about = c.req.query('about')
     const resource = readRecordText(about ?? '')?.resource
+    const signedIn = await signedInFor(about, c.req.raw)
     const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }), ...(resource !== undefined && { about: resource }) })
-    const access = await senderAccess(form, c.req.raw)
+    const access = await senderAccess(form, c.req.raw, signedIn)
     await subjectOf(form, access?.session ?? anonymousSession(), about)
     return c.json(await uploadAnswer(deps, form, access, c.req.raw), 201)
   })
@@ -181,8 +187,9 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
       await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => saveSubmission(deps, saved, { ifMatch: c.req.header('if-match') ?? null, values, draft }))
       return draft ? c.json({ submission }) : c.body(null, 204)
     }
+    const signedIn = await signedInFor(about, c.req.raw)
     const { form } = await find(c.req.param('target'), { ...(typeof version === 'string' && { version }), ...(record && { about: record.resource }) })
-    const session = await senderOf(form, c.req.raw)
+    const session = await senderOf(form, c.req.raw, signedIn)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
     await subjectOf(form, session, record && recordText(record), refusedAbout)

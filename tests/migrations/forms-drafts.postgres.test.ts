@@ -167,21 +167,27 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await made('form_submissions', { version_id: reading, answers: { co_ppm: '2' } }))).toMatchObject({ status: 'submitted', submitted_at: expect.any(String) })
   })
 
-  it('is saved also when the files it drops cannot be set down for cleaning', async () => {
+  it('is not saved while the files it drops cannot be set down for cleaning, and is once they can', async () => {
     expect((await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') } } })).status).toBe(204)
     const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
     const { submission: { etag } } = await opened('co-reading', key, 'books')
+    const save = () => ask(`/co-reading?submission=${key}`, 'books', { etag, body: { values: { co_ppm: '4' } } })
     // Nothing can be written below a file
     const [folder, aside] = [path.join(uploads, '.cleanup'), path.join(uploads, '.aside')]
     await rename(folder, aside)
     await writeFile(folder, '')
     try {
-      expect((await ask(`/co-reading?submission=${key}`, 'books', { etag, body: { values: { co_ppm: '4' } } })).status).toBe(204)
+      expect((await save()).status).toBe(500)
     } finally {
       await rm(folder)
       await rename(aside, folder)
     }
+    expect(await sent(key)).toMatchObject({ answers: { co_ppm: '3' }, has_files: true })
+    const setDown = (await readdir(folder)).length
+    // The same save again, over the version it was opened as
+    expect((await save()).status).toBe(204)
     expect(await sent(key)).toMatchObject({ answers: { co_ppm: '4' }, has_files: false })
+    expect((await readdir(folder)).length).toBe(setDown + 1)
   })
 
   it('is locked by a signature added once it was sent', async () => {

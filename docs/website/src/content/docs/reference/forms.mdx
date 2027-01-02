@@ -88,7 +88,7 @@ People who sign in can save a form unfinished and go on with it later, and who m
 - `find(db, { name, submission })` gives the form in the version that record was begun in, and nothing for a record that is no such form. Whoever opens it again has to be allowed to read all its answers, as saving gives them all anew.
 - Saving it again is an update of the record, so the resource's access rules say who may: a draft its maker, for example, and one that was sent the roles that update it. A rule that builds on what the app's roles grant starts from [`byRole()`](/reference/access/#rules-that-build-on-the-roles).
 - `files: { resource, field, keys }` says where the files among its answers are: the file field of a resource, and the key of each file's record, by question. The page shows each with its link, and sends one that stays as its `uri`. Files an answer no longer has are cleaned up.
-- `list` also gets the `user` who asks and the `key` of the record the forms are about, and gives the forms they saved unfinished with `draft: { key, savedAt, about? }`. Give the records it is about, as a form opens only for someone who may read them all, also to change it or to add a file.
+- `list` also gets the `user` who asks and the `key` of the record the forms are about, and gives the forms they saved unfinished with `draft: { key, savedAt, about?, fields? }`. Give the records it is about, and the fields of its own record that hold its answers and whether it was sent: a form opens only for someone who may read them all, also to change it or to add a file, and is listed for nobody else.
 - `.editOpens({ kind: 'form', form: '{{form}}', submission: '{{id}}' })` on the record's view makes [**Edit**](/reference/ui-config/#read-view-and-edit) open the form.
 
 ## Layout

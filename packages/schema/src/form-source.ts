@@ -105,6 +105,8 @@ export type ListedForm = {
     savedAt: string
     /** The records it is about. It is listed for someone who may read them all, as it opens for nobody else. */
     about?: RecordAddress[]
+    /** The fields of its record that hold its answers and whether it was sent. It is listed for someone who may read them, as it opens for nobody else. */
+    fields?: string[]
   }
 }
 

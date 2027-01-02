@@ -1,7 +1,7 @@
 import { recordText } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { anyVersion } from '../etag'
-import { deletesOf, scheduleRemovedFiles } from '../files/attach'
+import { deletesOf } from '../files/attach'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
 import { forbidden, notFound, preconditionRequired } from '../problem'
@@ -102,13 +102,14 @@ export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, va
   // All its answers are replaced, so only by who read the ones there are
   if (ifMatch === null || anyVersion(ifMatch)) throw preconditionRequired('Send the ETag the form was opened with in an If-Match header, not *')
   const before = await answeredFiles(deps, sourced, session)
-  const body = { [sourced.creates.answers]: values, ...statusValue(sourced, draft) }
-  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, { changes: Object.keys(body) })
-  // The files their question no longer names; the cleanup deletes none a record still holds
+  // The files their question no longer names. Set down before the save, so one that cannot be fails with nothing saved,
+  // and the cleanup deletes none a record still holds, such as those of a save that is refused
   const given = values as Record<string, unknown>
   const gone = Object.entries(before).flatMap(([question, file]) => {
     const uri = (file as { uri?: string } | null)?.uri
     return uri === undefined || given[question] === uri ? [] : [uri]
   })
-  await scheduleRemovedFiles(deps, deletesOf(deps, gone))
+  if (gone.length > 0) await deps.files?.schedule.add(deletesOf(deps, gone))
+  const body = { [sourced.creates.answers]: values, ...statusValue(sourced, draft) }
+  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, { changes: Object.keys(body) })
 }

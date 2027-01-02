@@ -69,7 +69,7 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
         ${resource === undefined ? sql`` : sql`and exists (select from forms.links where submission_id = s.id and resource = ${resource} and record_key = ${key})`}
       order by s.updated_at desc`.execute(db)
     return [
-      ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records } })),
+      ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records, fields: ['answers', 'status'] } })),
       ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
     ]
   },
