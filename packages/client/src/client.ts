@@ -1,7 +1,6 @@
 import { recordGrantsClient } from './record-grants'
-import type { KeyValue } from '@protobase/schema'
-import { recordText, type RecordAddress } from '@protobase/schema'
-import { encodeKey } from '@protobase/schema/internal'
+import type { KeyValue, RecordAddress } from '@protobase/schema'
+import { encodeKey, recordAddressText } from '@protobase/schema/internal'
 import { labelEntries, listWire, photosWire, queryString, filterText, type FilterInput, type ListParams, type MapParams } from './query-string'
 import { originOf, photosWithOrigin, withFileOrigin } from './file-urls'
 import { createTransport, systemUrlOf, type CacheMode, type ClientOptions } from './transport'
@@ -441,7 +440,7 @@ export const createClient = (options: ClientOptions = {}) => {
   }
 
   // Public forms live beside the API and need no token: anyone may send one.
-  const aboutQuery = (about?: RecordAddress) => (about ? `?${new URLSearchParams({ about: recordText(about) })}` : '')
+  const aboutQuery = (about?: RecordAddress) => (about ? `?${new URLSearchParams({ about: recordAddressText(about) })}` : '')
   const formPath = (name: string) => `/forms/${encodeURIComponent(name)}`
 
   const submissionQuery = (key: string) => `?${new URLSearchParams({ submission: key })}`
@@ -468,7 +467,7 @@ export const createClient = (options: ClientOptions = {}) => {
    * submissions as `too-many-submissions`.
    */
   const submitForm = async (name: string, values: Record<string, unknown>, proof?: FormProof, version?: string, about?: RecordAddress): Promise<void> => {
-    await send({ method: 'POST', path: formPath(name), body: { values, proof, version, ...(about && { about: recordText(about) }) }, system: true })
+    await send({ method: 'POST', path: formPath(name), body: { values, proof, version, ...(about && { about: recordAddressText(about) }) }, system: true })
   }
 
   /**
@@ -481,7 +480,7 @@ export const createClient = (options: ClientOptions = {}) => {
       method: 'POST',
       path: formPath(name),
       ...(submission && { query: submissionQuery(submission.key), headers: { 'if-match': submission.etag } }),
-      body: { values, draft, version, ...(about && !submission && { about: recordText(about) }) },
+      body: { values, draft, version, ...(about && !submission && { about: recordAddressText(about) }) },
       system: true,
     })
     return response.status === 204 ? undefined : ((await response.json()) as { submission: string }).submission
@@ -493,7 +492,7 @@ export const createClient = (options: ClientOptions = {}) => {
    * form opened again, give the key of its `submission` in their place.
    */
   const uploadToForm = async (name: string, field: string, file: Blob, { version, about, submission, ...options }: UploadOptions & { version?: string; about?: RecordAddress; submission?: string } = {}): Promise<UploadResult> =>
-    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(submission !== undefined ? { submission } : { ...(version !== undefined && { version }), ...(about && { about: recordText(about) }) }) }, file, options)
+    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(submission !== undefined ? { submission } : { ...(version !== undefined && { version }), ...(about && { about: recordAddressText(about) }) }) }, file, options)
 
   /**
    * The channel of a record (`/api/channels`): who else is on it and what they track (presence), and the events they

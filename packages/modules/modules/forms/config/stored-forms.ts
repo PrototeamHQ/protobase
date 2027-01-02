@@ -1,5 +1,5 @@
 import { sql, type RawBuilder } from 'kysely'
-import { formSource, recordText, type RecordAddress } from '@protobase/schema'
+import { formSource, type RecordAddress } from '@protobase/schema'
 import { isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 import { isAboutNow, type AboutResource } from './about-records'
@@ -13,7 +13,7 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
 
 // The links of a submission, which tell its records only to who may read them
 const linksOf = (submission: RawBuilder<unknown>) => sql`(select jsonb_agg(jsonb_build_object('resource', resource, 'key', record_key, 'id', id::text)) from forms.links where submission_id = ${submission})`
-const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Object.fromEntries((links ?? []).map(({ id, ...record }) => [recordText(record), id])) })
+const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Object.fromEntries((links ?? []).map(({ id, resource, key }) => [`${resource}/${key}`, id])) })
 
 /**
  * The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. One

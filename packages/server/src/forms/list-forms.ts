@@ -1,4 +1,5 @@
-import { readRecordText, type ListedForm, type ResolvedAccess } from '@protobase/schema'
+import type { ListedForm, ResolvedAccess } from '@protobase/schema'
+import { readRecordText } from '@protobase/schema/internal'
 import { readableTitle, recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'

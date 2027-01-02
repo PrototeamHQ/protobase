@@ -1,4 +1,5 @@
-import { recordText, type ListedForm } from '@protobase/schema'
+import type { ListedForm } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
 import { readableRecords } from '../readable-record'
@@ -16,7 +17,7 @@ export const openableDrafts = async (deps: Deps, session: Session, forms: readon
   const openable = new Set<Draft>()
   for (const resource of new Set(begun.map(({ creates }) => creates))) {
     const entry = deps.registry.find(resource)
-    const drafts = begun.filter(({ creates, needs }) => creates === resource && needs.every((each) => readable.has(recordText(each)))).map(({ draft }) => draft)
+    const drafts = begun.filter(({ creates, needs }) => creates === resource && needs.every((each) => readable.has(recordAddressText(each)))).map(({ draft }) => draft)
     if (!entry || drafts.length === 0) continue
     const keys = drafts.map(({ key }) => Object.fromEntries(decodeKeyText(entry, key).map((part, index) => [entry.model.primaryKey[index]!, part])))
     const permissions = await rowPermissions(deps.db, await requestAccess(deps, entry, session), keys)

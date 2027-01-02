@@ -1,4 +1,4 @@
-import { recordText } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { anyVersion } from '../etag'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
@@ -59,7 +59,7 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   const read = await readRecord(deps, entry, session, decodeKeyText(entry, key))
   const subjects = subjectsOf(sourced)
   const readable = await readableRecords(deps.db, deps, session, subjects)
-  if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
+  if (!subjects.every((each) => readable.has(recordAddressText(each)))) throw notFound('There is no such record')
   if (!read.permissions.update || !(await changesAnswers(deps, entry, session, keptBy(sourced)))) throw forbidden('access-denied', 'You may not change this form')
   const { answers, status } = sourced.creates
   if (!Object.hasOwn(read.record, answers)) throw unreadAnswers()
@@ -78,7 +78,7 @@ export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { answers, status } = sourced.creates
   const about: FormSubject[] = []
   const [told = []] = await toldSubjects(deps, session, [{ ...sourced, about: subjectsOf(sourced) }])
-  for (const subject of told) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
+  for (const subject of told) about.push(...[await findAbout(deps, session, recordAddressText(subject))].filter((each) => each !== undefined))
   const draft = status !== undefined && record[status.field] === status.draft
   return {
     ...(about[0] && { about: about[0] }),
