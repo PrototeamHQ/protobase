@@ -37,12 +37,12 @@ export const isRequired = (field: FieldModel) => !field.nullable && !field.defau
 
 /**
  * A value the address gives as text, as the form holds it: a relation as a chosen record named by its key until its
- * name has loaded, a boolean as one.
+ * name has loaded, a boolean as one, a decimal as the language the app is in writes it.
  */
 export const givenValue = (field: FieldModel, value: string): unknown => {
   if (field.type === 'relation') return { key: value, label: value } satisfies Chosen
   if (field.type === 'boolean') return value === 'true'
-  return value
+  return toDraft(field, value)
 }
 
 const numeric = new Set(['integer', 'bigint', 'decimal'])
@@ -54,7 +54,7 @@ const numeric = new Set(['integer', 'bigint', 'decimal'])
 export const numberDefault = (field: FieldModel) => {
   if (!numeric.has(field.type) || !field.default || !('value' in field.default)) return undefined
   const value = field.default.value
-  return value === null || value === undefined ? undefined : String(value)
+  return value === null || value === undefined ? undefined : toDraft(field, value)
 }
 
 /**
@@ -70,7 +70,7 @@ export const initialDraft = (model: ResourceModel, fields: readonly string[], gi
       const fallback = field.default
       if (numberDefault(field) !== undefined) return []
       if (!fallback || !('value' in fallback) || fallback.value === null || fallback.value === undefined) return []
-      return [[name, typeof fallback.value === 'boolean' ? fallback.value : toDraft(fallback.value)]]
+      return [[name, typeof fallback.value === 'boolean' ? fallback.value : toDraft(field, fallback.value)]]
     }),
   )
 
