@@ -32,7 +32,7 @@ Labels, help and the resource's name come from the view a visitor gets: the one 
 
 ## Forms made in the app
 
-With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
+With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app, which is refused that address when it is made and when it is published.
 
 Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app has one, which [`forms()`](/modules/#forms) is when you use it: the server does not start with a second. <gap>An app cannot serve its own forms beside those of `forms()` because telling apart two sources with a form of the same name is not implemented.</gap> It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
 

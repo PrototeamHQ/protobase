@@ -28,7 +28,7 @@ export const formTemplatesIn = (about: readonly AboutResource[]) => resource('fo
   .search((r) => [r.name])
   .tenant((r) => r.organization_id)
   .history()
-  .prepare(async (values, { operation, before, tenant, trx }) => {
+  .prepare(async (values, { operation, before, tenant, trx, servesForm }) => {
     if (operation === 'update' && values.access === 'public') {
       const { rows: [live] } = await sql<{ questions: Question[] }>`select questions from forms.versions where template_id = ${before!.id} and organization_id = ${tenant} order by number desc limit 1`.execute(trx)
       const problem = publicProblem(live?.questions ?? [])
@@ -39,6 +39,7 @@ export const formTemplatesIn = (about: readonly AboutResource[]) => resource('fo
     const slug = operation === 'create' ? values.slug || slugOf(values.name!) : values.slug
     if (slug === undefined) return values
     if (slug === '') throw new FieldIssue('slug', 'Give the form an address of letters and digits')
+    if (servesForm(slug)) throw new FieldIssue('slug', `The app has a form of its own at the address "${slug}"`)
     const { rows: [taken] } = await sql`select from forms.templates where slug = ${slug} and id is distinct from ${before?.id ?? null}`.execute(trx)
     if (taken) throw new FieldIssue('slug', `Another form has the address "${slug}"`)
     return { ...values, slug }

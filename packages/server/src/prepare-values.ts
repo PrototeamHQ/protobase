@@ -48,6 +48,7 @@ export const prepareValues = async (trx: Db, access: RequestAccess, operation: '
     trx,
     takeFile: fileTaker(access),
     canRead: async (record) => (await readableRecord(trx, access.deps, session, record)) !== undefined,
+    servesForm: (name) => access.deps.formNames?.has(name) ?? false,
     // A copy, so a hook that changes it leaves the stored record the update goes on with alone
     ...(operation === 'update' && { before: { ...maskEncrypted(full, current) } }),
   }

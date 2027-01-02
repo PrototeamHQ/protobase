@@ -75,6 +75,8 @@ export type Deps = {
   peoplePresence?: string
   /** The names of user ids among an organization's members, for reader fields (`ReaderContext.memberNames`); none without organizations. */
   memberNames?: (organization: TenantValue, ids: readonly string[]) => Promise<Record<string, string>>
+  /** The names of the config's form templates, which `.prepare()` can ask for (`servesForm`). */
+  formNames?: ReadonlySet<string>
   /** Where reveals of sensitive fields are published. */
   audit: AuditQueue
   /** Gets the errors of work that runs after a request's response is decided, such as a committed write's file cleanup. */
