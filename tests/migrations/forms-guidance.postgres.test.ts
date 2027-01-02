@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { walkTree, type LayoutNode } from '@protobase/layout'
+import { sql } from 'kysely'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
@@ -71,6 +72,25 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('the guidance of a form
 
     expect((await publish(template)).status).toBe(201)
     expect(await linksOf('co-check')).toEqual([])
+  })
+
+  it('is published with its question or not at all, when that is deleted meanwhile', async () => {
+    const template = await made('form_templates', { name: 'Boiler check' })
+    await made('form_questions', { template_id: template.id, position: 1, label: 'Notes', type: 'text' })
+    const ppm = await made('form_questions', { template_id: template.id, position: 2, label: 'CO (ppm)', type: 'number' })
+    await made('form_guidance', { template_id: template.id, question_id: ppm.id, above: '9', message: 'Measure again' })
+    const { db } = app.database
+    // Publishing waits for the guidance, and the question is gone once it may read it
+    const publishing = await db.transaction().execute(async (trx) => {
+      await sql`lock table forms.guidance in access exclusive mode`.execute(trx)
+      const answer = publish(template)
+      await expect.poll(async () => (await sql`select from pg_locks where relation = 'forms.guidance'::regclass and not granted`.execute(db)).rows.length, { interval: 20, timeout: 5000 }).toBe(1)
+      await sql`delete from forms.questions where id = ${ppm.id}`.execute(trx)
+      return { answer }
+    })
+    expect((await publishing.answer).status).toBe(201)
+    const { rows } = await sql<{ questions: Array<{ label: string }> }>`select questions from forms.versions where template_id = ${template.id}`.execute(db)
+    expect(rows.map(({ questions }) => questions.map(({ label }) => label))).toEqual([['Notes']])
   })
 
   it('goes with its question', async () => {
