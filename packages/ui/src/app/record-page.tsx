@@ -11,6 +11,7 @@ import { displayValue, valueTitle } from '../live/display-value'
 import { fromDraft, isEditable, isRequiredOnEdit, toDraft } from '../live/field-values'
 import { auditField } from '../live/audit-fields'
 import { humanize } from '../live/naming'
+import { formValueOf } from './relation-choices'
 import { useRecordTitle } from './titles/record-titles'
 import { Button, buttonClass } from '../primitives/button'
 import { Skeleton } from '../primitives/skeleton'
@@ -319,7 +320,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             stored={stored.record[name]}
             relationLabel={chosen.labels[name]}
             relationTo={chosen.addresses[name]}
-            relationPicker={target && { target, view: meta.views[target.name], form: synced.value }}
+            relationPicker={target && { target, view: meta.views[target.name], form: formValueOf(model, synced.value) }}
             locked={locked}
             invalid={Boolean(editor.errors[name])}
             reveal={field.sensitive && !field.writeOnly ? () => client.reveal(model.name, recordKey, name) : undefined}

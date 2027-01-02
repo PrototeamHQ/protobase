@@ -9,6 +9,7 @@ import { useAdminMeta, usePermissions } from './meta-gate'
 import { can, rowAllows } from './permissions'
 import { LineDetails } from './record-line-details'
 import { LineCell, type LineCellProps } from './record-lines-cell'
+import { formValueOf } from './relation-choices'
 import { linesLimit } from './use-lines'
 import type { ShownLine } from './use-lines-draft'
 import type { RecordLinesData } from './use-record-lines'
@@ -58,7 +59,7 @@ export const RecordLines = ({ lines, editable, saving }: RecordLinesProps) => {
       stored: line.stored?.[name],
       relationLabel: chosen === undefined ? undefined : (picked[`${line.id}/${name}`] ?? data.labels[name]?.[chosen]),
       relationTo: pickable && chosen !== undefined ? { kind: 'record', resource: pickable.name, key: chosen } : undefined,
-      relationPicker: pickable && { target: pickable, view: views[pickable.name], form: (other) => draft.value(line.id, other) },
+      relationPicker: pickable && { target: pickable, view: views[pickable.name], form: formValueOf(model, (other) => draft.value(line.id, other)) },
       locked: !writable(line),
       problem: rejected(line)?.fields[name],
       onChange: (next) => {

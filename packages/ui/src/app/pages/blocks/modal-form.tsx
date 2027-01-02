@@ -11,6 +11,7 @@ import { useToast } from '../../../toasts'
 import { createBody, isChosen } from '../../create/create-values'
 import { ErrorBanner } from '../../error-banner'
 import { fieldErrors, fieldMessage } from '../../field-errors'
+import { formValueOf } from '../../relation-choices'
 import { useFocusFirstInvalid } from '../../use-focus-first-invalid'
 import { FieldEditor } from '../../field-editor'
 import { useAdminMeta, usePermissions } from '../../meta-gate'
@@ -100,7 +101,7 @@ const ModalFormDialog = ({ model, record, mode, label, title, fields, values, on
                 value={isChosen(value) ? value.key : value}
                 stored={record?.record[name]}
                 relationLabel={isChosen(value) ? value.label : undefined}
-                relationPicker={target ? { target, view: views[target.name], form: (other) => draft[other] } : undefined}
+                relationPicker={target ? { target, view: views[target.name], form: formValueOf(model, (other) => draft[other]) } : undefined}
                 invalid={Boolean(errors[name])}
                 resource={model.name}
                 onChange={(next) => {
