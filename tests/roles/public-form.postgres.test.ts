@@ -28,10 +28,13 @@ const requests = resource('contact_requests')
 
 const products = resource('products').table('products').fields({ id: f.integer().readOnly(), name: f.text().filterable() }).primaryKey((r) => r.id)
 
-const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
+// Places of an organization, and those of none, which everybody reads beside their own
+const places = resource('places').table('places').fields({ id: f.integer().readOnly(), organization_id: f.integer().optional().readOnly(), name: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).access({ readWithoutOrganization: () => true })
+
+const roles = defineRoles<'contact_requests' | 'products' | 'call_notes' | 'places'>({
   admin: ['*'],
   viewer: ['call_notes.read', 'products.read'],
-  desk: ['call_notes.create', { 'products.read': { filter: 'name != "Secret pump"' } }],
+  desk: ['call_notes.create', 'places.read', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
 
@@ -62,7 +65,7 @@ const deskForms = formSource({
     if (name === 'call') return { ...asks, title: 'A call', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
     if (name === 'walk-in') return { ...asks, title: 'A walk-in', access: 'public', creates: { resource: 'products', values: {}, answers: 'answers' } }
     // One address whose form is another for each kind of record it is about, and none without one
-    if (name === 'visit' && (about === 'products' || about === 'contact_requests')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
+    if (name === 'visit' && (about === 'products' || about === 'contact_requests' || about === 'places')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
     return
   },
   // The first opens the config's form of that name. Nobody at the desk creates products, which the one for anyone makes
@@ -93,10 +96,11 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
       create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb);
+      create table places (id integer primary key, organization_id integer, name text not null);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    const instance = () => createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [deskForms], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    const instance = () => createAdmin({ resources: [requests, products, notes, places], views: [requestsView], formTemplates: [contact, laidOut], formSources: [deskForms], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     app = await instance()
     secondApp = await instance()
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
@@ -159,6 +163,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     for (const key of ['999999', 'abc']) expect(await answer(`products/${key}`), key).toEqual(unread)
     await sql`delete from call_notes`.execute(db)
     await sql`delete from products`.execute(db)
+  })
+
+  it.each(aboutRoutes)('%s is about a record of no organization too, for who reads it beside those of their own', async (_, taken, refused, ask) => {
+    await sql`insert into places values (1, null, 'Everywhere'), (2, 1, 'Ours'), (3, 2, 'Theirs')`.execute(db)
+    const statuses: number[] = []
+    for (const key of [1, 2, 3]) statuses.push((await ask(`places/${key}`, as(1, 'desk'))).status)
+    expect(statuses).toEqual([taken, taken, refused])
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from places`.execute(db)
   })
 
   it.each(aboutRoutes)('%s tells nobody who is not signed in which records it is about', async (_, _taken, _refused, ask) => {
