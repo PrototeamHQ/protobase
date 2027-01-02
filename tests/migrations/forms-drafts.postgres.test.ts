@@ -7,7 +7,7 @@ import { postgresTemplateReady } from '../../test-support/postgres-database'
 import { rolesWithoutCompanies, serve, setupTimeoutMs } from './business-modules-support'
 
 type Served = Awaited<ReturnType<typeof serve>>
-type Person = 'books' | 'kim' | 'tim' | 'ann' | 'root'
+type Person = 'books' | 'kim' | 'tim' | 'ann' | 'bob' | 'root'
 
 // The technician fills in forms and reads those sent, without the right to change one; the clerk only fills them in
 const roles = {
@@ -15,7 +15,8 @@ const roles = {
   technician: ['form_submissions.read', 'form_submissions.create', 'form_answers.read', 'form_templates.read', 'form_versions.read', 'form_links.read'],
   clerk: ['form_submissions.create'],
   // Reads the forms filled in, without their photos and signatures
-  customer: ['form_submissions.read', 'form_submissions.create'],
+  // Of the drafts only Ann's, so Bob, who has the same role, reads none of his own
+  customer: [{ 'form_submissions.read': { filter: 'status = "submitted" OR submitted_by = "ann"' } }, 'form_submissions.create'],
 }
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
 
@@ -89,9 +90,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
   })
 
   it('is changed after it was sent by who may change forms alone, and loses the files it no longer has', async () => {
-    const { body: { items: [{ id: key }] } } = await books('form_submissions')
+    expect((await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') } } })).status).toBe(204)
+    const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
     expect((await ask(`/co-reading?submission=${key}`, 'tim')).status).toBe(403)
-    expect((await tim(`form_submissions/${key}`, { answers: { co_ppm: '1' } }, 'PATCH')).status).toBe(403)
+    // No other update changes it, for nobody: it would ask for no version and say nothing of a photo it drops
+    for (const as of [tim, books, await app.as('root')]) for (const change of [{ answers: { co_ppm: '1' } }, { status: 'draft' }]) expect((await as(`form_submissions/${key}`, change, 'PATCH')).body.errors).toEqual([expect.objectContaining({ code: 'read-only' })])
+    expect(await sent(key)).toMatchObject({ status: 'submitted', answers: { co_ppm: '3' }, has_files: true })
 
     const { submission: { etag, draft } } = await opened('co-reading', key, 'books')
     expect(draft).toBe(false)
@@ -112,7 +116,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await ask(`/sign-off?submission=${key}`, 'tim', { etag: submission.etag, body: { values: { notes: 'Done', customer: submission.answers.customer.uri } } })).status).toBe(204)
     expect(await sent(key)).toMatchObject({ locked: true })
     expect((await ask(`/sign-off?submission=${key}`, 'books')).status).toBe(403)
-    expect((await books(`form_submissions/${key}`, { answers: { notes: 'Other' } }, 'PATCH')).status).toBe(403)
+    expect((await books(`form_submissions/${key}`, { answers: { notes: 'Other' } }, 'PATCH')).status).toBe(400)
     // Nor is it deleted, also by who may do everything
     for (const as of [books, await app.as('root')]) expect((await as(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(403)
     expect(await sent(key)).toMatchObject({ locked: true })
@@ -123,15 +127,28 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect(unsigned).toMatchObject({ locked: false, status: 'submitted' })
   })
 
-  it('is sent by its status alone, with the files it holds', async () => {
-    const begin = async (values: object) => (await ask('/co-reading', 'tim', { body: { values: { meter: await upload('co-reading', 'meter', 'tim'), ...values }, draft: true } })).body.submission
-    const send = (key: string) => tim(`form_submissions/${key}`, { status: 'submitted' }, 'PATCH')
-    const open = await send(await begin({}))
-    expect([open.status, open.body.errors]).toEqual([422, [expect.objectContaining({ field: 'answers', path: ['co_ppm'] })]])
-    const key = await begin({ co_ppm: '3' })
-    const answer = await send(key)
-    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    expect(await sent(key)).toMatchObject({ status: 'submitted', submitted_at: expect.any(String), has_files: true, answers: { co_ppm: '3', meter: { file: expect.any(String), name: 'meter.png' } } })
+  it('is sent on its form alone, and gives its files up when it is thrown away', async () => {
+    const { body: { submission: key } } = await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') }, draft: true } })
+    expect((await tim(`form_submissions/${key}`, { status: 'submitted' }, 'PATCH')).body.errors).toEqual([expect.objectContaining({ code: 'read-only' })])
+    expect((await opened('co-reading', key, 'tim')).submission.draft).toBe(true)
+    const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const before = await setDown()
+    expect((await tim(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await setDown()).toBe(before + 1)
+  })
+
+  it('is neither saved nor listed for who reads no draft, not even their own', async () => {
+    const memo = await made('form_templates', { name: 'Memo' })
+    await made('form_questions', { template_id: memo.id, position: 1, label: 'Notes', type: 'text' })
+    expect((await books(`form_templates/${memo.id}:create`, { action: 'publish' })).status).toBe(201)
+    const form = await ask('/memo', 'bob')
+    expect((await ask('/memo', 'ann')).body.drafts).toBe(true)
+    expect([form.status, form.body.drafts ?? false]).toEqual([200, false])
+    expect((await ask('/memo', 'bob', { body: { values: {}, draft: true } })).status).toBe(403)
+    // One saved before their role lost it is not listed either, as it would not open
+    await app.database.exec(`insert into forms.submissions (organization_id, template_id, version_id, title, answers, status, submitted_by, submitted_at) select 'main', template_id, v.id, 'Memo', '{}', 'draft', 'bob', null from forms.versions v join forms.templates t on t.id = v.template_id where t.slug = 'memo'`)
+    expect((await ask('', 'bob')).body.forms.filter(({ draft }: { draft?: object }) => draft)).toEqual([])
+    expect((await ask('/memo', 'bob', { body: { values: { notes: 'Sent at once' } } })).status).toBe(204)
   })
 
   it('is offered only to who can read all of it back', async () => {

@@ -19,12 +19,13 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
     version_id: f.relation('form_versions').filterable().access({ update: () => false }),
     form: f.text().lookup({ via: 'template_id', field: 'slug' }),
     title: f.text().readOnly(),
-    answers: f.json(),
+    // Changed on their form alone, which asks for the version and every answer of it
+    answers: f.json().access({ update: () => false }),
     // Never read back, as it names records its reader may not read: that takes the right to read `form_links`
     about: f.json().default([]).access({ read: () => false, create: () => true, update: () => false }),
     has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
-    status: f.enum(['draft', 'submitted']).default('submitted').filterable(),
+    status: f.enum(['draft', 'submitted']).default('submitted').filterable().access({ update: () => false }),
     locked: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),

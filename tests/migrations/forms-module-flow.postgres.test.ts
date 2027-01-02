@@ -96,8 +96,10 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     const { body: { items: labels } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${before.id}`)}&order_by=position`)
     expect(labels.map(({ label }: { label: string }) => label)).toEqual(['CO (ppm)', 'Result', 'Left safe'])
     // Whoever may change what was sent keeps to what was asked
-    const emptied = await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')
-    expect([emptied.status, emptied.body.errors]).toEqual([422, [expect.objectContaining({ field: 'answers', path: ['co_ppm'] })]])
+    const at = `/api/forms/co-reading?submission=${before.id}`
+    const { submission } = (await (await app.request(at, { as: 'books' })).json()) as { submission: { etag: string } }
+    const emptied = await app.request(at, { as: 'books', headers: { 'if-match': submission.etag }, body: { values: {} } })
+    expect([emptied.status, ((await emptied.json()) as { errors: unknown }).errors]).toEqual([422, [expect.objectContaining({ field: 'co_ppm', message: '"CO (ppm)" needs an answer' })]])
   })
 
   it('keeps the photos and the signature given for a question, and takes no other file', async () => {

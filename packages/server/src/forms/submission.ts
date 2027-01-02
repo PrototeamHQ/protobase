@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { recordText } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { anyVersion } from '../etag'
@@ -8,7 +9,8 @@ import { forbidden, notFound, preconditionRequired } from '../problem'
 import { readRecord } from '../read-service'
 import { readableRecords } from '../readable-record'
 import type { Entry } from '../registry'
-import { requestAccess } from '../request-access'
+import { requestAccess, type RequestAccess } from '../request-access'
+import { filterCondition, tableId, whereClause } from '../sql-parts'
 import type { Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
@@ -36,15 +38,28 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.map(([question, of]) => [question, found.get(of)]))
 }
 
+// Whether someone would read a draft of theirs, by the filter of their role too: the record it would be, put to the
+// condition of their reads. What is only known once it is saved counts as not read.
+const readsOwnDraft = async ({ db }: Deps, access: RequestAccess, { values, status }: Sourced['creates']) => {
+  const { full, resolved, session } = access
+  if (!resolved.operations.read || !status || resolved.recordChecks.includes('read')) return false
+  const draft = { ...values, [status.field]: status.draft, ...(full.author && { [full.author]: session.user.id }), ...(full.tenant && { [full.tenant]: session.tenant }) }
+  const row = Object.fromEntries(Object.entries(draft).map(([name, value]) => [full.fields[name]!.column, value]))
+  const conditions = filterCondition(full, resolved.rowFilter.read)
+  const { rows } = await sql`select from jsonb_populate_record(null::${tableId(full)}, ${JSON.stringify(row)}::jsonb) as t${whereClause(conditions)}`.execute(db)
+  return rows.length > 0
+}
+
 /** Whether someone may save a form unfinished: they have to read it back to go on with it, its photos and signatures too. */
 export const mayFinishLater = async (deps: Deps, { creates, files, reopens }: Sourced, session: Session) => {
   if (!creates.status || !reopens) return false
   const reads = async (resource: string, ...fields: string[]) => {
     const entry = deps.registry.find(resource)
     const access = entry && (await requestAccess(deps, entry, session))
-    return access !== undefined && access.resolved.operations.read && fields.every((field) => Object.hasOwn(access.model.fields, field))
+    return access && access.resolved.operations.read && fields.every((field) => Object.hasOwn(access.model.fields, field)) ? access : undefined
   }
-  return (await reads(creates.resource, creates.answers, creates.status.field)) && (!files || (await reads(files.resource, files.field)))
+  const own = await reads(creates.resource, creates.answers, creates.status.field)
+  return own !== undefined && (!files || (await reads(files.resource, files.field)) !== undefined) && (await readsOwnDraft(deps, own, creates))
 }
 
 // The records it is about. A source that leaves them out would let anyone past the check below
@@ -102,7 +117,8 @@ export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, va
   // All its answers are replaced, so only by who read the ones there are
   if (ifMatch === null || anyVersion(ifMatch)) throw preconditionRequired('Send the ETag the form was opened with in an If-Match header, not *')
   const before = await answeredFiles(deps, sourced, session)
-  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body: { [sourced.creates.answers]: values, ...statusValue(sourced, draft) } })
+  const body = { [sourced.creates.answers]: values, ...statusValue(sourced, draft) }
+  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, { changes: Object.keys(body) })
   // The files their question no longer names; the cleanup deletes none a record still holds
   const given = values as Record<string, unknown>
   const gone = Object.entries(before).flatMap(([question, file]) => {

@@ -136,7 +136,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     for (const [way, , go] of ways) expect(await go(), way).toBe(404)
     // Nor through the API, past the form's page
     const direct = await (await app.as('tim'))(`form_submissions/${begun.body.submission}`, { status: 'submitted' }, 'PATCH')
-    expect([direct.status, direct.body.errors]).toEqual([422, [expect.objectContaining({ message: 'There is no such record' })]])
+    expect([direct.status, direct.body.errors]).toEqual([400, [expect.objectContaining({ field: 'status', code: 'read-only' })]])
     await move('Delft')
     for (const [way, done, go] of ways) expect(await go(), way).toBe(done)
   })
@@ -223,7 +223,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
 
     expect((await ask(`?about=${about}`, 'books')).body.forms).toEqual([])
     expect(await listed()).toBe(0)
-    expect((await books(`form_submissions/${draft}`, { status: 'submitted' }, 'PATCH')).status).toBe(422)
+    expect((await books(`form_submissions/${draft}`, { status: 'submitted' }, 'PATCH')).status).toBe(400)
     for (const address of ['/tag-check', `/tag-check?about=${about}`, `/tag-check?submission=${draft}`]) expect((await ask(address, 'books')).status, address).toBe(404)
     for (const body of [{ values: { notes: 'Fine' } }, { values: { notes: 'Fine' }, about }]) expect((await ask('/tag-check', 'books', body)).status).toBe(404)
     const direct = await books('form_submissions', { version_id: version, answers: {} })

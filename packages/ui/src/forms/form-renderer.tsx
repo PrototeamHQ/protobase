@@ -100,12 +100,12 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
       </CreateSessionProvider>
       {failure && <ErrorBanner title={text(changes || saving === 'unfinished' ? 'notSaved' : 'notSent')} {...failure} />}
       {sends && (
-        <Button variant="primary" type="submit" loading={form.saving && saving === 'sent'} className="min-h-10 max-sm:min-h-11">
+        <Button variant="primary" type="submit" loading={form.saving && saving === 'sent'} disabled={form.saving} className="min-h-10 max-sm:min-h-11">
           {text(changes ? 'save' : 'send')}
         </Button>
       )}
       {template.drafts && (
-        <Button type="button" loading={form.saving && saving === 'unfinished'} className="min-h-10 max-sm:min-h-11" onClick={() => press('unfinished')}>
+        <Button type="button" loading={form.saving && saving === 'unfinished'} disabled={form.saving} className="min-h-10 max-sm:min-h-11" onClick={() => press('unfinished')}>
           {text('finishLater')}
         </Button>
       )}
