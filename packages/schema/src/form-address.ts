@@ -12,6 +12,8 @@ export type FormAddress = {
   step?: string
   /** The record the form is filled in about. */
   about?: RecordAddress
+  /** The key of a filled-in form it opens again, such as one saved unfinished. */
+  submission?: string
 }
 
 /** A record by its resource and its key, in the record API's text form. */
@@ -26,6 +28,8 @@ export type RecordAddress = {
 const stepParam = 'step'
 /** The query parameter that holds the record a form is about, as `<resource>/<key>`. */
 const aboutParam = 'about'
+/** The query parameter that holds the key of a filled-in form. */
+const submissionParam = 'submission'
 
 /** `record` as one text, `<resource>/<key>`. */
 export const recordAddressText = ({ resource, key }: RecordAddress) => `${resource}/${key}`
@@ -37,8 +41,8 @@ export const readRecordText = (text: string): RecordAddress | undefined => {
 }
 
 /** The path below the base path of the form at `address`. */
-export const formPath = ({ name, step, about }: FormAddress) => {
-  const query = new URLSearchParams({ ...(about && { [aboutParam]: recordAddressText(about) }), ...(step !== undefined && { [stepParam]: step }) })
+export const formPath = ({ name, step, about, submission }: FormAddress) => {
+  const query = new URLSearchParams({ ...(about && { [aboutParam]: recordAddressText(about) }), ...(submission !== undefined && { [submissionParam]: submission }), ...(step !== undefined && { [stepParam]: step }) })
   return `${formRoute}${name === undefined ? '' : `/${name}`}${query.size > 0 ? `?${query}` : ''}`
 }
 
@@ -59,5 +63,6 @@ export const readFormAddress = (path: string): ReadFormAddress | undefined => {
   const step = query.get(stepParam)
   const named = query.get(aboutParam)
   const about = readRecordText(named ?? '')
-  return { ...(name !== undefined && { name }), ...(step && { step }), ...(about && { about }), ...(named !== null && !about && { brokenAbout: true }) }
+  const submission = query.get(submissionParam)
+  return { ...(name !== undefined && { name }), ...(step && { step }), ...(about && { about }), ...(named !== null && !about && { brokenAbout: true }), ...(submission && { submission }) }
 }

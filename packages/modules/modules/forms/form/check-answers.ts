@@ -4,8 +4,8 @@ import type { Question } from './question'
 
 const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
 
-/** The answers given, by question key, each as its question takes it. Throws a `FieldIssue` with the key of one that does not fit. */
-export const checkAnswers = (questions: readonly Question[], answers: unknown) => {
+/** The answers given, by question key, each as its question takes it; a `draft` may leave a required one open. Throws a `FieldIssue` with the key of one that does not fit. */
+export const checkAnswers = (questions: readonly Question[], answers: unknown, { draft = false } = {}) => {
   const refuse = (key: string, message: string) => new FieldIssue('answers', message, [key])
   if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) throw new FieldIssue('answers', 'Give the answers by question')
   const given = answers as Record<string, unknown>
@@ -15,7 +15,7 @@ export const checkAnswers = (questions: readonly Question[], answers: unknown) =
   return Object.fromEntries(questions.flatMap(({ key, label, required }) => {
     const value = Object.hasOwn(given, key) ? given[key] : undefined
     if (!isGiven(value)) {
-      if (required) throw refuse(key, `"${label}" needs an answer`)
+      if (required && !draft) throw refuse(key, `"${label}" needs an answer`)
       return []
     }
     const parsed = fields[key]!.schema.safeParse(value)

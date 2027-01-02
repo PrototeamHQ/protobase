@@ -1,5 +1,5 @@
 import { conditionProblems, parseCondition } from '@protobase/layout'
-import { isRecordCondition, type ActionInputModel, type ActionRun, type CardPhotosModel, type GalleryModel, type ResourceModel, type ViewModel } from '@protobase/schema'
+import { isRecordCondition, type ActionInputModel, type ActionRun, type AppAddress, type CardPhotosModel, type GalleryModel, type ResourceModel, type ViewModel } from '@protobase/schema'
 import { actionInputErrors, addressErrors, builtInFieldTypes, addressPlaceholders, boardErrors, createValueFields, datesErrors, chartFields, displayFields, hrefField, hrefPlaceholders, layoutItems, linkActionError, promptError, promptFields, textPlaceholders, updateSetErrors, viewOfList, withLookups } from '@protobase/schema/internal'
 import type { Registry } from './registry'
 import { cardFavoriteErrors, favoriteOwnerErrors } from './view-card-favorite'
@@ -153,14 +153,15 @@ const linkErrors = (view: ViewModel, model: ResourceModel, models: Record<string
     return 'to' in run ? addressErrors(run.to, { models, pages, source: model, createPages }).map((error) => `action "${name}": ${error}`) : []
   })
 
-// Each address a record's page may open is one the app has, its `{{field}}`s fields of the record
+// Each address a record's page or its Edit may open is one the app has, its `{{field}}`s fields of the record
 const opensErrors = (view: ViewModel, model: ResourceModel, models: Record<string, ResourceModel>, pages: ReadonlySet<string>, createPages: ReadonlySet<string>) => {
   const choices = view.recordOpens ?? []
   const where = (index: number) => (choices.length > 1 ? `recordOpens choice ${index + 1}` : 'recordOpens')
   const when = view.recordOpensWhen
   // Its condition reads the record's own fields, which a link to the record knows, such as a search result's
   const whenErrors = when === undefined ? [] : [...conditionProblems(when, view.resource, models), ...ownFieldErrors(when, model)].map((error) => `recordOpens when: ${error}`)
-  return [...whenErrors, ...choices.flatMap((to, index) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${where(index)}: ${error}`))]
+  const problems = (to: AppAddress, name: string) => addressErrors(to, { models, pages, source: model, createPages }).map((error) => `${name}: ${error}`)
+  return [...whenErrors, ...choices.flatMap((to, index) => problems(to, where(index))), ...(view.editOpens ? problems(view.editOpens, 'editOpens') : [])]
 }
 
 // The names a condition reads that are no field of the record itself, such as a relation's field, a count or the reader

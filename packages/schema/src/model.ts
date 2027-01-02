@@ -445,6 +445,8 @@ export type AppAddress =
         /** Its key, often a placeholder. */
         key: string
       }
+      /** The key of a filled-in form it opens again, often a placeholder. */
+      submission?: string
     }
   | {
       /**
@@ -2271,6 +2273,8 @@ export type ViewModel = {
   recordOpensWhen?: string
   /** Its create address opens this in place of the form (`.createOpens(...)`). */
   createOpens?: AppAddress
+  /** Edit on a record opens this in place of its form (`.editOpens(...)`). */
+  editOpens?: AppAddress
   /** Other lists of the resource, each with its own sidebar entry and address. */
   lists?: NamedListModel[]
   /**

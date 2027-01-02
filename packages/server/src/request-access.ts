@@ -1,12 +1,13 @@
 import { recordFilter } from './record-grants/predicate'
 import { checkFilter, restrictModel, resolveAccess, where, type AccessAction, type CheckedFilter, type FieldModel, type FilterExpr, type ResolvedAccess, type ResourceModel } from '@protobase/schema'
+import { roleDecision } from '@protobase/schema/internal'
 import type { Deps } from './deps'
 import { maskEncrypted } from './encryption/mask-stored'
 import { checkedFilter } from './filter-input'
 import { lookupFields, type LinkedOptions, type LookupsToRead } from './lookup-fields'
 import { checkOwnerId } from './owner-id'
 import { parentReads } from './parent-reads'
-import { scopeOfAny, tenantCondition, type ParentRead, type Scope } from '@protobase/query'
+import { scopeOfAny, tenantCondition, type Db, type ParentRead, type Scope } from '@protobase/query'
 import { forbidden, notFound, unauthorized } from './problem'
 import { relatedRecords } from './role-related'
 import type { Entry } from './registry'
@@ -68,9 +69,12 @@ const withoutSensitive = (model: ResourceModel): ResourceModel => ({
 
 /**
  * The form a write comes through, which may set the fields it asks for, as far as the sender's roles may; `granted` lets
- * it set them all, for a public form that is itself the rule of who may send it.
+ * it set them all, for a public form that is itself the rule of who may send it. `own` are the fields the form alone sets, such as
+ * whether it was sent, which its sender sets nowhere else. A form filled in before is saved again with the fields it
+ * `changes`, by who may update them in its record. A field's rule learns from `ctx.throughForm` that a form writes it.
+ * `accepts` looks at the record as it was written, in the write's transaction `trx`, and throws to undo it.
  */
-export type FilledForm = { fields: readonly string[]; granted?: boolean }
+export type FilledForm = ({ fields: readonly string[]; granted?: boolean } | { changes: readonly string[] }) & { own?: readonly string[]; accepts?: (trx: Db, record: Row) => Promise<void> }
 
 // A caller without a token creates only through a public form, which has the rate limit and the bot check: anywhere
 // else (the resources API, batches, uploads, `/meta`) the anonymous role's `create` does not exist.
@@ -80,7 +84,8 @@ const withoutAnonymousCreate = (resolved: ResolvedAccess, session: Session): Res
 // Through a form its sender creates the form's fields, which they need not read: the one write made blind, since they
 // never see the record it makes. They count as readable so the write can name them; nothing is read back.
 const throughForm = (resolved: ResolvedAccess, form: FilledForm): ResolvedAccess => {
-  const create = form.granted ? [...form.fields] : resolved.writableFields.create.filter((name) => form.fields.includes(name))
+  if ('changes' in form) return { ...resolved, writableFields: { create: [], update: [...new Set([...resolved.writableFields.update.filter((name) => form.changes.includes(name)), ...(form.own ?? [])])] } }
+  const create = form.granted ? [...form.fields] : [...new Set([...resolved.writableFields.create.filter((name) => form.fields.includes(name)), ...(form.own ?? [])])]
   return { ...resolved, operations: { ...resolved.operations, create: form.granted || resolved.operations.create }, readableFields: [...new Set([...resolved.readableFields, ...create])], writableFields: { create, update: [] } }
 }
 
@@ -122,7 +127,7 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  */
 export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSession, form?: FilledForm, chain: readonly string[] = [], options: { lookups?: LookupsToRead; elsewhere?: readonly ReadSession[] } = {}): Promise<RequestAccess> => {
   const accessOptions = session.everyOrganization ? { ...deps.accessOptions, everyOrganization: true } : deps.accessOptions
-  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, accessOptions)
+  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps), ...(form && { throughForm: true }) }, accessOptions)
   const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined
   const allowed = people && await people.available() && (session.anonymous || session.client || !(await people.has(String(session.user.id))))
     ? noAccess
@@ -261,7 +266,8 @@ export const recordDecision = async (access: RequestAccess, operation: AccessAct
   const stored = record && maskEncrypted(full, record)
   const context = ruleContext(session, entry, deps)
   if (roleOnly) delete context.recordFilter
-  const result = await rule({ user: { id: session.user.id, roles: session.user.roles }, ...context, model: full, operation, record: stored }, stored, input)
+  const asked = { user: { id: session.user.id, roles: session.user.roles }, ...context, model: full }
+  const result = await rule({ ...asked, operation, record: stored, byRole: roleDecision(full, deps.accessOptions, asked) }, stored, input)
   if (typeof result === 'boolean') return result
   return asFilter(access, result, operation)
 }

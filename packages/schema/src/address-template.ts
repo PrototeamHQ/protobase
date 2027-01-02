@@ -12,10 +12,10 @@ export const resourceField = (to: AppAddress) => (to.kind === 'page' || to.kind 
 /** The path a list address takes its whole filter from, when its `filter` is only `{{path}}`, as `'{{lever_filter}}'`: the record holds the filter's text. */
 export const filterField = (to: AppAddress) => (to.kind === 'list' && to.filter !== undefined ? wholePlaceholder(to.filter) : undefined)
 
-// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, a form's name, the resource, the record key, tab, run, panel, item, thread and parameters, the list's filter and order, a create form's values.
+// The parts of an address a `{{path}}` may stand in: a page's tab and parameters, a form's name and filled-in form, the resource, the record key, tab, run, panel, item, thread and parameters, the list's filter and order, a create form's values.
 const templated = (to: AppAddress): string[] => {
   if (to.kind === 'page') return [...(to.tab === undefined ? [] : [to.tab]), ...Object.values(to.params ?? {})]
-  if (to.kind === 'form') return [to.form, to.about?.key].filter((part) => part !== undefined)
+  if (to.kind === 'form') return [to.form, to.about?.key, to.submission].filter((part) => part !== undefined)
   if (to.kind === 'home') return []
   const resource = resourceField(to) === undefined ? [] : [to.resource]
   if (to.kind === 'record') return [...resource, ...(Array.isArray(to.key) ? to.key : [to.key]).filter((part): part is string => typeof part === 'string'), ...[to.tab, to.run, to.panel, to.item, to.thread].filter((part) => part !== undefined), ...Object.values(to.params ?? {})]
@@ -70,7 +70,7 @@ export const fillFilter = (filter: string, lookup: PathLookup) =>
  */
 export const fillAddressFrom = (to: AppAddress, lookup: PathLookup): AppAddress => {
   if (to.kind === 'page') return { ...to, ...(to.tab !== undefined && { tab: fill(to.tab, lookup) }), ...(to.params && { params: Object.fromEntries(Object.entries(to.params).map(([name, value]) => [name, fill(value, lookup)])) }) }
-  if (to.kind === 'form') return { ...to, ...(to.form !== undefined && { form: fill(to.form, lookup) }), ...(to.about && { about: { ...to.about, key: fill(to.about.key, lookup) } }) }
+  if (to.kind === 'form') return { ...to, ...(to.form !== undefined && { form: fill(to.form, lookup) }), ...(to.about && { about: { ...to.about, key: fill(to.about.key, lookup) } }), ...(to.submission !== undefined && { submission: fill(to.submission, lookup) }) }
   if (to.kind === 'home') return to
   const resource = resourceField(to) === undefined ? to.resource : fill(to.resource, lookup)
   if (to.kind === 'record') {

@@ -2,31 +2,46 @@ import { defaultFormPage } from '@protobase/layout'
 import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
-import { HttpProblem } from '../problem'
+import { badRequest, HttpProblem } from '../problem'
 import { snapshotReadTransaction } from '../transactions'
 import type { FieldError } from '../validate-body'
 import type { ServedForm } from './check-forms'
 
-const served = (name: string, { title, thanks, access, perMinute = defaultPerMinute, questions, resource, view, ...sourced }: SourcedForm): ServedForm => ({
+const served = (name: string, { title, thanks, access, perMinute = defaultPerMinute, questions, resource, view, ...sourced }: SourcedForm, reopens: boolean): ServedForm => ({
   template: { name, title, thanks, access, perMinute },
-  sourced,
+  sourced: { ...sourced, reopens },
   fields: questions,
   model: resource,
   view,
   tree: defaultFormPage(questions),
 })
 
-/** The form of the app's source at the address `asked` for. */
+/**
+ * The form of the app's source at the address `asked` for. One that was filled in is asked only of a source that says it
+ * opens those again (`reopens`).
+ */
 export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
-  const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
-  return form && served(asked.name, form)
+  if (asked.submission !== undefined && !source.reopens) return
+  const find = (trx: Deps['db']) => source.find(trx, asked)
+  const form = await (db.isTransaction ? find(db) : snapshotReadTransaction(db, statementTimeoutMs, find))
+  return form && served(asked.name, form, source.reopens === true)
+}
+
+const notSavable = () => badRequest('invalid-submission', 'This form cannot be saved unfinished')
+
+/** The field of a form's record that says whether it was sent, where it has one, with its value for `draft`. */
+export const statusValue = ({ creates: { status } }: Pick<SourcedForm, 'creates'>, draft: boolean) => {
+  if (!status && draft) throw notSavable()
+  return status ? { [status.field]: draft ? status.draft : status.sent } : {}
 }
 
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
-export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, about?: readonly RecordAddress[]) =>
-  sourced
-    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
+export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, { draft = false, about }: { draft?: boolean; about?: readonly RecordAddress[] } = {}) => {
+  if (!sourced && draft) throw notSavable()
+  return sourced
+    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...statusValue(sourced, draft), ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
     : { resource: model.name, body: answers }
+}
 
 /** `problem` as the form shows it: what is wrong with an answer named by its question, in place of the field that takes them all. */
 export const atQuestion = ({ creates }: Pick<SourcedForm, 'creates'>, problem: HttpProblem) => {

@@ -39,7 +39,36 @@ export type HistoryChange = {
 export type FormAbout = RecordAddress & { label: string }
 
 /** The forms someone may fill in, as `/-/forms` lists them, and the record they are about. */
-export type FormList = { about?: FormAbout; forms: Array<{ name: string; title: string }> }
+export type FormList = { about?: FormAbout; forms: Array<{ name: string; title: string; draft?: FormDraft }> }
+
+/** One the person saved unfinished: the key of its record, and when it was last saved, in ISO 8601. */
+export type FormDraft = { key: string; savedAt: string }
+
+/** A filled-in form as its page opens it again. */
+export type FormSubmission = {
+  /** The key of the record it is. */
+  key: string
+  /** The version of that record, which saving it again names. */
+  etag: string
+  /** Whether it was saved unfinished; else it was sent. */
+  draft: boolean
+  /** The records it is about, when there are several; `about` of the form is the first. */
+  about?: FormAbout[]
+  /** Its answers, by question, each as a record's field gives it. */
+  answers: Record<string, unknown>
+}
+
+/** What `saveForm` saves: the form as it was opened, and whether it stays unfinished. */
+export type SaveFormOptions = {
+  /** Keeps it unfinished, to go on with later; else it is sent. */
+  draft: boolean
+  /** The version the form gave, if any. */
+  version?: string
+  /** The record it is filled in about. */
+  about?: RecordAddress
+  /** The filled-in form it changes; a new one when omitted. */
+  submission?: Pick<FormSubmission, 'key' | 'etag'>
+}
 
 /** A form as `/-/forms/<name>` draws it: its fields as `/meta` would give them, with their hints, how they are laid out, and no more. */
 export type PublicForm = {
@@ -48,6 +77,10 @@ export type PublicForm = {
   access: FormAccess
   /** The record it is filled in about, when its address names one. */
   about?: FormAbout
+  /** Whether the person signed in may save it unfinished. */
+  drafts?: boolean
+  /** The filled-in form it opens again, when its address names one. */
+  submission?: FormSubmission
   /** Which version of the form this is, sent back with the answers, of a form that has versions. */
   version?: string
   /** The page's heading, when the form gives one; else the view's singular name. */

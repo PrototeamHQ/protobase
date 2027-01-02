@@ -429,6 +429,7 @@ const viewShape = (
     // Read with `recordOpens` below: a caller who cannot read it gets the record's own page
     recordOpensWhen: s.data,
     createOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, ...leads }).length === 0 ? to : undefined)),
+    editOpens: s.map<AppAddress>((to) => (addressErrors(to, { models, source: model, ...leads }).length === 0 ? to : undefined)),
     // A list page holds no record, so its blocks name no field; the list it draws is the pruned view's
     listPage: s.data,
     // Its blocks name no field either, but for a Refresh's condition, which gives way to what it holds for a caller who cannot read it; its main column draws the pruned layout
@@ -473,13 +474,14 @@ export const pruneView = (
 // pages a view's record and create pages may lead to are only known once the views are pruned.
 const leadsOutside = (to: AppAddress | undefined, pages: ReadonlySet<string>) => to?.kind === 'page' && !pages.has(to.page)
 
-/** The pruned view without a record or create destination that leads to a page outside `pages`, those the caller may open. */
+/** The pruned view without a record, create or edit destination that leads to a page outside `pages`, those the caller may open. */
 export const prunePageDestinations = (view: ViewModel, pages: ReadonlySet<string>): ViewModel => {
-  const { recordOpens, createOpens, ...rest } = view
+  const { recordOpens, createOpens, editOpens, ...rest } = view
   const opens = nonEmpty((recordOpens ?? []).filter((to) => !leadsOutside(to, pages)))
   return {
     ...rest,
     ...(opens && { recordOpens: opens }),
     ...(createOpens && !leadsOutside(createOpens, pages) && { createOpens }),
+    ...(editOpens && !leadsOutside(editOpens, pages) && { editOpens }),
   }
 }

@@ -175,7 +175,7 @@ export { bottomBarErrors, type BottomBarNames } from './bottom-bar-errors'
 export { layout as l, type BlockActions } from './layout'
 export { fitsKeyType, keyTypes } from './keys'
 export { accountPageName, accountPath, addressWords, appPath, isOwnPagePath, ownPagesSegment, readAppPath, recordWords } from './app-address'
-export { formSource, type FormAccess, type FormAsked, type FormsAsked, type ListedForm, type FormSource, type FormSourceInput, type SourcedForm } from './form-source'
+export { formSource, type FormAccess, type FormAsked, type FormLinks, type FormsAsked, type ListedForm, type FormSource, type FormSourceInput, type SourcedForm } from './form-source'
 export { formPath, formRoute, readFormAddress, type FormAddress, type ReadFormAddress, type RecordAddress } from './form-address'
 export { authorizeLink, authorizeRoute } from './authorize-address'
 export { connectParams, connectPath, connectRoute, readConnectAddress, type ConnectAddress } from './connect-address'
@@ -211,6 +211,7 @@ export type { CheckOptions, EvaluateOptions, FilterLimits, FilterParse, CheckRes
 export {
   defineRoles,
   anonymousRole,
+  byRole,
   rule,
   pickView,
   resolveAccess,

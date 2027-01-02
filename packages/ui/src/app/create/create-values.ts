@@ -1,5 +1,5 @@
 import type { FieldModel, ResourceModel } from '@protobase/schema'
-import { toDraft, toPatchValue } from '../../live/field-values'
+import { toDraft, toFieldDraft, toPatchValue } from '../../live/field-values'
 
 /** A value held by the form: text or a boolean, or a chosen record for relations. */
 export type Draft = Record<string, unknown>
@@ -73,6 +73,18 @@ export const initialDraft = (model: ResourceModel, fields: readonly string[], gi
       return [[name, typeof fallback.value === 'boolean' ? fallback.value : toDraft(field, fallback.value)]]
     }),
   )
+
+/** The answers a form opens with, as it holds them: a file as the record's field gives it, the rest as their editors do. */
+export const openedDraft = (model: ResourceModel, answers: Readonly<Record<string, unknown>>): Draft =>
+  Object.fromEntries(Object.entries(answers).flatMap(([name, value]) => {
+    const field = model.fields[name]
+    if (!field || value === null || value === undefined) return []
+    return [[name, field.type === 'file' ? value : toFieldDraft(field, value)]]
+  }))
+
+/** `body` with each answer that is still as it `opened` sent as it was given, so a number is not read again in the reader's language. */
+export const untouchedAnswers = (model: ResourceModel, body: Record<string, unknown>, draft: Draft, opened: Draft, answers: Readonly<Record<string, unknown>>) =>
+  Object.fromEntries(Object.entries(body).map(([name, value]) => [name, Object.hasOwn(opened, name) && draft[name] === opened[name] && model.fields[name]?.type !== 'file' ? answers[name] : value]))
 
 export const hasDatabaseDefault = (field: FieldModel) => Boolean(field.default && 'db' in field.default)
 

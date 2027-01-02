@@ -1,3 +1,4 @@
+import type { ListedForm, ResolvedAccess } from '@protobase/schema'
 import { readRecordText } from '@protobase/schema/internal'
 import { readableTitle, recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
@@ -6,7 +7,9 @@ import { readableRecord } from '../readable-record'
 import { requestAccess, type RequestAccess } from '../request-access'
 import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
+import { openableDrafts } from './openable-drafts'
 import type { FormsRuntime } from './runtime'
+import { withToldDrafts } from './told-subjects'
 
 /** A record someone may read, with what to call it. */
 export type FormSubject = NonNullable<Awaited<ReturnType<typeof findAbout>>>
@@ -31,14 +34,20 @@ export const findAbout = async (deps: Deps, session: Session, text: string) => {
  * for anyone, which is about no record, is for them too, whatever they may create themselves.
  */
 export const listForms = async (deps: Deps, { forms, source }: FormPlaces, session: Session, record: FormSubject | undefined) => {
-  const asked = { ...(session.tenant !== undefined && { tenant: session.tenant }), ...(record && { about: record.resource }) }
+  const asked = { ...(session.tenant !== undefined && { tenant: session.tenant }), ...(record && { about: record.resource, key: record.key }), user: String(session.user.id) }
   const found = (source?.list && (await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => source.list!(trx, asked)))) ?? []
   // A template of the config opens at its name instead
-  const listed = found.filter(({ name }) => !forms.has(name))
-  const creatable = new Set<string>()
+  const named = found.filter(({ name }) => !forms.has(name))
+  const listed = record ? await withToldDrafts(deps, session, named, record) : named
+  const operations = new Map<string, ResolvedAccess['operations']>()
   for (const resource of new Set(listed.map(({ creates }) => creates))) {
     const entry = deps.registry.find(resource)
-    if (entry && (await requestAccess(deps, entry, session)).resolved.operations.create) creatable.add(resource)
+    if (entry) operations.set(resource, (await requestAccess(deps, entry, session)).resolved.operations)
   }
-  return { ...(record && { about: record }), forms: listed.filter(({ access, creates }) => access === 'public' ? !record : creatable.has(creates)).map(({ name, title }) => ({ name, title })) }
+  const openable = await openableDrafts(deps, session, listed)
+  const may = (form: ListedForm) => {
+    if (form.access === 'public' && !form.draft) return !record
+    return operations.get(form.creates)?.create && (!form.draft || openable.has(form.draft))
+  }
+  return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft: { key: draft.key, savedAt: draft.savedAt } }) })) }
 }

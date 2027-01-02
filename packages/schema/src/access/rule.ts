@@ -1,5 +1,5 @@
 import { andResults, normalize, orResults } from './combine'
-import type { AccessFn, AccessResult } from './types'
+import type { AccessAction, AccessFn, AccessResult } from './types'
 
 /** An access function that can be combined with plain functions or other rules. */
 export type Rule<R = any> = AccessFn<R> & {
@@ -70,3 +70,19 @@ export const rule = <R = any>(fn: AccessFn<R>): Rule<R> => {
   if (checks.length > 0) actionChecks.set(built, checks)
   return built
 }
+
+/**
+ * The rule an operation without one follows: what the caller's roles grant on this resource, for the operation being
+ * decided or for `operation`. It lets a resource narrow what the app's roles grant without naming them, as a module has to.
+ *
+ * @example
+ * ```ts
+ * resource('reports').access({ read: byRole().and((ctx) => where.or(where.eq('status', 'sent'), where.eq('author_id', ctx.user!.id!))) })
+ * ```
+ */
+export const byRole = (operation?: AccessAction): Rule =>
+  rule((ctx) => {
+    const asked = operation ?? ctx.operation
+    if (!ctx.byRole || !asked) throw new Error('byRole() is a rule of a resource, which the server decides')
+    return ctx.byRole(asked)
+  })

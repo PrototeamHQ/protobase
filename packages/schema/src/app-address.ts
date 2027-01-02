@@ -149,7 +149,7 @@ export const appPath = (address: AppAddress, basePath = ''): string => {
     case 'page':
       return `${basePath}${address.page === accountPageName ? accountPath : `/${encodeURIComponent(address.page)}`}${address.tab ? `/${encodeURIComponent(address.tab)}` : ''}${valuesQuery(address.params)}`
     case 'form':
-      return `${basePath}${formPath({ ...(address.form !== undefined && { name: address.form }), ...(address.about && { about: address.about }) })}`
+      return `${basePath}${formPath({ ...(address.form !== undefined && { name: address.form }), ...(address.about && { about: address.about }), ...(address.submission !== undefined && { submission: address.submission }) })}`
     case 'create':
       return `${basePath}/${encodeURIComponent(address.resource)}/${addressWords.create}${address.step ? `/${encodeURIComponent(address.step)}` : ''}${valuesQuery(address.values)}`
     case 'record':

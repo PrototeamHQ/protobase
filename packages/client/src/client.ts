@@ -28,7 +28,7 @@ import { notificationHistoryClient } from './notification-history'
 import { recordCallsClient } from './record-calls'
 import { ringsClient } from './rings'
 import { callGuestsClient } from './call-guests'
-import type { Aggregate, AppTexts, AggregateBatch, AggregateBatchResult, AggregateParams, BatchOp, BatchResult, CommentPage, Facet, FormChallenge, FormList, FormProof, Histogram, HistoryChange, HistoryPage, ListPage, MapResult, MentionableUser, Meta, MetaResult, PublicForm, RecordComment, RecordOf, ResourceRef, Series, SeriesParams, SeriesPoint, Stored } from './types'
+import type { Aggregate, AppTexts, AggregateBatch, AggregateBatchResult, AggregateParams, BatchOp, BatchResult, CommentPage, Facet, FormChallenge, FormList, FormProof, SaveFormOptions, Histogram, HistoryChange, HistoryPage, ListPage, MapResult, MentionableUser, Meta, MetaResult, PublicForm, RecordComment, RecordOf, ResourceRef, Series, SeriesParams, SeriesPoint, Stored } from './types'
 
 type Json = Record<string, any>
 
@@ -443,9 +443,17 @@ export const createClient = (options: ClientOptions = {}) => {
   const aboutQuery = (about?: RecordAddress) => (about ? `?${new URLSearchParams({ about: recordAddressText(about) })}` : '')
   const formPath = (name: string) => `/forms/${encodeURIComponent(name)}`
 
-  /** The public form `name` (`GET /api/forms/<name>`): its fields as `/meta` would give them, its title and thanks text. */
-  const form = async (name: string, about?: RecordAddress): Promise<PublicForm> =>
-    (await send({ method: 'GET', path: formPath(name), query: aboutQuery(about), system: true })).json()
+  const submissionQuery = (key: string) => `?${new URLSearchParams({ submission: key })}`
+
+  /**
+   * The public form `name` (`GET /api/forms/<name>`): its fields as `/meta` would give them, its title and thanks text.
+   * With the key of a filled-in form as `submission`, that one, with its answers, for who may change it.
+   */
+  const form = async (name: string, about?: RecordAddress, submission?: string): Promise<PublicForm> => {
+    const query = submission === undefined ? aboutQuery(about) : submissionQuery(submission)
+    const found = (await (await send({ method: 'GET', path: formPath(name), query, system: true })).json()) as PublicForm
+    return { ...found, ...(found.submission && { submission: { ...found.submission, answers: withFileOrigin(found.submission.answers, origin) } }) }
+  }
 
   /** The forms the person signed in may fill in (`GET /api/forms`): those about the record `about`, or those about none. */
   const forms = async (about?: RecordAddress): Promise<FormList> => (await send({ method: 'GET', path: '/forms', query: aboutQuery(about), system: true })).json()
@@ -463,11 +471,28 @@ export const createClient = (options: ClientOptions = {}) => {
   }
 
   /**
-   * Uploads a file for the question `field` of the form `name`, one for people who sign in, as `upload` does for a file
-   * field: send `value` of the result as the answer, with the same `version` and `about`.
+   * Saves the form `name` for the person signed in: unfinished with `draft`, which answers with the key to open it
+   * again, or sent. With a `submission` it changes that filled-in form, which takes all its answers again: a file it
+   * keeps is sent as its `uri`. Rejects as `submitForm` does, and with a `412` when it was changed since it was opened.
    */
-  const uploadToForm = async (name: string, field: string, file: Blob, { version, about, ...options }: UploadOptions & { version?: string; about?: RecordAddress } = {}): Promise<UploadResult> =>
-    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(version !== undefined && { version }), ...(about && { about: recordAddressText(about) }) }, file, options)
+  const saveForm = async (name: string, values: Record<string, unknown>, { draft, version, about, submission }: SaveFormOptions): Promise<string | undefined> => {
+    const response = await send({
+      method: 'POST',
+      path: formPath(name),
+      ...(submission && { query: submissionQuery(submission.key), headers: { 'if-match': submission.etag } }),
+      body: { values, draft, version, ...(about && !submission && { about: recordAddressText(about) }) },
+      system: true,
+    })
+    return response.status === 204 ? undefined : ((await response.json()) as { submission: string }).submission
+  }
+
+  /**
+   * Uploads a file for the question `field` of the form `name`, one for people who sign in, as `upload` does for a file
+   * field: send `value` of the result as the answer, with the same `version` and `about`. For a
+   * form opened again, give the key of its `submission` in their place.
+   */
+  const uploadToForm = async (name: string, field: string, file: Blob, { version, about, submission, ...options }: UploadOptions & { version?: string; about?: RecordAddress; submission?: string } = {}): Promise<UploadResult> =>
+    sendFile({ path: `${formPath(name)}:upload`, system: true }, { field, ...(submission !== undefined ? { submission } : { ...(version !== undefined && { version }), ...(about && { about: recordAddressText(about) }) }) }, file, options)
 
   /**
    * The channel of a record (`/api/channels`): who else is on it and what they track (presence), and the events they
@@ -549,7 +574,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const document = async (resource: ResourceRef, key: KeyValue | readonly KeyValue[], name: string, { signal }: { signal?: AbortSignal } = {}) =>
     (await send({ method: 'GET', path: `${keyPath(resource, key)}/${encodeURIComponent(name)}`, cache: 'no-store', ...(signal && { signal }) })).blob()
 
-  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, recordSync, settle, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, forms, formChallenge, submitForm, uploadToForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
+  return { recordGrants: recordGrantsClient(send), list, search, get, create, update, remove, undelete, generate, createFrom, updateFrom, reveal, history, comments, comment, mentionable, recordSync, settle, syncStatus: syncStatusClient(send), batchWrite, facets, aggregate, series, histogram, batchAggregates, map, seek, meta, invoke, upload, form, forms, formChallenge, submitForm, saveForm, uploadToForm, channel, relay, bridges, devices, notifications, status, consent, strongSignInAt, socketTicket, calls, watchCalls, rings, callGuests, workflowTypes, workflowRunTrace, runnerRegistration, functionSocketUrl, fileReadUrl: readUrl, document }
 }
 
 export type Client = ReturnType<typeof createClient>

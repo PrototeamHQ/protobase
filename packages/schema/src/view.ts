@@ -498,6 +498,14 @@ export class ViewBuilder<R extends {
   }
 
   /**
+   * **Edit** on a record opens `to` in place of the record's form, `{{field}}` filled from the record, for a record that
+   * is changed where it was made, such as a filled-in form. The record page is then its read view.
+   */
+  editOpens(to: AppAddress) {
+    return this.next({ editOpens: structuredClone(to) })
+  }
+
+  /**
    * This resource holds saved searches of `resource`, which a list page saves with `.saveSearch(...)`: its list page
    * shows each of the user's searches with its filters, its `controls` to change in place, the records it finds (with
    * `unseen`, newest first, those new since the user last opened its results marked) and a link to all of them. Throws in

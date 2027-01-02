@@ -33,6 +33,14 @@ const places = resource('places').table('places').fields({ id: f.integer().readO
 
 const roles = defineRoles<'contact_requests' | 'products' | 'call_notes' | 'places'>({
   admin: ['*'],
+  // Change notes, one without reading what they say, the other without reading whether they were sent
+  reviewer: ['call_notes.create', 'call_notes.update', { 'call_notes.read': ['id', 'about', 'state'] }],
+  typist: ['call_notes.create', 'call_notes.update', { 'call_notes.read': ['id', 'answers'] }],
+  // Change notes, but not what they say; and write notes they cannot change
+  filer: ['call_notes.create', 'call_notes.read', { 'call_notes.update': ['about'] }],
+  writer: ['call_notes.create', 'call_notes.read'],
+  // Changes only the notes that were sent
+  keeper: ['call_notes.create', 'call_notes.read', { 'call_notes.update': { filter: 'state = "sent"' } }],
   viewer: ['call_notes.read', 'products.read'],
   desk: ['call_notes.create', 'places.read', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
@@ -57,7 +65,7 @@ const laidOut = formTemplate<typeof requests>('laid-out', {
 })
 
 // What the desk writes down while someone calls: a form for people who sign in, which visitors may not send though they may create notes
-const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json(), about: f.json().optional() }).primaryKey((r) => r.id)
+const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json(), about: f.json().optional(), state: f.text().optional() }).primaryKey((r) => r.id)
 const questions = resource('call').table('call').fields({ id: f.integer().readOnly(), caller: f.text() }).primaryKey((r) => r.id)
 const asks = { thanks: 'Noted.', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel() }
 const deskForms = formSource({
@@ -76,6 +84,14 @@ const deskForms = formSource({
       : [{ name: 'visit', title: 'Listed visit', access: 'signed_in' as const, creates: 'call_notes' }, { name: 'walk-in', title: 'Listed walk-in', access: 'public' as const, creates: 'products' }]),
   ],
 })
+// The source of another app on these tables, whose forms are opened again and finished later
+const surveys = formSource({
+  reopens: true,
+  // The second names a resource for its files that the app does not have
+  find: async (_, { name, submission }) => name === 'survey' || name === 'album' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } }, ...(name === 'album' && { files: { resource: 'photos', field: 'file', keys: submission === undefined ? {} as Record<string, string> : { caller: '1' } } }) } : undefined,
+  list: async (trx) => (await sql<{ key: string; about: Array<{ resource: string; key: string }> | null }>`select id::text as key, about from call_notes where state = 'draft'`.execute(trx)).rows
+    .map(({ key, about }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', about: about ?? [], answers: 'answers', status: 'state' } })),
+})
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
   request.headers.get('apikey') === 'visitors' ? { user: { id: '', roles: ['anonymous'] }, anonymous: true } : testAuthenticator(request)
@@ -86,6 +102,7 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
   let db: Kysely<any>
   let app: Awaited<ReturnType<typeof createAdmin>>
   let secondApp: typeof app
+  let surveyApp: typeof app
   let runtime: JobsRuntime
   const errors: unknown[] = []
 
@@ -95,14 +112,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     db = pg.db
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
-      create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb);
+      create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb, state text);
       create table places (id integer primary key, organization_id integer, name text not null);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    const instance = () => createAdmin({ resources: [requests, products, notes, places], views: [requestsView], formTemplates: [contact, laidOut], formSources: [deskForms], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    const instance = (formSources = [deskForms]) => createAdmin({ resources: [requests, products, notes, places], views: [requestsView], formTemplates: [contact, laidOut], formSources, db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     app = await instance()
     secondApp = await instance()
+    surveyApp = await instance([surveys])
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
   })
   afterAll(async () => {
@@ -200,6 +218,65 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     }
     expect(await listed('desk')).toEqual([{ name: 'call', title: 'Listed call' }, { name: 'walk-in', title: 'Listed walk-in' }])
     expect(await listed('admin', `?about=products/${pump!.id}`)).toEqual([{ name: 'visit', title: 'Listed visit' }])
+  })
+
+  it('opens one filled in again only from a source that does so, for who reads all its answers', async () => {
+    const at = (name: string, query = '') => (name === 'survey' ? surveyApp : app).request.bind(name === 'survey' ? surveyApp : app, `/api/forms/${name}${query}`)
+    expect((await at('survey')(json({ values: { caller: 'Dee' } }, as(undefined, 'desk')))).status).toBe(204)
+    const { rows: [note] } = await sql<{ id: number }>`select id from call_notes`.execute(db)
+    const ask = (name: string, role: string, init: RequestInit = {}) => at(name, `?submission=${note!.id}`)({ headers: as(undefined, role), ...init })
+    const { submission } = (await (await ask('survey', 'admin')).json()) as { submission: { etag: string; draft: boolean; answers: object } }
+    expect(submission).toMatchObject({ draft: false, answers: { caller: 'Dee' } })
+    const save = (role: string) => json({ values: { caller: 'Eve' } }, { ...as(undefined, role), 'if-match': submission.etag })
+    // The desk's source takes no such key, so it would give its own form for any record of the resource they share
+    expect([(await ask('call', 'admin')).status, (await ask('call', 'admin', save('admin'))).status]).toEqual([404, 404])
+    // One reads no answers, the next not whether it was sent, so a draft would open to them as one that was,
+    // and the last two may not change them
+    for (const role of ['reviewer', 'typist', 'filer', 'writer']) expect([(await ask('survey', role)).status, (await ask('survey', role, save(role))).status], role).toEqual([403, 403])
+    expect((await sql`select answers from call_notes`.execute(db)).rows).toEqual([{ answers: { caller: 'Dee' } }])
+    expect((await ask('survey', 'admin', save('admin'))).status).toBe(204)
+    // Nor is one that was sent made a draft again, whoever its source is of
+    const { submission: sent } = (await (await ask('survey', 'admin')).json()) as { submission: { etag: string } }
+    const again = await ask('survey', 'admin', json({ values: { caller: 'Flo' }, draft: true }, { ...as(undefined, 'admin'), 'if-match': sent.etag }))
+    expect([again.status, ((await again.json()) as { detail: string }).detail]).toEqual([422, 'A form that was sent is no draft again'])
+    expect((await sql`delete from call_notes returning answers, state`.execute(db)).rows).toEqual([{ answers: { caller: 'Eve' }, state: 'sent' }])
+  })
+
+  it('opens and saves none whose files cannot be found, and keeps its answers', async () => {
+    const { rows: [{ id }] } = (await sql`insert into call_notes (answers, state) values ('{"caller": "Dee"}', 'sent') returning id`.execute(db)) as { rows: [{ id: number }] }
+    const admin = as(undefined, 'admin')
+    const { submission } = (await (await surveyApp.request(`/api/forms/survey?submission=${id}`, { headers: admin })).json()) as { submission: { etag: string } }
+    const at = `/api/forms/album?submission=${id}`
+    expect((await surveyApp.request(at, { headers: admin })).status).toBe(403)
+    expect((await surveyApp.request(at, json({ values: { caller: 'Eve' } }, { ...admin, 'if-match': submission.etag }))).status).toBe(403)
+    expect((await sql`delete from call_notes returning answers`.execute(db)).rows).toEqual([{ answers: { caller: 'Dee' } }])
+  })
+
+  it('may be finished later only by who reads whether it was sent, and may change its answers', async () => {
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false], ['keeper', false]] as const) {
+      const form = await surveyApp.request('/api/forms/survey', { headers: as(undefined, role) })
+      expect([form.status, ((await form.json()) as { drafts?: boolean }).drafts ?? false], role).toEqual([200, may])
+      expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft: true }, as(undefined, role)))).status, role).toBe(may ? 200 : 403)
+    }
+    for (const draft of ['true', 1, null]) expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft }, as(undefined, 'admin')))).status, String(draft)).toBe(400)
+    // Listed for nobody it would not open for, as for someone whose role was changed since
+    const { rows: [{ id }] } = (await sql`select id from call_notes`.execute(db)) as { rows: [{ id: number }] }
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false], ['keeper', false]] as const) {
+      const ask = async (address: string) => surveyApp.request(`/api/forms${address}`, { headers: as(undefined, role) })
+      const { forms } = (await (await ask('')).json()) as { forms: object[] }
+      expect([forms.length, (await ask(`/survey?submission=${id}`)).status], role).toEqual(may ? [1, 200] : [0, 403])
+    }
+    expect((await sql`delete from call_notes returning state`.execute(db)).rows).toEqual([{ state: 'draft' }])
+  })
+
+  it('lists the drafts about a record of no organization too, for who reads it beside those of their own', async () => {
+    await sql`insert into places values (1, null, 'Everywhere'), (2, 1, 'Ours'), (3, 2, 'Theirs')`.execute(db)
+    await sql`insert into call_notes (answers, state, about) select '{}', 'draft', jsonb_build_array(jsonb_build_object('resource', 'places', 'key', id::text)) from places order by id`.execute(db)
+    const { rows: notes } = await sql<{ id: number }>`select id from call_notes order by id`.execute(db)
+    const { forms } = (await (await surveyApp.request('/api/forms', { headers: as(1, 'admin') })).json()) as { forms: Array<{ draft: { key: string } }> }
+    expect(forms.map(({ draft }) => draft.key)).toEqual(notes.slice(0, 2).map(({ id }) => String(id)))
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from places`.execute(db)
   })
 
   it('tells a visitor with a key nothing of the forms for people who sign in', async () => {

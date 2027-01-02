@@ -92,7 +92,7 @@ export const keys = {
   /** A workflow run's trace, as its page reads it (`useRunSteps`). */
   workflowRunTrace: (runId: string) => ['workflow-run-trace', runId] as const,
   /** A public form, as `/-/forms/<name>` draws it. */
-  publicForm: (name: string, about = '') => ['public-form', name, about] as const,
+  publicForm: (name: string, about = '', submission = '') => ['public-form', name, about, submission] as const,
   formList: (about = '') => ['form-list', about] as const,
 }
 

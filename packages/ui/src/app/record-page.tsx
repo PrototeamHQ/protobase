@@ -192,14 +192,16 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
   // An earlier version of the record, as a field type that keeps versions draws it, is only read
   const pastVersion = address?.kind === 'record' && address.version !== undefined
   const canUpdate = can(permissions, 'update') && stored.permissions?.update !== false && !pastVersion
-  const { shown, offersEdit, editing } = recordShown(view?.recordMode, canUpdate, address?.kind === 'record' && address.edit === true)
+  const atEdit = address?.kind === 'record' && address.edit === true
+  // A record changed elsewhere, such as a filled-in form, has no form here; Edit leads there
+  const elsewhere = view?.editOpens
+  const { shown, offersEdit, editing } = elsewhere ? recordShown('read', canUpdate, false) : recordShown(view?.recordMode, canUpdate, atEdit)
   // Only the form leaves changes behind; on the read view a draft kept from before waits for Edit. A save under way
   // counts too, so leaving never cuts off a write and then restores the draft of a record that was saved.
   useNavigationGuard((editor.dirty && shown === 'form') || editor.saving)
   // Unsaved changes keep the version of the record they were made to, wherever the draft shows
   usePauseFocusRefresh(editor.dirty)
   const openGroups = address?.kind === 'record' ? address.open : undefined
-  const atEdit = address?.kind === 'record' && address.edit === true
   // The tab the address opens, by its title or a parameter the view names for it, with the page's other parameters
   const addressedTab: TabAt = address?.kind === 'record' ? { ...(address.tab && { tab: address.tab }), ...(address.params && { params: address.params }) } : {}
   // The standard page of a view whose record page is another, such as a conversation, stays the standard page as it changes
@@ -210,7 +212,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
     ({ kind: 'record' as const, resource: model.name, key: recordKey, ...(edit && { edit }), ...(open.length > 0 && { open }), ...at, ...(standard && { standard }), ...(change && !edit && { change }) })
   // Edit, Cancel and the save keep the groups the person opened and the tab they are on
   const readAddress = recordAt(openGroups, false, addressedTab)
-  const editAddress = recordAt(openGroups, true, addressedTab)
+  const editAddress = elsewhere ? openedAddress([elsewhere], stored.record) : recordAt(openGroups, true, addressedTab)
   // A form that Edit opened goes back to the record once saved, or when its changes are dropped
   const leavesForm = shown === 'form' && view?.recordMode !== undefined && view.recordMode !== 'edit'
   const canDelete = can(permissions, 'delete') && stored.permissions?.delete !== false
@@ -511,7 +513,7 @@ const useRecordPageState = ({ model, recordKey, stored, preview }: LoadedRecordP
             <ErrorBanner title={text('linesChanged')} error={new Error(text('linesReloaded'))} />
           </div>
         )}
-        {shown !== 'form' && offersEdit && editor.dirty && (
+        {shown !== 'form' && offersEdit && editAddress && editor.dirty && (
           <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2" role="status">
             <span>{text('unsavedKept')}</span>
             <span className="flex gap-2">

@@ -675,15 +675,17 @@ describe('pruneView', () => {
 })
 
 describe('prunePageDestinations', () => {
-  it('keeps a record or create destination on a page the caller may open, and leaves out one on a page they may not', () => {
-    const opensPage = (page: string) => view<typeof repairs>('repairs').recordOpens({ kind: 'page', page }).createOpens({ kind: 'page', page }).toModel()
+  it('keeps a record, create or edit destination on a page the caller may open, and leaves out one on a page they may not', () => {
+    const opensPage = (page: string) => view<typeof repairs>('repairs').recordOpens({ kind: 'page', page }).createOpens({ kind: 'page', page }).editOpens({ kind: 'page', page }).toModel()
     const pages = new Set(['workshop'])
     const kept = prunePageDestinations(opensPage('workshop'), pages)
     expect(kept.recordOpens).toEqual([{ kind: 'page', page: 'workshop' }])
     expect(kept.createOpens).toEqual({ kind: 'page', page: 'workshop' })
+    expect(kept.editOpens).toEqual({ kind: 'page', page: 'workshop' })
     const refused = prunePageDestinations(opensPage('payroll'), pages)
     expect(refused.recordOpens).toBeUndefined()
     expect(refused.createOpens).toBeUndefined()
+    expect(refused.editOpens).toBeUndefined()
   })
 
   it('keeps a destination that is not a page', () => {

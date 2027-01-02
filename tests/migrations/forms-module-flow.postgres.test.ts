@@ -95,7 +95,11 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await send('co-reading', { version, values: { co_ppm: '4', result: 'Pass' } }, 'books')).status).toBe(204)
     const { body: { items: labels } } = await books(`form_answers?filter=${encodeURIComponent(`submission_id = ${before.id}`)}&order_by=position`)
     expect(labels.map(({ label }: { label: string }) => label)).toEqual(['CO (ppm)', 'Result', 'Left safe'])
-    expect((await books(`form_submissions/${before.id}`, { answers: {} }, 'PATCH')).status).toBe(403)
+    // Whoever may change what was sent keeps to what was asked
+    const at = `/api/forms/co-reading?submission=${before.id}`
+    const { submission } = (await (await app.request(at, { as: 'books' })).json()) as { submission: { etag: string } }
+    const emptied = await app.request(at, { as: 'books', headers: { 'if-match': submission.etag }, body: { values: {} } })
+    expect([emptied.status, ((await emptied.json()) as { errors: unknown }).errors]).toEqual([422, [expect.objectContaining({ field: 'co_ppm', message: '"CO (ppm)" needs an answer' })]])
   })
 
   it('keeps the photos and the signature given for a question, and takes no other file', async () => {
@@ -132,8 +136,14 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
 
     // Its files go with it: each is set down to be deleted, beside what its upload set down
     const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const photos = { old_meter: (await upload('old_meter', 'books')).body.value, new_meter: (await upload('new_meter', 'books')).body.value }
+    expect((await send('meter-swap', { version, values: photos }, 'books')).status).toBe(204)
+    const { body: { items: [unsigned] } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}&order_by=id desc`)
     const before = await setDown()
-    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect((await books(`form_submissions/${unsigned.id}`, undefined, 'DELETE')).status).toBe(204)
+    expect(await setDown()).toBe(before + 2)
+    // One that was signed stays, with its files
+    expect((await books(`form_submissions/${kept.id}`, undefined, 'DELETE')).status).toBe(403)
     expect(await setDown()).toBe(before + 2)
   })
 
@@ -178,7 +188,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     const refused = await send('ladder-check', { version, values: { steps: 'many' } }, 'tim')
     expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'steps', code: 'invalid-value' })]])
     expect((await send('ladder-check', { version, values: { steps: '9' } }, 'tim')).status).toBe(204)
-    expect((await (await app.as('tim'))('form_submissions')).status).toBe(403)
+    expect((await (await app.as('tim'))('form_submissions')).body.items).toEqual([])
     const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
     expect(items).toEqual([expect.objectContaining({ answers: { steps: '9' }, submitted_by: 'tim' })])
   })
