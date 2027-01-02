@@ -8,7 +8,7 @@ import { forbidden, notFound, preconditionRequired } from '../problem'
 import { readRecord } from '../read-service'
 import { readableRecords } from '../readable-record'
 import type { Entry } from '../registry'
-import { requestAccess } from '../request-access'
+import { requestAccess, writableFields } from '../request-access'
 import type { Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
@@ -36,9 +36,20 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.map(([question, of]) => [question, found.get(of)]))
 }
 
-/** Whether someone may save a form unfinished: they have to read it back to go on with it, its photos and signatures too. */
-export const mayFinishLater = async (deps: Deps, { creates, files, reopens }: Sourced, session: Session) => {
-  if (!creates.status || !reopens) return false
+// What a saved form is written with: its answers, by who may change them, and whether it is sent
+const savedAs = ({ creates: { answers, status } }: Sourced) => ({ changes: [answers], ...(status && { own: [status.field] }) })
+
+// Whether they may change its answers at all, as its record's rules say who changes which
+const changesAnswers = async (deps: Deps, sourced: Sourced, entry: Entry, session: Session) => {
+  const access = await requestAccess(deps, entry, session, savedAs(sourced))
+  return access.resolved.operations.update && writableFields(access, 'update').includes(sourced.creates.answers)
+}
+
+/** Whether someone may save a form unfinished: to go on with it they have to read it back, its photos and signatures too, and change it. */
+export const mayFinishLater = async (deps: Deps, sourced: Sourced, session: Session) => {
+  const { creates, files, reopens } = sourced
+  const made = deps.registry.find(creates.resource)
+  if (!creates.status || !reopens || !made || !(await changesAnswers(deps, sourced, made, session))) return false
   const reads = async (resource: string, ...fields: string[]) => {
     const entry = deps.registry.find(resource)
     const access = entry && (await requestAccess(deps, entry, session))
@@ -53,7 +64,7 @@ const subjectsOf = ({ about, creates }: Sourced) => {
   return about ?? []
 }
 
-export const notFinishedLater = () => forbidden('access-denied', 'You may not finish this form later, as you may not read all of it back')
+export const notFinishedLater = () => forbidden('access-denied', 'You may not finish this form later, as you may not open it again')
 
 // Its record as it is, for someone who may change it and read every record it is about, as one who fills in a new form
 // must. Opening it, saving or signing it and adding a file to it all start here
@@ -62,7 +73,7 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   const subjects = subjectsOf(sourced)
   const readable = await readableRecords(deps.db, deps, session, subjects)
   if (!subjects.every((each) => readable.has(recordText(each)))) throw notFound('There is no such record')
-  if (!read.permissions.update) throw forbidden('access-denied', 'You may not change this form')
+  if (!read.permissions.update || !(await changesAnswers(deps, sourced, entry, session))) throw forbidden('access-denied', 'You may not change this form')
   const { answers, status } = sourced.creates
   if (!Object.hasOwn(read.record, answers)) throw unreadAnswers()
   // A draft would else open as one that was sent
@@ -111,5 +122,5 @@ export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, va
   })
   if (gone.length > 0) await deps.files?.schedule.add(deletesOf(deps, gone))
   const body = { [sourced.creates.answers]: values, ...statusValue(sourced, draft) }
-  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, { changes: Object.keys(body) })
+  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, savedAs(sourced))
 }

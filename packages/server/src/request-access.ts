@@ -70,10 +70,10 @@ const withoutSensitive = (model: ResourceModel): ResourceModel => ({
 /**
  * The form a write comes through, which may set the fields it asks for, as far as the sender's roles may; `granted` lets
  * it set them all, for a public form that is itself the rule of who may send it. `own` are the fields the form alone sets, such as
- * whether it was sent, which its sender sets nowhere else. A form filled in before is saved again
- * with the fields it `changes`, which no other update may write, by who may update its record.
+ * whether it was sent, which its sender sets nowhere else. A form filled in before is saved again with the fields it
+ * `changes`, by who may update them in its record. A field's rule learns from `ctx.throughForm` that a form writes it.
  */
-export type FilledForm = { fields: readonly string[]; granted?: boolean; own?: readonly string[] } | { changes: readonly string[] }
+export type FilledForm = ({ fields: readonly string[]; granted?: boolean } | { changes: readonly string[] }) & { own?: readonly string[] }
 
 // A caller without a token creates only through a public form, which has the rate limit and the bot check: anywhere
 // else (the resources API, batches, uploads, `/meta`) the anonymous role's `create` does not exist.
@@ -83,7 +83,7 @@ const withoutAnonymousCreate = (resolved: ResolvedAccess, session: Session): Res
 // Through a form its sender creates the form's fields, which they need not read: the one write made blind, since they
 // never see the record it makes. They count as readable so the write can name them; nothing is read back.
 const throughForm = (resolved: ResolvedAccess, form: FilledForm): ResolvedAccess => {
-  if ('changes' in form) return { ...resolved, writableFields: { create: [], update: [...form.changes] } }
+  if ('changes' in form) return { ...resolved, writableFields: { create: [], update: [...new Set([...resolved.writableFields.update.filter((name) => form.changes.includes(name)), ...(form.own ?? [])])] } }
   const create = form.granted ? [...form.fields] : [...new Set([...resolved.writableFields.create.filter((name) => form.fields.includes(name)), ...(form.own ?? [])])]
   return { ...resolved, operations: { ...resolved.operations, create: form.granted || resolved.operations.create }, readableFields: [...new Set([...resolved.readableFields, ...create])], writableFields: { create, update: [] } }
 }
@@ -126,7 +126,7 @@ const readersOf = (model: ResourceModel, fields: Record<string, FieldModel>) =>
  */
 export const requestAccess = async (deps: Deps, entry: Entry, session: ReadSession, form?: FilledForm, chain: readonly string[] = [], options: { lookups?: LookupsToRead; elsewhere?: readonly ReadSession[] } = {}): Promise<RequestAccess> => {
   const accessOptions = session.everyOrganization ? { ...deps.accessOptions, everyOrganization: true } : deps.accessOptions
-  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps) }, accessOptions)
+  const all = await resolveAccess(entry.source, { user: { id: session.user.id, roles: session.user.roles }, ...ruleContext(session, entry, deps), ...(form && { throughForm: true }) }, accessOptions)
   const people = entry.name === deps.peoplePresence ? deps.appPeople : undefined
   const allowed = people && await people.available() && (session.anonymous || session.client || !(await people.has(String(session.user.id))))
     ? noAccess
