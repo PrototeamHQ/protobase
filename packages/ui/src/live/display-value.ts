@@ -1,6 +1,7 @@
 import { enumLabel, type FieldModel, type FieldViewModel } from '@protobase/schema'
 import { bytesText, byteUnitsOf, exactBytesText, timeSpanText } from '@protobase/layout'
 import { formatDate, formatDateTime, formatRelativeTime } from '../format/date'
+import { formatAmount } from '../format/money'
 import { viewerZone, zoneLabel } from '../format/zone'
 import { fileShown } from './file-values'
 import { formatTag } from '../locale/active-locale'
@@ -34,8 +35,9 @@ export const displayValue = (field: FieldModel, value: unknown, hints: FieldView
     case 'date':
       return formatDate(Date.parse(String(value)))
     case 'decimal': {
-      const text = hints.decimals === undefined ? String(value) : Number(value).toFixed(hints.decimals)
       if (hints.format === 'percent') return `${Number(value)}%`
+      if (hints.currency !== undefined) return formatAmount(Number(value), hints.currency, hints.decimals, hints.suffix)
+      const text = hints.decimals === undefined ? String(value) : Number(value).toFixed(hints.decimals)
       return affixed(Number(text).toLocaleString(formatTag(), { minimumFractionDigits: hints.decimals ?? 0, maximumFractionDigits: hints.decimals ?? 20 }), hints)
     }
     case 'integer':
