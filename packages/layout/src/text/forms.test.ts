@@ -15,6 +15,7 @@ import { Banner } from '../banner'
 import { CodeBlock, CopyButton } from '../copy-blocks'
 import { Menu, MenuDivider } from '../menu'
 import { ActionGroup } from '../action-group'
+import { ImageOverlay, Pin } from '../image-overlay'
 import { ProgressSteps } from '../progress-steps'
 import { LogStream } from '../log-stream'
 import { Refresh } from '../refresh'
@@ -170,6 +171,8 @@ const samples: Record<string, LayoutNode> = {
   MenuDivider: MenuDivider({}),
   ActionGroup: ActionGroup({ children: text }),
   ProgressSteps: ProgressSteps({ source: 'labels' }),
+  ImageOverlay: ImageOverlay({ src: '/meter.svg', alt: 'A meter', children: Pin({ x: 0.5, y: 0.5, width: 0.4, label: 'Reading', children: text }) }),
+  Pin: Pin({ x: 0.5, y: 0.5, width: 0.4, label: 'Reading', children: text }),
   Banner: Banner({ tone: 'warning', title: 'Test payments', children: text }),
   Refresh: Refresh({ every: 5, when: "state = 'open'", children: text }),
   LogStream: LogStream({ function: 'build-log', title: 'Build log' }),

@@ -28,13 +28,17 @@ const jsonValue = (text: string): unknown => {
   }
 }
 
-// A number as typed in the browser's language, `12,50` or `1.234` in Dutch, as the API writes it; other text as it is,
+// A number as typed in the language the app is in, `12,50` or `1.234` in Dutch, as the API writes it; other text as it is,
 // for the server to refuse
 const numberText = (text: string, decimal: DecimalSeparator) => parseNumberText(text, decimal) ?? text
 
+/** A draft as a condition compares it: a number as it will be sent, not as the language the app is in writes it, and any other draft as it is. */
+export const comparedValue = (field: FieldModel | undefined, draft: unknown, decimal = localeDecimal()) =>
+  field && numeric.has(field.type) && typeof draft === 'string' ? numberText(draft.trim(), decimal) : draft
+
 /**
  * The JSON value to send for an edited field: integers become numbers, empty optional fields become null, and numbers
- * typed with the `decimal` separator of the browser's language are read as such.
+ * typed with the `decimal` separator of the language the app is in, whatever the browser's, are read as such.
  */
 export const toPatchValue = (field: FieldModel, draft: unknown, decimal = localeDecimal()) => {
   if (field.type === 'boolean') return Boolean(draft)

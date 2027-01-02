@@ -26,6 +26,8 @@ import { ToastProvider } from '../toasts'
 import { AssistantButton } from './assistant-button'
 import { bottomBarFromMeta, bottomBarSearch } from './bottom-bar-from-meta'
 import { breadcrumbFor } from './breadcrumb-for'
+import { originReader, trailTo } from './page-origin'
+import { SignedOutOrigins, useOpenedFrom, useTrailFromHere } from './use-page-origin'
 import { documentTitle, titleParts, useDocumentTitle } from './document-title'
 import { startErrorReporting } from './error-reporting'
 import { useSessionRecording } from './session-recording/use-session-recording'
@@ -290,8 +292,14 @@ const Routes = ({ workspace, sidebarMode, assistant, runtime }: Pick<AppProps, '
   const resourceLabel = view?.names?.plural ?? (resource && humanize(resource))
   // A full-area record page draws no heading, so the breadcrumb names its record
   const headingless = address?.kind === 'record' && !address.standard && Boolean(meta.views[address.resource]?.record)
-  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ basePath, address, group: group?.label, page, resourceLabel, headingless, recordTitle: title, recordLoading: titleLoading })
+  // The start cache may still hold the organization from before a switch, whose trails would show or be stored here
+  const reader = originReader(cacheOwner(state), !organizationSettings || !user ? 'none' : current && organizations.fresh ? { id: current.organization?.id } : 'unknown')
+  // A refresh that fails later leaves the organization this page load confirmed
+  const origin = useOpenedFrom(reader, organizations.failed && !organizations.fresh)
+  const crumbs = { basePath, address, group: group?.label, page, resourceLabel, recordTitle: title, recordLoading: titleLoading, origin }
+  const breadcrumb = accountPage ? [accountPage] : breadcrumbFor({ ...crumbs, headingless })
   const singular = view?.names?.singular ?? (resource && humanize(resource))
+  useTrailFromHere({ reader, trail: trailTo({ ...crumbs, accountPage, singular }) })
   // A page with tabs names the tab shown before itself
   const pageTab = page && address?.kind === 'page' ? shownPageTab(pageTabs(page.tree), address.tab) : undefined
   const pageTitle = page ? { title: page.title, ...(pageTab && { tab: pageTab.label }) } : accountAddress && account && { title: account.title, ...(accountTab && { tab: accountTab.label }) }
@@ -530,6 +538,7 @@ export const App = ({ auth, workspace, basePath, initialUrl, locale, nativeBridg
               <Router basePath={basePath} initialUrl={initialUrl}>
                 <ConnectPopupReturn>
                 <LiveUpdateResume />
+                <SignedOutOrigins />
                 {nativeBridge && apiOrigin && <NativePushTap nativeBridge={nativeBridge} apiOrigin={apiOrigin} />}
                 <AuthLocale>
                   <PublicFormGate baseUrl={rest.baseUrl} client={rest.client}>

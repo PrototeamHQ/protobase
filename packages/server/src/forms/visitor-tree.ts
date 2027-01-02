@@ -8,7 +8,7 @@ export type FormTreeCheck = PageCheckInput & { publicFunctions: ReadonlySet<stri
 // refused until it is known to read no record, write nothing and lead nowhere in the app.
 const publicBlocks: ReadonlySet<string> = new Set([
   'CreatePage', 'FieldInput', 'Section', 'Steps', 'Step', 'Show', 'Switch', 'Match', 'Grid', 'Row', 'Column', 'Box', 'Card',
-  'Details', 'Summary', 'Text', 'Trans', 'Image', 'Link', 'Banner', 'CodeBlock', 'CopyButton',
+  'Details', 'Summary', 'Text', 'Trans', 'Image', 'ImageOverlay', 'Pin', 'Link', 'Banner', 'CodeBlock', 'CopyButton',
 ])
 
 const blockProblem = (node: LayoutNode, publicFunctions: ReadonlySet<string>) => {

@@ -96,6 +96,7 @@ export type { FieldItemsProps, FilterObject, RecordRepeaterProps, LinkedRecordsP
 export { allOf, filterLiteral, filterText, referenceArrayFilter, referenceArrayRead, referenceManyFilter, referenceManyRead, sortText, type ListRead } from './list-query'
 export { blockSpecs, type BlockReads, type BlockSpec } from './block-specs'
 export { Box, Button, Column, Divider, Email, Row, Text, type BoxProps, type ButtonProps, type ColumnProps, type DividerProps, type EmailProps, type RowProps, type TextAs, type TextProps } from './elements'
+export { ImageOverlay, Pin, pinsOf, type ImageOverlayProps, type PinProps } from './image-overlay'
 export { Details, Summary, type DetailsProps, type SummaryProps } from './details'
 export {
   FocusActions,

@@ -1,7 +1,9 @@
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAdmin } from '@protobase/server'
+import { defineRoles } from '@protobase/schema'
 import { contact, contactRequests, contactRequestsView } from './contact'
+import { meterReading, meterReadings } from './meter-reading'
 import { newContactRequests } from './notify'
 import project from './protobase.config'
 import { repair } from './repair'
@@ -15,6 +17,16 @@ const db = new Kysely<any>({
 })
 
 const start = () => createAdmin({ resources: [contactRequests], views: [contactRequestsView], formTemplates: [contact, repair], subscriptions: [newContactRequests], db, authenticate: () => ({ user: { id: 1, roles: ['admin'] } }), options: { roles } })
+
+describe('the meter reading on a picture', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is a form the server takes, for anyone', async () => {
+    vi.stubEnv('PROTOBASE_FORMS_SECRET', 'a long random secret')
+    const visitors = defineRoles({ anonymous: [{ 'meter_readings.create': ['reading', 'serial_number', 'notes'] }] })
+    await expect(createAdmin({ resources: [meterReadings], formTemplates: [meterReading], db, authenticate: () => ({ user: { id: 1, roles: ['anonymous'] } }), options: { roles: visitors } })).resolves.toBeDefined()
+  })
+})
 
 describe('the contact form', () => {
   afterEach(() => vi.unstubAllEnvs())

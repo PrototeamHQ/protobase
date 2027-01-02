@@ -18,6 +18,7 @@ import { AboutRecord } from './about-record'
 import { FormListPage } from './form-list-page'
 import { FormMeta } from './form-meta'
 import { FormRenderer } from './form-renderer'
+import { holdsPicture } from './form-tree'
 import { text } from './messages'
 import { Opening } from './opening'
 import { proveHuman } from './prove-human'
@@ -89,7 +90,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
     upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }), ...(form.about && { about: form.about }) }),
   }), [client, form])
   return (
-    <AuthLayout title={title} size="md" {...(form.about && { description: <AboutRecord about={form.about} label={text('about', { record: form.about.label })} /> })}>
+    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'} {...(form.about && { description: <AboutRecord about={form.about} label={text('about', { record: form.about.label })} /> })}>
       {sent ? (
         <div className="flex flex-col gap-3">
           <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">

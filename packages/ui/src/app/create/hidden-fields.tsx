@@ -7,12 +7,17 @@ import { useStackConditions } from '../pages/use-conditions'
 
 const sourceOf = (node: LayoutNode) => (node.type === 'FieldInput' && typeof node.props.source === 'string' ? node.props.source : undefined)
 
-/** Tells `onHidden` the fields of `tree` that show in none of their places, again as the form changes. Draws nothing. */
-export const HiddenFields = ({ tree, onHidden }: { tree: LayoutNode; onHidden: (names: ReadonlySet<string>) => void }) => {
+/** The fields of `tree` that show in none of their places, as the form is now. */
+export const useHiddenFields = (tree: LayoutNode) => {
   const places = useMemo(() => fieldPlaces(tree, sourceOf), [tree])
   const whens = useMemo(() => [...new Set([...places.values()].flatMap((list) => list.flatMap((place) => [...place.must, ...place.mustNot])))], [places])
   const holding = useStackConditions(whens, [])
-  const hidden = [...places].flatMap(([name, list]) => (hiddenEverywhere(list, (when) => holding[whens.indexOf(when)]) ? [name] : []))
+  return [...places].flatMap(([name, list]) => (hiddenEverywhere(list, (when) => holding[whens.indexOf(when)]) ? [name] : []))
+}
+
+/** Tells `onHidden` the fields of `tree` that show in none of their places, again as the form changes. Draws nothing. */
+export const HiddenFields = ({ tree, onHidden }: { tree: LayoutNode; onHidden: (names: ReadonlySet<string>) => void }) => {
+  const hidden = useHiddenFields(tree)
   const key = hidden.join(',')
   useEffect(() => onHidden(new Set(hidden)), [key])
   return null

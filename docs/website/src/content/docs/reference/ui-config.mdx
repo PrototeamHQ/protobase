@@ -51,6 +51,8 @@ A browser tab names what it shows, then the app's name ([`name`](/reference/conf
 
 The top bar shows where a page is: the sidebar group and the list, each a link back. A record page's trail ends at its list, such as Sales › Orders, and the heading below names the record. On a phone the top bar shows only the current page, with a back button before it to the page above; on a record page that button names the list it goes back to.
 
+A record opened by a link on another page, such as a composed page or a filtered list, leads back there instead: its trail and back button name that page and return to it as it was left, with its filters. Opened by its address or in a new tab, it shows its list.
+
 ### Titles per reader
 
 Some records hold no name of their own, such as a direct message, which holds its members' user ids. With `.titleFrom`, each reader sees such a record named for them: Maya sees the conversation as "Sam Okafor", Sam the same record as "Maya Jansen".
