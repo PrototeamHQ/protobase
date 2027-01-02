@@ -5,6 +5,14 @@ import type { ResourceModel, ViewModel } from './model'
 /** Who fills in a form: anyone, behind a rate limit and a bot check, or people who sign in. */
 export type FormAccess = 'public' | 'signed_in'
 
+/** The records that tell what a filled-in form is about, where the app keeps them. */
+export type FormLinks = {
+  /** The resource of the links. */
+  resource: string
+  /** The key of each link, by the record it names, as `<resource>/<key>`. */
+  keys: Record<string, string>
+}
+
 /** A form a {@link FormSource} found, as the app serves it. */
 export type SourcedForm = {
   /** The page's heading. */
@@ -51,12 +59,7 @@ export type SourcedForm = {
   /** Of the filled-in form asked for, the records it is about, which its record need not tell who reads it. Needed with `creates.about`. */
   about?: RecordAddress[]
   /** The records that tell what it is about, where the app keeps them, so its page names a record only to who may read its link. */
-  links?: {
-    /** The resource of the links. */
-    resource: string
-    /** The key of each link, by the record it names, as `<resource>/<key>`. */
-    keys: Record<string, string>
-  }
+  links?: FormLinks
   /** Where the file answers of a form that asks for any are, as its JSON field holds no link to them. Who may not read them cannot finish it later. */
   files?: {
     /** The resource whose records hold them. */
@@ -110,6 +113,8 @@ export type ListedForm = {
     savedAt: string
     /** The records it is about. It is listed for someone who may read them all, as it opens for nobody else. */
     about?: RecordAddress[]
+    /** The records that tell what it is about, as its `SourcedForm` has them. The list for a record has it only for who may read its link. */
+    links?: FormLinks
     /** The field of its record that holds its answers. It is listed for someone who may read and change it, as it opens for nobody else. */
     answers?: string
     /** The field of its record that says whether it was sent, which its person has to read too. */

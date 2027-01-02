@@ -186,6 +186,12 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect(begun.status, JSON.stringify(begun.body)).toBe(200)
     const { status, body } = await ask(`/van-round?submission=${begun.body.submission}`, 'tim')
     expect([status, body.about, body.submission]).toEqual([200, undefined, { key: begun.body.submission, etag: expect.any(String), draft: true, answers: { notes: 'Later' } }])
+    // Nor by which record it is listed for, while it is there among all they began
+    const drafts = async (as: 'books' | 'tim', query: string) => (await ask(query, as)).body.forms.filter(({ name, draft }: { name: string; draft?: object }) => name === 'van-round' && draft).map(({ draft }: { draft: { key: string } }) => draft.key)
+    expect([await drafts('tim', `?about=companies/${near.id}`), await drafts('tim', '')]).toEqual([[], [begun.body.submission]])
+    const told = (await ask('/van-round', 'books', { values: {}, about: `companies/${near.id}`, draft: true })).body.submission
+    expect(await drafts('books', `?about=companies/${near.id}`)).toEqual([told])
+    expect((await ask(`/van-round?submission=${told}`, 'books')).body.about).toMatchObject({ key: String(near.id) })
   })
 
   it('stays as it was filled in, with its link, once its record is deleted', async () => {
