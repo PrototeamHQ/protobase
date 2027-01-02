@@ -19,6 +19,7 @@ import { fieldErrors, fieldMessage } from '../field-errors'
 import { isWideField } from '../field-types/shown-widget'
 import { useAdminMeta } from '../meta-gate'
 import { builtInFields } from '../field-types/built-in-fields'
+import { formValueOf } from '../relation-choices'
 import { useFocusFirstInvalid } from '../use-focus-first-invalid'
 import { useDebounced } from '../../lib/use-debounced'
 import { checkProblems, isCountInRange } from './form-checks'
@@ -181,7 +182,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const [busy, setBusy] = useState(false)
 
   // Read again when a value its query reads changes: what was given or the record's own default, never what it answered
-  const draftValues = Object.fromEntries(Object.entries(draft).map(([name, value]) => [name, formValue(value)]))
+  const draftValues = Object.fromEntries(Object.entries(draft).map(([name, value]) => [name, comparedValue(model.fields[name], formValue(value))]))
   // A random text made once per visit, so what the function makes up from it stays the same as the query changes
   const [seed] = useState(randomSeed)
   const defaultsText = (extra: Record<string, string>) =>
@@ -369,7 +370,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
           {...(plain && { plain: true })}
           relationLabel={isChosen(value) ? value.label : undefined}
           placeholder={hasDatabaseDefault(field) ? text('setByDatabase') : numberDefault(field)}
-          relationPicker={target ? { target, view: meta.views[target.name], form: (other) => current[other] } : undefined}
+          relationPicker={target ? { target, view: meta.views[target.name], form: formValueOf(model, (other) => current[other]) } : undefined}
           invalid={Boolean(errors[name])}
           resource={model.name}
           {...(control && { control })}

@@ -5,6 +5,7 @@ import { setAppLocale } from '../locale/active-locale'
 import { createBody, initialDraft, numberDefault } from './create/create-values'
 import { answeredValues, startingAnswers } from './pages/action-inputs/input-answers'
 import { editBody, startingDraft } from './pages/blocks/form-draft'
+import { choicesFilter, formValueOf } from './relation-choices'
 import { asInput } from './use-record-editor'
 
 const samples = resource('samples').table('samples').fields({ id: f.integer().readOnly(), level: f.decimal({ precision: 20, scale: 6 }).default('0.125') }).primaryKey((r) => r.id).toModel()
@@ -34,6 +35,11 @@ describe('a decimal an editor opens with, in Dutch', () => {
     expect(draft).toEqual({ level: '1,234' })
     expect(createBody(samples, {}, draft)).toEqual({ level: '1.234' })
     expect(numberDefault(level)).toBe('0,125')
+  })
+
+  it('is read by the filter of a picker beside it as the API writes it', () => {
+    const choices = { filter: 'rated >= {{@form.level}}' }
+    for (const held of [asInput(level, '1.234'), '1,234']) expect(choicesFilter(choices, formValueOf(samples, () => held)).filter).toBe('rated >= 1.234')
   })
 
   it("is an action's default", () => {
