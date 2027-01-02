@@ -160,6 +160,16 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     await sql`delete from products`.execute(db)
   })
 
+  it.each(aboutRoutes)('%s tells nobody who is not signed in which records it is about', async (_, _taken, _refused, ask) => {
+    const answer = async (about: string) => {
+      const response = await ask(about, {})
+      return { status: response.status, body: await response.text() }
+    }
+    const fitting = await answer('products/1')
+    expect(fitting.status).toBe(401)
+    expect(await answer('call_notes/1')).toEqual(fitting)
+  })
+
   it('lists a form only where its name opens it, and opens each it lists', async () => {
     const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Listed pump') returning id`.execute(db)
     const listed = async (role: string, query = '') => {
