@@ -2,8 +2,16 @@ import type { FieldModel } from '@protobase/schema'
 import { localeDecimal, parseNumberText, type DecimalSeparator } from '../format/number-text'
 import { fileDiffers, filePatchValue } from './file-values'
 
-/** What the editor's text input holds for a stored value. */
-export const toDraft = (value: unknown) => (value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value))
+const plainText = (value: unknown) => (value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value))
+
+/**
+ * What the editor's text input holds for a value of `field` as the API gives it: its text, a decimal with the `decimal`
+ * separator of the language the app is in, as `toPatchValue` reads it. In Dutch, `1.234` with its point would be a thousand.
+ */
+export const toDraft = (field: FieldModel, value: unknown, decimal?: DecimalSeparator) => {
+  const text = plainText(value)
+  return field.type === 'decimal' && /^-?\d+\.\d+$/.test(text) ? text.replace('.', decimal ?? localeDecimal()) : text
+}
 
 const textEdited = new Set(['text', 'integer', 'bigint', 'decimal', 'date', 'currency', 'country', 'mail_sender'])
 
@@ -62,14 +70,14 @@ export const fromDraft = (field: FieldModel, draft: unknown, decimal = localeDec
 }
 
 /** The draft for a value, as the editor holds it: a boolean for a boolean field, else its text. */
-export const toFieldDraft = (field: FieldModel, value: unknown) => (field.type === 'boolean' ? Boolean(value) : toDraft(value))
+export const toFieldDraft = (field: FieldModel, value: unknown, decimal?: DecimalSeparator) => (field.type === 'boolean' ? Boolean(value) : toDraft(field, value, decimal))
 
 /** Whether the draft differs from what the server holds, comparing numbers by value, as typed with `decimal`. */
 export const differs = (field: FieldModel, draft: unknown, stored: unknown, decimal = localeDecimal()) => {
   if (field.type === 'boolean') return Boolean(draft) !== Boolean(stored)
   if (field.type === 'file') return fileDiffers(draft, stored)
   const a = String(draft ?? '').trim()
-  const b = toDraft(stored)
+  const b = plainText(stored)
   if (field.type === 'decimal' || field.type === 'integer') return a === '' || b === '' ? a !== b : Number(numberText(a, decimal)) !== Number(b)
   return a !== b
 }

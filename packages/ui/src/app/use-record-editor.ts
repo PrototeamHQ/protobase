@@ -28,7 +28,7 @@ export type RecordEditorParams = {
 }
 
 /** A value as its editor takes it: booleans and files as they are stored, everything else as text. */
-export const asInput = (field: ResourceModel['fields'][string], value: unknown) => (['boolean', 'file'].includes(field.type) ? value : toDraft(value))
+export const asInput = (field: ResourceModel['fields'][string], value: unknown) => (['boolean', 'file'].includes(field.type) ? value : toDraft(field, value))
 
 const without = <V>(source: Record<string, V>, name: string): Record<string, V> => Object.fromEntries(Object.entries(source).filter(([key]) => key !== name))
 
@@ -74,7 +74,8 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
 
   const change = (name: string, next: unknown) => {
     setErrors((current) => without(current, name))
-    const typed = typeof next === 'string' ? next !== toDraft(stored.record[name]) : differs(model.fields[name]!, next, stored.record[name])
+    const field = model.fields[name]!
+    const typed = typeof next === 'string' ? next !== toDraft(field, stored.record[name]) : differs(field, next, stored.record[name])
     setDraft((current) => (typed ? { ...current, [name]: next } : without(current, name)))
   }
 
@@ -87,7 +88,8 @@ export const useRecordEditor = ({ model, stored, recordKey, mode, subject, draft
       const field = model.fields[name]!
       if (!differs(field, mine, latest.record[name])) continue
       keep[name] = mine
-      if (toDraft(latest.record[name]) !== toDraft(stored.record[name])) theirs[name] = field.type === 'file' ? displayValue(field, latest.record[name]) : toDraft(latest.record[name])
+      const theirDraft = toDraft(field, latest.record[name])
+      if (theirDraft !== toDraft(field, stored.record[name])) theirs[name] = field.type === 'file' ? displayValue(field, latest.record[name]) : theirDraft
     }
     setDraft(keep)
     setConflicts(theirs)

@@ -32,8 +32,8 @@ export const startingAnswers = (inputs: ActionInputModel[], records: ReadonlyArr
     inputs.map((input) => {
       if (input.kind === 'checklist') return [input.name, []]
       if (input.kind === 'boolean') return [input.name, Boolean(input.default)]
-      if (input.kind === 'text' && input.from !== undefined) return [input.name, toDraft(records.length === 1 ? records[0]![input.from] : null)]
-      return [input.name, toDraft(input.default)]
+      if (input.kind === 'text' && input.from !== undefined) return [input.name, toDraft(inputField(input), records.length === 1 ? records[0]![input.from] : null)]
+      return [input.name, toDraft(inputField(input), input.default)]
     }),
   )
 
