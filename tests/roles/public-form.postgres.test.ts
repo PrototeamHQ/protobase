@@ -33,6 +33,9 @@ const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
   // Change notes, one without reading what they say, the other without reading whether they were sent
   reviewer: ['call_notes.create', 'call_notes.update', { 'call_notes.read': ['id', 'about', 'state'] }],
   typist: ['call_notes.create', 'call_notes.update', { 'call_notes.read': ['id', 'answers'] }],
+  // Change notes, but not what they say; and write notes they cannot change
+  filer: ['call_notes.create', 'call_notes.read', { 'call_notes.update': ['about'] }],
+  writer: ['call_notes.create', 'call_notes.read'],
   desk: ['call_notes.create', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
@@ -204,19 +207,21 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const save = (role: string) => json({ values: { caller: 'Eve' } }, { ...as(undefined, role), 'if-match': submission.etag })
     // The desk's source takes no such key, so it would give its own form for any record of the resource they share
     expect([(await ask('call', 'admin')).status, (await ask('call', 'admin', save('admin'))).status]).toEqual([404, 404])
-    // One reads no answers, the other not whether it was sent, so a draft would open to them as one that was
-    for (const role of ['reviewer', 'typist']) expect([(await ask('survey', role)).status, (await ask('survey', role, save(role))).status], role).toEqual([403, 403])
+    // One reads no answers, the next not whether it was sent, so a draft would open to them as one that was,
+    // and the last two may not change them
+    for (const role of ['reviewer', 'typist', 'filer', 'writer']) expect([(await ask('survey', role)).status, (await ask('survey', role, save(role))).status], role).toEqual([403, 403])
     expect((await sql`select answers from call_notes`.execute(db)).rows).toEqual([{ answers: { caller: 'Dee' } }])
     expect((await ask('survey', 'admin', save('admin'))).status).toBe(204)
     expect((await sql`delete from call_notes returning answers, state`.execute(db)).rows).toEqual([{ answers: { caller: 'Eve' }, state: 'sent' }])
   })
 
-  it('may be finished later only by who reads whether it was sent', async () => {
-    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false]] as const) {
+  it('may be finished later only by who reads whether it was sent, and may change its answers', async () => {
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false]] as const) {
       const form = await surveyApp.request('/api/forms/survey', { headers: as(undefined, role) })
       expect([form.status, ((await form.json()) as { drafts?: boolean }).drafts ?? false], role).toEqual([200, may])
       expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft: true }, as(undefined, role)))).status, role).toBe(may ? 200 : 403)
     }
+    for (const draft of ['true', 1, null]) expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft }, as(undefined, 'admin')))).status, String(draft)).toBe(400)
     // Listed for nobody it would not open for, as for someone whose role was changed since
     const { rows: [{ id }] } = (await sql`select id from call_notes`.execute(db)) as { rows: [{ id: number }] }
     for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false]] as const) {

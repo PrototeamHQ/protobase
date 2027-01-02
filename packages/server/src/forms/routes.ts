@@ -178,6 +178,8 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
     const { values, proof, version, about, ...options } = body as { values?: unknown; proof?: unknown; version?: unknown; about?: unknown; draft?: unknown }
+    // Anything else would send, and lock once signed, what was meant to stay unfinished
+    if (options.draft !== undefined && typeof options.draft !== 'boolean') throw badRequest('invalid-submission', 'Give draft as true or false')
     const draft = options.draft === true
     const record = typeof about === 'string' ? readRecordText(about) : undefined
     if (about !== undefined && !record) throw badRequest('invalid-submission', 'Give the record the form is about as <resource>/<key>')

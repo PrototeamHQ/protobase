@@ -20,7 +20,7 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
     form: f.text().lookup({ via: 'template_id', field: 'slug' }),
     title: f.text().readOnly(),
     // Changed on their form alone, which asks for the version and every answer of it
-    answers: f.json().access({ update: () => false }),
+    answers: f.json().access({ update: (ctx) => ctx.throughForm === true }),
     // Never read back, as it names records its reader may not read: that takes the right to read `form_links`
     about: f.json().default([]).access({ read: () => false, create: () => true, update: () => false }),
     has_about: f.boolean().readOnly().dbDefault(),
@@ -39,7 +39,7 @@ export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('
   // Who changed it and when, without the answers, as those of a draft are its maker's alone, also once it is sent
   .history({ ignore: ['answers', 'search_text'] })
   .access({
-    // Whoever may fill in forms reads their own drafts, whatever else their role lets them read, so what is saved opens again
+    // Whoever may fill in forms reads and changes their own drafts, whatever else their role lets them, so what is saved opens again
     read: byRole().and((ctx) => where.or(where.eq('status', 'submitted'), where.eq('submitted_by', String(ctx.user!.id))))
       .or(byRole('create').and((ctx) => (ctx.user?.id ? where.and(where.eq('status', 'draft'), where.eq('submitted_by', String(ctx.user.id))) : false))),
     update: byRole('create').and((ctx, row: Written) => isOwnDraft(ctx.user!.id, row))
