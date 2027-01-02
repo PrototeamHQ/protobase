@@ -294,17 +294,17 @@ jobs:
 
   # Storybook built, its play tests and layout snapshots, and the documentation site built and checked, as two jobs
   # beside lint: a pull request runs them when its changes reach them (scripts/affected-site.mjs); every other run
-  # always does. The play tests set the check phase's length, so storybook runs as 2 legs that each build Storybook
-  # and play every other story; the first also takes the layout snapshots, the second checks the main pages'
-  # accessibility tree and text size (scripts/a11y-tree.mjs). A leg takes about 3 minutes, at most 7 so far; a story that
+  # always does. The play tests set the check phase's length, so storybook runs as 3 legs that each build Storybook
+  # and play every third story; the first also takes the layout snapshots, the second checks the main pages'
+  # accessibility tree and text size (scripts/a11y-tree.mjs). As 2 legs one took up to 10 minutes, its limit; a story that
   # hangs fails on its own deadline (scripts/play-tests.mjs), and the job's timeout ends anything else.
   storybook:
     if: github.event_name != 'schedule'
-    name: storybook ${{ matrix.shard }}/2
+    name: storybook ${{ matrix.shard }}/3
     timeout-minutes: 10
     strategy:
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     concurrency:
       group: storybook-${{ matrix.shard }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
       cancel-in-progress: true
@@ -330,14 +330,14 @@ jobs:
       - if: steps.site.outputs.run == 'true'
         run: bun run build-storybook
       - if: steps.site.outputs.run == 'true'
-        run: bun scripts/play-tests.mjs --shard ${{ matrix.shard }}/2
+        run: bun scripts/play-tests.mjs --shard ${{ matrix.shard }}/3
       - if: steps.site.outputs.run == 'true' && matrix.shard == 1
         run: bun scripts/dom-snapshots.mjs --no-screenshots
       - if: steps.site.outputs.run == 'true' && matrix.shard == 2
         run: bun scripts/a11y-tree.mjs
       - if: failure() && steps.site.outputs.pull_request_skips == 'true'
         name: Report that a pull request would have skipped this failure
-        run: bun scripts/affected-disagreement.mjs 'storybook ${{ matrix.shard }}/2'
+        run: bun scripts/affected-disagreement.mjs 'storybook ${{ matrix.shard }}/3'
 
   docs:
     if: github.event_name != 'schedule'
