@@ -14,7 +14,7 @@ export type TopBarProps = {
   titleStatus?: ReactNode
   /** Follows a breadcrumb link in the app. */
   onNavigate?: (href: string) => void
-  /** Follows the back button; without it `onNavigate`. */
+  /** Follows the back button, and the crumb it leads to; without it `onNavigate`. */
   onBack?: (href: string) => void
   actions?: ReactNode
   /** Opens the navigation drawer; the button only shows below `md`. */
@@ -78,6 +78,8 @@ export const TopBar = ({ breadcrumb, titleStatus, onNavigate, onBack, actions, b
   const searchOpen = openFromOutside ?? ownSearchOpen
   const setSearchOpen = (open: boolean) => (onSearchOpenChange ? onSearchOpenChange(open) : setOwnSearchOpen(open))
   const back = backTarget(breadcrumb)
+  // The crumb the back button leads to goes back as it does, to that page as it was left
+  const followCrumb = onNavigate && ((href: string) => (onBack && href === back?.href ? onBack(href) : onNavigate(href)))
   const desktopSearch = useRef<HTMLInputElement>(null)
 
   // ⌘K (Ctrl+K elsewhere) focuses the search box, or opens it on a phone, where it sits behind a button. A layout effect
@@ -129,7 +131,7 @@ export const TopBar = ({ breadcrumb, titleStatus, onNavigate, onBack, actions, b
                 <ChevronLeft aria-hidden />
               </a>
             )}
-            <Breadcrumb parts={breadcrumb} onNavigate={onNavigate} trailing={status} />
+            <Breadcrumb parts={breadcrumb} onNavigate={followCrumb} trailing={status} />
           </div>
         )}
         {!leading && !backInLeadingSlot && back && (
@@ -148,7 +150,7 @@ export const TopBar = ({ breadcrumb, titleStatus, onNavigate, onBack, actions, b
             {back.shown && <span className="truncate">{back.label}</span>}
           </a>
         )}
-        {!leading && !backInLeadingSlot && <Breadcrumb parts={breadcrumb} onNavigate={onNavigate} trailing={status} />}
+        {!leading && !backInLeadingSlot && <Breadcrumb parts={breadcrumb} onNavigate={followCrumb} trailing={status} />}
         <div className="ml-auto flex items-center gap-1 md:gap-3">
           {search && (
             <>

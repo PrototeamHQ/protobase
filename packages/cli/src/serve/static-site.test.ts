@@ -23,7 +23,7 @@ describe('serveStaticSite', () => {
   })
   afterAll(() => rm(path.dirname(site.publicDir), { recursive: true, force: true }))
 
-  it('serves a hashed asset as immutable and index.html as revalidated', async () => {
+  it("serves a hashed asset as immutable, and the app's page to be stored nowhere, at every address of the app", async () => {
     const asset = await serveStaticSite(site, page('/assets/index-abc123.js'))
     expect(asset.status).toBe(200)
     expect(asset.headers.get('content-type')).toContain('javascript')
@@ -32,8 +32,8 @@ describe('serveStaticSite', () => {
 
     const index = await serveStaticSite(site, page('/'))
     expect(index.headers.get('content-type')).toContain('text/html')
-    expect(index.headers.get('cache-control')).toBe('no-cache')
     expect(await index.text()).toContain('<title>app</title>')
+    for (const request of [page('/'), page('/index.html'), navigation('/orders/42'), navigation('/-/sign-in')]) expect((await serveStaticSite(site, request)).headers.get('cache-control')).toBe('no-store')
   })
 
   it('answers a navigation to a path that is no file, or cannot be decoded, with the SPA page', async () => {
@@ -108,6 +108,7 @@ describe('serveStaticSite', () => {
     // Nor is the release the bundle was built with, which names that copy
     for (const request of [page('/release.json'), navigation('/release.json'), page('/release.json.sig'), navigation('/release.json.sig')]) expect((await serveStaticSite(withShell, request)).status).toBe(404)
     for (const request of [page('/'), navigation('/-/connect')]) {
+      expect((await serveStaticSite(withShell, request)).headers.get('cache-control')).toBe('no-store')
       expect((await serveStaticSite(withShell, request)).headers.get('content-security-policy')).toBe("frame-ancestors 'none'; frame-src 'none'")
     }
     // The bundle's other files are served beside the shell

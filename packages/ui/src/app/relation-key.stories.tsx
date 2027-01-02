@@ -59,7 +59,8 @@ const Reports = ({ path }: { path: string }) => {
 
 // The record page is open when its heading names the report and its key links to the task it belongs to.
 const opened = async (canvasElement: HTMLElement, title: string) => {
-  const canvas = within(canvasElement)
+  // Not in the top bar, whose trail names the task too when the report was opened from it
+  const canvas = within(canvasElement.querySelector('main')!)
   expect(await canvas.findByRole('heading', { name: title })).toBeVisible()
   await waitFor(() => expect(canvas.getByRole('link', { name: 'Fix login' })).toHaveAttribute('href', '/tasks/task-7'))
 }
