@@ -20,7 +20,7 @@ const cli = path.join(root, 'packages/cli/bin/protobase-source.mjs')
 export const ofMyCompanies = (field: string) => `related(${field}, people.company_id, (user_id = @user.id))`
 export const roles = {
   admin: ['*'],
-  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*', 'form_templates.*', 'form_questions.*', 'form_versions.*', 'form_submissions.*', 'form_answers.*'],
+  bookkeeper: ['companies.*', 'people.*', 'tags.*', 'company_tags.*', 'countries.read', 'currencies.read', 'products.*', 'categories.*', 'tax_rates.*', 'number_series.*', 'quotes.*', 'quote_lines.*', 'orders.*', 'order_lines.*', 'invoices.*', 'invoice_lines.*', 'warehouses.*', 'locations.*', 'stock_moves.*', 'stock_levels.*', 'employees.*', 'equipment.*', 'equipment_jobs.*', 'equipment_photos.*', 'form_templates.*', 'form_questions.*', 'form_versions.*', 'form_submissions.*', 'form_answers.*', 'form_links.*'],
   customer: [
     { 'companies.read': { filter: ofMyCompanies('id') } },
     { 'invoices.read': { filter: `status != "draft" AND ${ofMyCompanies('company_id')}` } },

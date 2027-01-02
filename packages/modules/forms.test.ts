@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FieldIssue } from '@protobase/schema'
+import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
+import { checkAbout } from './modules/forms/form/about'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { questionKey, slugOf } from './modules/forms/form/names'
@@ -72,6 +74,17 @@ describe('the answers of a form', () => {
   })
 })
 
+describe('the records of a form', () => {
+  it('are named only by someone signed in, whatever a visitor may read', async () => {
+    const records = [{ resource: 'jobs', key: '1' }]
+    const canRead = async () => true
+    expect(await checkAbout(records, 'jobs', { canRead, session: { user: { id: 'tim' } } })).toEqual(records)
+    const visitor = { canRead, session: { user: { id: '' }, anonymous: true as const } }
+    await expect(checkAbout(records, 'jobs', visitor)).rejects.toThrow('Only people who sign in can fill in a form about a record')
+    expect(await checkAbout([], null, visitor)).toEqual([])
+  })
+})
+
 describe('the files of a form', () => {
   const meter: Question = { key: 'meter', label: 'Old meter', type: 'photo', required: true }
   const signed: Question = { key: 'signed', label: 'Signed by', type: 'signature', required: false }
@@ -99,9 +112,17 @@ describe('the files of a form', () => {
 describe('the form as it is drawn', () => {
   it('has a field per question, with its label and help', () => {
     const { resource, view } = questionModels('co-reading', questions)
+    expect([resource.name, view.resource]).toEqual(['form:co-reading', 'form:co-reading'])
     expect(Object.values(resource.fields).filter(({ readOnly }) => !readOnly).map(({ name, type, nullable }) => [name, type, nullable])).toEqual([
       ['co_ppm', 'decimal', false], ['result', 'enum', true], ['safe', 'boolean', true], ['day', 'date', true], ['notes', 'text', true],
     ])
     expect(view.fields).toMatchObject({ co_ppm: { label: 'CO (ppm)', help: 'As the meter shows it' }, result: { valueLabels: { Pass: 'Pass', Fail: 'Fail' } }, notes: { multiline: true } })
+  })
+})
+
+describe('the page of a filled-in form', () => {
+  it('shows its answers once, with a column for files only where it has any', () => {
+    const answers = formSubmissionsView.toModel().layout.flatMap((item) => (item.kind === 'related' && item.title === 'Answers' ? [[item.when, item.columns]] : []))
+    expect(answers).toEqual([['has_files = false', ['label', 'answer']], ['has_files = true', ['label', 'answer', 'file']]])
   })
 })

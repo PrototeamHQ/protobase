@@ -117,6 +117,22 @@ modules: [forms()]
 - A photo is taken with the phone's camera or picked, and a signature is drawn on the screen. They show on the filled-in form beside their question. Only people who sign in add them, so a form for anyone asks for none.
 - An archived form is no longer filled in, and what was sent stays.
 
+A form can be filled in about a record, such as an inspection of a job. Name the resources in the options, each by what people call one of its records:
+
+```ts
+modules: [forms({ about: [{ resource: 'jobs', label: 'Job' }] })]
+```
+
+**Name only resources whose keys are never used again**, such as an id the database counts up or a UUID. A new record with the key of a deleted one shows the forms filled in about the old one. Take care with a key people type, such as a job number.
+
+- A form then has **About**, the kind of record it is for. Left empty, it is a form of its own. A form about a record is for people who sign in.
+- The record's page has **Fill in a form**, which lists the forms for that kind of record, and **Forms**, those filled in about it. The filled-in form links back to the record. Opened at its own address, without a record, the form is sent about none. <gap>A filled-in form names the record by its key because the record's title is not kept with it.</gap>
+- A filled-in form stays when its record is deleted.
+- Only someone who may read the record can fill in a form about it, or add a file to one. To see a record's forms, a role also needs `form_links.read`. It tells which records every form they may read is about, by resource and key, also records the person may not read. Without it, a filled-in form says only that it is about some. <gap>A role cannot see only the links to records it may read because a rule that follows a record of any resource is not implemented.</gap>
+- `key` names the resource's primary key field when it is not `id`. The app does not start with another field, nor for a resource whose key is several fields.
+- Updating an app that already has forms adds a column to `forms.submissions`, which writes every form filled in so far again with the table locked: seconds for a hundred thousand, longer for more. Plan `protobase migrate` for a quiet moment then.
+- Take a resource out of the options, and the forms about it are no longer listed or filled in. What was sent stays.
+
 Who may create `form_submissions` fills in the forms for people who sign in. Grant `form_submissions.read` and `form_answers.read` to read what was sent, and read, create and update of `form_templates`, every right on `form_questions`, and read and create of `form_versions` to make forms.
 
 Each answer is also a record of `form_answers`, in the field of its type, so the API finds filled-in forms by what was answered:

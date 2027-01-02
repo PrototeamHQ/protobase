@@ -35,7 +35,7 @@ Labels, help and the resource's name come from the view a visitor gets: the one 
 
 With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
 
-Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has, and answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
+Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app has one, which [`forms()`](/modules/#forms) is when you use it: the server does not start with a second. <gap>An app cannot serve its own forms beside those of `forms()` because telling apart two sources with a form of the same name is not implemented.</gap> It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
 
 ```ts
 export const surveys = formSource({
@@ -68,6 +68,15 @@ export const surveys = formSource({
   return { ...values, photo }
 })
 ```
+
+### Forms about a record
+
+A form can be filled in about a record, such as the job an inspection was done on, at `/-/forms/<name>?about=<resource>/<key>`. The page names the record with a link to it, and links back to it once the form is sent. `/-/forms?about=<resource>/<key>` lists the forms to fill in about that record, and `/-/forms` those about none. The forms module [has this](/modules/#forms); for forms of your own:
+
+- `creates.about` names a JSON field of the record the form creates, which takes the records it is about as `[{ resource, key }]`. Without it the form is about no record.
+- `find(db, { name, about })` also gets the resource of the record the form is opened, sent or given a file about, so a form for another gives nothing.
+- Check them in the resource's `.prepare()`, with `canRead({ resource, key })`, which tells whether whoever sends the form may read that record. The form itself refuses a record its sender may not read, but anyone who may create the record can also send it through the API, where only your check holds.
+- `list(db, { tenant, about })` of the `formSource` gives the forms on the page that lists them, each as `{ name, title, access, creates }`: those for records of the resource `about`, or those about none. Give only those `find` has for the same `about`, as each is a link to the form. Someone who signs in sees those for anyone, whose `access` is `public`, unless they ask for those about a record, and those whose `creates`, a resource, they may create. A form is left out when a template of the config has its name, as that one opens there.
 
 ## Layout
 
@@ -125,13 +134,14 @@ A challenge is made for one form, expires after 5 minutes and verifies once, whi
 
 ## Routes
 
-The form's page reads and sends it through three routes beside the API, which need no token for a public form. A form for people who sign in answers `401` without one:
+The form's page reads and sends it through these routes beside the API, which need no token for a public form. A form for people who sign in answers `401` without one:
 
 | Route | |
 | --- | --- |
-| `GET /api/forms/<name>` | `{ name, access, version?, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. |
+| `GET /api/forms?about=<resource>/<key>` | `{ about?: { resource, key, label }, forms: [{ name, title }] }`: the forms the person signed in may fill in about that record, or without `about` those about none; `404` for a record they may not read. |
+| `GET /api/forms/<name>` | `{ name, access, version?, title?, fields, thanks, resource, view, texts? }`: the resource restricted to the form's fields, and the view's hints for them with the form's tree as its `createPage`, as `/api/meta` gives them, and the translated texts the tree names; `404` for a form that does not exist. With `?about=<resource>/<key>`, also the record as `about`. |
 | `GET /api/forms/<name>:challenge` | A fresh bot check. |
-| `POST /api/forms/<name>` | `{ values, proof: { challenge, solution }, version? }` creates the record: `204`, or the `400` or `422` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
-| `POST /api/forms/<name>:upload?field=<question>` | Takes the file in the body for a question that is a file field, with `name` and the form's `version` in the query, and answers as the [upload of a file field](/reference/files/#uploading) does: send `value` as the answer. Only for a form of a `formSource` for people who sign in; `403` for a public form. |
+| `POST /api/forms/<name>` | `{ values, proof: { challenge, solution }, version?, about? }` creates the record: `204`, or the `400` or `422` with field errors a create answers; `400` `bot-check-failed` for a missing, wrong, expired or used check; `429` `too-many-submissions`. |
+| `POST /api/forms/<name>:upload?field=<question>` | Takes the file in the body for a question that is a file field, with `name` and the form's `version` and `about` in the query, and answers as the [upload of a file field](/reference/files/#uploading) does: send `value` as the answer. Only for a form of a `formSource` for people who sign in; `403` for a public form. |
 
-From code, [`@protobase/client`](/reference/client/) has `form(name)`, `formChallenge(name)`, `submitForm(name, values, proof?, version?)` and `uploadToForm(name, field, file, { version? })`, whose `value` is the answer to that question; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.
+From code, [`@protobase/client`](/reference/client/) has `forms(about?)`, `form(name, about?)`, `formChallenge(name)`, `submitForm(name, values, proof?, version?, about?)` and `uploadToForm(name, field, file, { version?, about? })`, whose `value` is the answer to that question; solve the challenge with `solveChallenge` from `altcha-lib`, as the page does.

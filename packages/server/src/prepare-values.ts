@@ -3,6 +3,7 @@ import { FieldIssue, type PrepareContext } from '@protobase/schema'
 import { maskEncrypted } from './encryption/mask-stored'
 import { fileTaker } from './files/take-file'
 import { HttpProblem } from './problem'
+import { readableRecord } from './readable-record'
 import { writableFields, type RequestAccess } from './request-access'
 import type { Row } from './types'
 import { checkRules } from './validate-body'
@@ -46,6 +47,7 @@ export const prepareValues = async (trx: Db, access: RequestAccess, operation: '
     ...(session.tenant !== undefined && { tenant: session.tenant }),
     trx,
     takeFile: fileTaker(access),
+    canRead: async (record) => (await readableRecord(trx, access.deps, session, record)) !== undefined,
     // A copy, so a hook that changes it leaves the stored record the update goes on with alone
     ...(operation === 'update' && { before: { ...maskEncrypted(full, current) } }),
   }

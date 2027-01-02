@@ -1,11 +1,15 @@
 import { sql } from 'kysely'
 import { f, FieldIssue, resource } from '@protobase/schema'
+import type { AboutResource } from '../about-records'
 import { slugOf } from '../../form/names'
 import { publicProblem } from '../../form/public-problem'
 import type { Question } from '../../form/question'
 
+// An app without such resources has no choice to give, so nothing may set it
+const aboutField = (about: readonly AboutResource[]) => (about.length > 0 ? f.enum(about.map(({ resource }) => resource) as [string, ...string[]]) : f.enum(['none'] as [string, ...string[]]).readOnly())
+
 /** forms.templates: a kind of form the business defines, such as a CO reading, which every submission of it is found by. Unique: (slug) */
-export const formTemplates = resource('form_templates')
+export const formTemplatesIn = (about: readonly AboutResource[]) => resource('form_templates')
   .table('forms.templates')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
@@ -14,6 +18,7 @@ export const formTemplates = resource('form_templates')
     slug: f.text().max(80).regex(/^([a-z0-9][a-z0-9_-]*)?$/, 'Use lowercase letters, digits, - and _').default('').filterable(),
     thanks: f.text().max(2000).default('Thank you. Your answers were sent.'),
     access: f.enum(['signed_in', 'public']).default('signed_in'),
+    about: aboutField(about).optional().filterable(),
     archived: f.boolean().default(false).filterable(),
     created_at: f.timestamp().readOnly().dbDefault(),
     updated_at: f.timestamp().readOnly().dbDefault(),
@@ -28,6 +33,8 @@ export const formTemplates = resource('form_templates')
       const problem = publicProblem(live?.questions ?? [])
       if (problem) throw new FieldIssue('access', problem)
     }
+    const { access, about: aboutResource } = { ...before, ...values }
+    if (access === 'public' && aboutResource) throw new FieldIssue('about', 'Only people who sign in can fill in a form about a record')
     if (operation !== 'create' || values.slug) return values
     const slug = slugOf(values.name!)
     if (slug === '') throw new FieldIssue('slug', 'Give the form an address of letters and digits')

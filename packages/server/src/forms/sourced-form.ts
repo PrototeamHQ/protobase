@@ -1,5 +1,5 @@
 import { defaultFormPage } from '@protobase/layout'
-import type { FormSource, SourcedForm } from '@protobase/schema'
+import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { HttpProblem } from '../problem'
@@ -16,19 +16,16 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
   tree: defaultFormPage(questions),
 })
 
-/** The form at `name` of the first source that has it. */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, sources: readonly FormSource[], name: string, version?: string) => {
-  for (const source of sources) {
-    const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, { name, ...(version !== undefined && { version }) }))
-    if (form) return served(name, form)
-  }
-  return undefined
+/** The form of the app's source at the address `asked` for. */
+export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
+  const form = await snapshotReadTransaction(db, statementTimeoutMs, (trx) => source.find(trx, asked))
+  return form && served(asked.name, form)
 }
 
 /** The create a filled-in form is: of the record its answers go into, or of a template's target, whose fields they are. */
-export const formWrite = ({ sourced, model }: ServedForm, answers: unknown) =>
+export const formWrite = ({ sourced, model }: ServedForm, answers: unknown, about?: readonly RecordAddress[]) =>
   sourced
-    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers } }
+    ? { resource: sourced.creates.resource, body: { ...sourced.creates.values, [sourced.creates.answers]: answers, ...(sourced.creates.about !== undefined && about && { [sourced.creates.about]: about }) } }
     : { resource: model.name, body: answers }
 
 /** `problem` as the form shows it: what is wrong with an answer named by its question, in place of the field that takes them all. */

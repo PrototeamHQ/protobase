@@ -501,6 +501,21 @@ describe('public forms', () => {
     ])
   })
 
+  it('lists the forms about a record, and reads and sends one about it', async () => {
+    const answers = [json({ forms: [] }), json({ name: 'inspection' }), new Response(null, { status: 204 })]
+    const { calls, fetch } = fakeFetch(() => answers.shift()!)
+    const client = createClient({ fetch })
+    const about = { resource: 'jobs', key: 'a/7' }
+    expect(await client.forms(about)).toEqual({ forms: [] })
+    await client.form('inspection', about)
+    await client.submitForm('inspection', { notes: 'Fine' }, undefined, undefined, about)
+    expect(calls.map(({ url, init }) => [init.method, url, init.body])).toEqual([
+      ['GET', '/api/forms?about=jobs%2Fa%2F7', undefined],
+      ['GET', '/api/forms/inspection?about=jobs%2Fa%2F7', undefined],
+      ['POST', '/api/forms/inspection', JSON.stringify({ values: { notes: 'Fine' }, about: 'jobs/a/7' })],
+    ])
+  })
+
   it('rejects a refused submission with its field problems, as a create does', async () => {
     const { fetch } = fakeFetch(() => problem({ status: 400, title: 'Bad Request', type: 'urn:protobase:problem:invalid-record', detail: 'email', errors: [{ field: 'email', code: 'required', message: '"email" is required' }] }))
     const refused = await createClient({ fetch }).submitForm('contact', {}, { challenge: { parameters: {} as never }, solution: { counter: 0, derivedKey: '' } }).catch((error: unknown) => error)

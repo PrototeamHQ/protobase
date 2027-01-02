@@ -198,6 +198,16 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     expect((await books(`form_templates/${template.id}`, { name: 'Van inspection' }, 'PATCH')).body).toMatchObject({ slug: 'van-check' })
   })
 
+  it('asks its questions in the order they are put in by hand', async () => {
+    const template = await made('form_templates', { name: 'Ordered' })
+    const ids: string[] = []
+    for (const [index, label] of ['One', 'Two', 'Three'].entries()) ids.push((await made('form_questions', { template_id: template.id, position: index + 1, label, type: 'text' })).id)
+    const moved = await books(':batchWrite', { ops: [{ op: 'reorder', resource: 'form_questions', field: 'position', keys: [ids[2], ids[0], ids[1]], etags: Object.fromEntries(ids.map((id) => [id, '*'])) }] })
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200)
+    await publish(template)
+    expect((await form('ordered', 'books')).body.fields).toEqual(['three', 'one', 'two'])
+  })
+
   it('tells nothing of a form of another organization', async () => {
     await app.database.exec(`insert into forms.templates (id, organization_id, slug, name, thanks) values (900, 'other', 'theirs', 'Theirs', 'Thanks')`)
     await app.database.exec(`insert into forms.questions (organization_id, template_id, position, key, label, type) values ('other', 900, 1, 'name', 'Name', 'text')`)

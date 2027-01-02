@@ -35,6 +35,8 @@ export type SourcedForm = {
     values: Record<string, unknown>
     /** The JSON field that takes the answers, by question. A problem at a path inside it shows at its question. */
     answers: string
+    /** The JSON field that takes the records it is filled in about, a list of `{ resource, key }`. Without it the form is about none. */
+    about?: string
   }
 }
 
@@ -44,12 +46,38 @@ export type FormAsked = {
   name: string
   /** The version the answers were given to; the one to fill in now when omitted. */
   version?: string
+  /** The resource of the record it is opened about; none when the form is about no record of it. */
+  about?: string
+}
+
+/** Which forms the page that lists them asks for. */
+export type FormsAsked = {
+  /** The organization of whoever asks. */
+  tenant?: string | number
+  /** The resource of the record they are filled in about. */
+  about?: string
+}
+
+/** A form on the page that lists them. */
+export type ListedForm = {
+  /** Its name, `/-/forms/<name>`. */
+  name: string
+  /** Its heading. */
+  title: string
+  /** Who fills it in, as its `SourcedForm` says. */
+  access: FormAccess
+  /** The resource it makes a record of. One for people who sign in is listed for those who may create it. */
+  creates: string
 }
 
 /** What `formSource(...)` takes. */
 export type FormSourceInput = {
+  /** The resources whose records its forms are about, each with its one primary key field, which the app checks as it starts. */
+  about?: Readonly<Record<string, string>>
   /** The form at a name, read from the app's database; `undefined` when there is none. */
   find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
+  /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none. */
+  list?: (db: Kysely<any>, asked: FormsAsked) => Promise<ListedForm[]>
 }
 
 /** Where the app finds forms its config does not declare. */

@@ -1,5 +1,5 @@
 import { createFormNames, defaultFormPage, type LayoutNode } from '@protobase/layout'
-import { restrictModel, type FormAccess, type FormTemplateModel, type SourcedForm, type ResourceModel, type ViewModel } from '@protobase/schema'
+import { restrictModel, type FormAccess, type FormSource, type FormTemplateModel, type SourcedForm, type ResourceModel, type ViewModel } from '@protobase/schema'
 import type { Registry } from '../registry'
 import { formFieldProblems, targetFields } from './check-form-fields'
 import { visitorTreeProblems, type FormTreeCheck } from './visitor-tree'
@@ -25,6 +25,20 @@ export type CheckFormsInput = {
   /** The fields the anonymous role may create on a resource, or `undefined` when it may not create there. */
   anonymousCreates: (resource: string) => readonly string[] | undefined
   check: FormTreeCheck
+}
+
+/**
+ * Stops startup on a second form source, as both could have a form of one name, which has to mean one form wherever it is
+ * opened, sent or listed; and on one about records by a field that is not their key, which would file a form under another.
+ */
+export const checkSources = (registry: Registry, sources: readonly FormSource[]) => {
+  if (sources.length > 1) throw new Error(`An app has one form source, and this one has ${sources.length}, such as forms() beside one of its own: each could have a form of the same name`)
+  const problems = sources.flatMap(({ about = {} }) => Object.entries(about).flatMap(([resource, key]) => {
+    const primary = registry.find(resource)?.model.primaryKey
+    if (!primary) return [`there is no resource "${resource}"`]
+    return primary.length === 1 && primary[0] === key ? [] : [`the key of "${resource}" is ${primary.map((part) => `"${part}"`).join(' and ')}, not "${key}"`]
+  }))
+  if (problems.length > 0) throw new Error(`Forms cannot be about these records:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`)
 }
 
 /**

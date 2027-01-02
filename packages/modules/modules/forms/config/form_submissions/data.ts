@@ -1,8 +1,9 @@
 import { f, resource } from '@protobase/schema'
-import { checkSubmission } from './check-submission'
+import type { AboutResource } from '../about-records'
+import { checkSubmissionIn } from './check-submission'
 
 /** forms.submissions: a form somebody filled in. Every form of one kind is this resource filtered by its template. It stays as it was sent. */
-export const formSubmissions = resource('form_submissions')
+export const formSubmissionsIn = (about: readonly AboutResource[]) => resource('form_submissions')
   .table('forms.submissions')
   .fields({
     id: f.bigint().readOnly().filterable().sortable().dbDefault(),
@@ -11,6 +12,9 @@ export const formSubmissions = resource('form_submissions')
     version_id: f.relation('form_versions').filterable(),
     title: f.text().readOnly(),
     answers: f.json(),
+    // Never read back, as it names records its reader may not read: that takes the right to read `form_links`
+    about: f.json().default([]).access({ read: () => false, create: () => true }),
+    has_about: f.boolean().readOnly().dbDefault(),
     has_files: f.boolean().readOnly().dbDefault(),
     search_text: f.text().readOnly().dbDefault(),
     submitted_by: f.text().readOnly().optional().filterable(),
@@ -21,4 +25,4 @@ export const formSubmissions = resource('form_submissions')
   .tenant((r) => r.organization_id)
   .author((r) => r.submitted_by)
   .access({ update: () => false })
-  .prepare(checkSubmission)
+  .prepare(checkSubmissionIn(about))

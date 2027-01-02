@@ -1,5 +1,5 @@
 import type { DialogModel, LayoutNode, PageModel, ReadPlan, ShellRead } from '@protobase/layout'
-import type { ActionModel, BottomBarModel, FormAccess, InferRecord, ReaderValues, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
+import type { ActionModel, BottomBarModel, FormAccess, InferRecord, ReaderValues, RecordAddress, ResourceModel, SignInViewModel, UserMenuModel, ViewModel } from '@protobase/schema'
 import type { FilterInput } from './query-string'
 
 /** A resource by name, or the builder from `resource(...)`, which carries its record type. */
@@ -35,11 +35,19 @@ export type HistoryChange = {
   databaseRole: string | null
 }
 
+/** A record a form is filled in about, with what to call it. */
+export type FormAbout = RecordAddress & { label: string }
+
+/** The forms someone may fill in, as `/-/forms` lists them, and the record they are about. */
+export type FormList = { about?: FormAbout; forms: Array<{ name: string; title: string }> }
+
 /** A form as `/-/forms/<name>` draws it: its fields as `/meta` would give them, with their hints, how they are laid out, and no more. */
 export type PublicForm = {
   name: string
   /** Who fills it in: anyone, with a bot check, or people who sign in. */
   access: FormAccess
+  /** The record it is filled in about, when its address names one. */
+  about?: FormAbout
   /** Which version of the form this is, sent back with the answers, of a form that has versions. */
   version?: string
   /** The page's heading, when the form gives one; else the view's singular name. */

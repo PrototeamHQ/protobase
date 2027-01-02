@@ -8,7 +8,7 @@ import { useSignedOutNotices } from './signed-out-notices'
 
 export type AuthLayoutProps = {
   title: string
-  description?: string
+  description?: ReactNode
   /** How wide the card is: `sm`, the default, for a few short inputs; `md` for a form with longer ones; `lg` for one with a picture to fill in on. */
   size?: 'sm' | 'md' | 'lg'
   /** The app's name, in place of the one the setup status names, which picks the mark the page shows without an icon. */

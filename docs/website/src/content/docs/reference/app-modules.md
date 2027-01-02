@@ -91,7 +91,7 @@ Module config edits and migration generation share a lock in the checkout's igno
 
 ## Extend a resource
 
-Export `extendResource()` from the app's or module's `config/index.ts`. Use the resource's declared name. Fields use the usual `f` builders, with optional display hints in `fieldViews`. Buttons use the view's action builders, and record items use `l.section` for contributed fields and `l.related` for related lists. Protobase appends the buttons and sections to the resource's default view. Export a default view with `view()` if the resource has no view yet and the extension adds buttons or sections.
+Export `extendResource()` from the app's or module's `config/index.ts`. Use the resource's declared name. Fields use the usual `f` builders, with optional display hints in `fieldViews`. Buttons use the view's action builders, and record items use `l.section` for contributed fields and `l.related` for related lists. Protobase appends the buttons and sections to the resource's default view. Where that view has another record page, such as a conversation or a [focus page](/reference/ui-config/#focus-pages), the sections are on the record's standard page, at `?standard=true`. Export a default view with `view()` if the resource has no view yet and the extension adds buttons or sections.
 
 For example, the app can add a purchase reference to the invoices module.
 
@@ -133,6 +133,8 @@ export const quoteInvoices = extendResource('quotes', {
 ```
 
 The linking module supplies its own SQL step, after the steps that create both tables.
+
+A module whose options name the resources it extends cannot know their modules. It returns those names as `extends` from its setup function, in place of requirements, such as `(options) => ({ extends: options.resources, resources: () => ... })`.
 
 ```sql
 -- modules/quote_invoicing/migrations/002_quote_link.sql

@@ -2471,9 +2471,18 @@
     "inDays": "{count, plural, one {in # day} other {in # days}}"
   },
   "forms": {
+    "about": "About {record}",
+    "backTo": "Back to {record}",
+    "listTitle": "Fill in a form",
+    "noForms": "There are no forms to fill in here.",
+    "signInToList": "Sign in to fill in a form",
     "loading": "Loading",
     "notFound": "Not found",
     "noForm": "There is no form at this address.",
+    "brokenAddress": "This link is broken",
+    "brokenAbout": "It should name the record the form is about, and does not. Open the form from the page of that record.",
+    "noAccess": "No access",
+    "mayNotFillIn": "You may not fill in this form.",
     "setByDatabase": "Set by the database",
     "notSent": "Not sent",
     "send": "Send",

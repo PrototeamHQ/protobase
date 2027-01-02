@@ -26,11 +26,15 @@ const requests = resource('contact_requests')
   .validate((record) => (record.email?.includes('@') ? undefined : [{ field: 'email', message: 'Give an email address' }]))
   .history()
 
-const products = resource('products').table('products').fields({ id: f.integer().readOnly(), name: f.text() }).primaryKey((r) => r.id)
+const products = resource('products').table('products').fields({ id: f.integer().readOnly(), name: f.text().filterable() }).primaryKey((r) => r.id)
 
-const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
+// Places of an organization, and those of none, which everybody reads beside their own
+const places = resource('places').table('places').fields({ id: f.integer().readOnly(), organization_id: f.integer().optional().readOnly(), name: f.text() }).primaryKey((r) => r.id).tenant((r) => r.organization_id).access({ readWithoutOrganization: () => true })
+
+const roles = defineRoles<'contact_requests' | 'products' | 'call_notes' | 'places'>({
   admin: ['*'],
-  desk: ['call_notes.create'],
+  viewer: ['call_notes.read', 'products.read'],
+  desk: ['call_notes.create', 'places.read', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
 
@@ -53,12 +57,24 @@ const laidOut = formTemplate<typeof requests>('laid-out', {
 })
 
 // What the desk writes down while someone calls: a form for people who sign in, which visitors may not send though they may create notes
-const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json() }).primaryKey((r) => r.id)
+const notes = resource('call_notes').table('call_notes').fields({ id: f.integer().readOnly(), answers: f.json(), about: f.json().optional() }).primaryKey((r) => r.id)
 const questions = resource('call').table('call').fields({ id: f.integer().readOnly(), caller: f.text() }).primaryKey((r) => r.id)
-const callForm = formSource({
-  find: async (_, { name }) => name === 'call'
-    ? { title: 'A call', thanks: 'Noted.', access: 'signed_in', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel(), creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
-    : undefined,
+const asks = { thanks: 'Noted.', questions: ['caller'], resource: questions.toModel(), view: view<typeof questions>('call').toModel() }
+const deskForms = formSource({
+  find: async (_, { name, about }) => {
+    if (name === 'call') return { ...asks, title: 'A call', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers' } }
+    if (name === 'walk-in') return { ...asks, title: 'A walk-in', access: 'public', creates: { resource: 'products', values: {}, answers: 'answers' } }
+    // One address whose form is another for each kind of record it is about, and none without one
+    if (name === 'visit' && (about === 'products' || about === 'contact_requests' || about === 'places')) return { ...asks, title: `A visit about ${about}`, access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', about: 'about' } }
+    return
+  },
+  // The first opens the config's form of that name. Nobody at the desk creates products, which the one for anyone makes
+  list: async (_, { about }) => [
+    { name: 'contact', title: 'Listed contact', access: 'signed_in', creates: 'call_notes' },
+    ...(about === undefined
+      ? [{ name: 'call', title: 'Listed call', access: 'signed_in' as const, creates: 'call_notes' }, { name: 'walk-in', title: 'Listed walk-in', access: 'public' as const, creates: 'products' }, { name: 'stock', title: 'Listed stock', access: 'signed_in' as const, creates: 'products' }]
+      : [{ name: 'visit', title: 'Listed visit', access: 'signed_in' as const, creates: 'call_notes' }, { name: 'walk-in', title: 'Listed walk-in', access: 'public' as const, creates: 'products' }]),
+  ],
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -79,11 +95,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     db = pg.db
     await pg.exec(`
       create table contact_requests (id integer generated always as identity primary key, name text not null, email text not null, message text, handled boolean not null default false);
-      create table call_notes (id integer generated always as identity primary key, answers jsonb not null);
+      create table call_notes (id integer generated always as identity primary key, answers jsonb not null, about jsonb);
+      create table places (id integer primary key, organization_id integer, name text not null);
       create table products (id integer generated always as identity primary key, name text not null);
     `)
     await pg.exec(captureSchemaSql([requests.toModel()]))
-    const instance = () => createAdmin({ resources: [requests, products, notes], views: [requestsView], formTemplates: [contact, laidOut], formSources: [callForm], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
+    const instance = () => createAdmin({ resources: [requests, products, notes, places], views: [requestsView], formTemplates: [contact, laidOut], formSources: [deskForms], db, authenticate: withVisitorKey, history: { days: 30 }, options: { statementTimeoutMs, roles }, formsDifficulty: { min: 1, max: 20 } })
     app = await instance()
     secondApp = await instance()
     runtime = await startJobs({ db, jobs: app.jobs, pollSeconds: 0.5, shutdownSeconds: 5, onError: (error) => errors.push(error) })
@@ -106,6 +123,95 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       headers: { 'content-type': 'application/json', 'x-forwarded-for': options.from ?? '203.0.113.1' },
     })
   const stored = async () => (await sql<Record<string, unknown>>`select name, email, message, handled from contact_requests order by id`.execute(db)).rows
+
+  it('takes a form that differs by the record it is about as it was opened', async () => {
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Pump') returning id`.execute(db)
+    const product = `products/${pump!.id}`
+    const headers = as(undefined, 'admin')
+    const opened = await app.request(`/api/forms/visit?about=${product}`, { headers })
+    expect([opened.status, ((await opened.json()) as { title: string }).title]).toEqual([200, 'A visit about products'])
+    const send = (body: object) => app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, ...body }, headers))
+    expect((await send({ about: product })).status).toBe(204)
+    for (const body of [{}, { about: 'call_notes/1' }]) expect((await send(body)).status).toBe(404)
+    // Found as that form too, whose question takes no file
+    const upload = (query: string) => app.request(`/api/forms/visit:upload?field=caller${query}`, { method: 'POST', body: 'x', headers })
+    expect([(await upload(`&about=${product}`)).status, (await upload('')).status]).toEqual([400, 404])
+    const { rows } = await sql`delete from call_notes returning answers, about`.execute(db)
+    expect(rows).toEqual([{ answers: { caller: 'Dee' }, about: [{ resource: 'products', key: String(pump!.id) }] }])
+  })
+
+  // Each route that takes a record, with what it answers for one its sender may read and for any other. The form's question
+  // takes no file, which the upload says once the record passed
+  const aboutRoutes: Array<[string, number, number, (about: string, headers: Record<string, string>) => Promise<Response>]> = [
+    ['the list of forms', 200, 404, async (about, headers) => app.request(`/api/forms?about=${about}`, { headers })],
+    ['the form', 200, 404, async (about, headers) => app.request(`/api/forms/visit?about=${about}`, { headers })],
+    ['an upload', 400, 404, async (about, headers) => app.request(`/api/forms/visit:upload?field=caller&about=${about}`, { method: 'POST', body: 'x', headers })],
+    ['a submission', 204, 422, async (about, headers) => app.request('/api/forms/visit', json({ values: { caller: 'Dee' }, about }, headers))],
+  ]
+  it.each(aboutRoutes)('%s is about no record its sender cannot read, also for a source that does not check it', async (_, taken, refused, ask) => {
+    await sql`insert into products (name) values ('Shown pump'), ('Secret pump')`.execute(db)
+    const { rows } = await sql<{ id: number }>`select id from products where name in ('Shown pump', 'Secret pump') order by name desc, id desc`.execute(db)
+    const [shown, secret] = [rows[0]!.id, rows.at(-1)!.id]
+    const answer = async (about: string) => {
+      const response = await ask(about, as(undefined, 'desk'))
+      return { status: response.status, body: await response.text() }
+    }
+    expect((await answer(`products/${shown}`)).status).toBe(taken)
+    const unread = await answer(`products/${secret}`)
+    expect([unread.status, unread.body]).toEqual([refused, expect.stringContaining('There is no such record')])
+    // One that is not there, and a key of none, answer the same, so nobody learns which there are
+    for (const key of ['999999', 'abc']) expect(await answer(`products/${key}`), key).toEqual(unread)
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from products`.execute(db)
+  })
+
+  it.each(aboutRoutes)('%s is about a record of no organization too, for who reads it beside those of their own', async (_, taken, refused, ask) => {
+    await sql`insert into places values (1, null, 'Everywhere'), (2, 1, 'Ours'), (3, 2, 'Theirs')`.execute(db)
+    const statuses: number[] = []
+    for (const key of [1, 2, 3]) statuses.push((await ask(`places/${key}`, as(1, 'desk'))).status)
+    expect(statuses).toEqual([taken, taken, refused])
+    await sql`delete from call_notes`.execute(db)
+    await sql`delete from places`.execute(db)
+  })
+
+  it.each(aboutRoutes)('%s tells nobody who is not signed in which records it is about', async (_, _taken, _refused, ask) => {
+    const answer = async (about: string) => {
+      const response = await ask(about, {})
+      return { status: response.status, body: await response.text() }
+    }
+    const fitting = await answer('products/1')
+    expect(fitting.status).toBe(401)
+    expect(await answer('call_notes/1')).toEqual(fitting)
+  })
+
+  it.each(aboutRoutes.slice(1))('%s is refused to who may not send it before its record is looked at', async (_, _taken, _refused, ask) => {
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Seen pump') returning id`.execute(db)
+    for (const key of [pump!.id, 999999]) expect((await ask(`products/${key}`, as(undefined, 'viewer'))).status, String(key)).toBe(403)
+    await sql`delete from products`.execute(db)
+  })
+
+  it('lists a form only where its name opens it, and opens each it lists', async () => {
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Listed pump') returning id`.execute(db)
+    const listed = async (role: string, query = '') => {
+      const headers = as(undefined, role)
+      const { forms } = (await (await app.request(`/api/forms${query}`, { headers })).json()) as { forms: Array<{ name: string }> }
+      for (const { name } of forms) expect((await app.request(`/api/forms/${name}${query}`, { headers })).status, name).toBe(200)
+      return forms
+    }
+    expect(await listed('desk')).toEqual([{ name: 'call', title: 'Listed call' }, { name: 'walk-in', title: 'Listed walk-in' }])
+    expect(await listed('admin', `?about=products/${pump!.id}`)).toEqual([{ name: 'visit', title: 'Listed visit' }])
+  })
+
+  it('tells a visitor with a key nothing of the forms for people who sign in', async () => {
+    const ask = async (address: string, init: RequestInit = {}) => app.request(`/api/forms${address}`, { ...init, headers: { apikey: 'visitors' } })
+    // They may create what these forms make, which is no right to the forms
+    const list = await ask('')
+    expect([list.status, await list.text()]).toEqual([401, expect.not.stringContaining('visit')])
+    const form = await ask('/call')
+    expect([form.status, await form.text()]).toEqual([404, expect.not.stringContaining('caller')])
+    expect((await ask('/call:upload?field=caller', { method: 'POST', body: 'x' })).status).toBe(404)
+    expect((await ask('/contact')).status).toBe(200)
+  })
 
   it('describes the form with its fields alone, as /meta would give them', async () => {
     const response = await app.request('/api/forms/contact')

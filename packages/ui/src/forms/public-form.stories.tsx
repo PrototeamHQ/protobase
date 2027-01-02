@@ -86,6 +86,19 @@ export const SignInFirstChecks: StoryObj = {
   },
 }
 
+const noAccess = async () => {
+  throw refusal(403, 'permission-denied', 'You may not create contact_requests')
+}
+
+export const NoAccess: StoryObj = { name: 'A form someone may not fill in', render: () => <ContactForm openForm={noAccess} /> }
+
+export const NoAccessChecks: StoryObj = {
+  ...NoAccess,
+  name: 'A form someone may not fill in (checks)',
+  tags: ['play', '!dev'],
+  play: async ({ canvasElement }) => expect(await within(canvasElement).findByText('You may not fill in this form.')).toBeVisible(),
+}
+
 // The page opens every form without a token first, which a form for people who sign in turns down
 const onceSignedIn = () => {
   let asked = 0

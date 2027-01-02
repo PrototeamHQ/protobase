@@ -2471,9 +2471,18 @@
     "inDays": "{count, plural, one {over # dag} other {over # dagen}}"
   },
   "forms": {
+    "about": "Over {record}",
+    "backTo": "Terug naar {record}",
+    "listTitle": "Formulier invullen",
+    "noForms": "Er zijn hier geen formulieren om in te vullen.",
+    "signInToList": "Meld u aan om een formulier in te vullen",
     "loading": "Laden",
     "notFound": "Niet gevonden",
     "noForm": "Er is geen formulier op dit adres.",
+    "brokenAddress": "Deze link klopt niet",
+    "brokenAbout": "De link hoort te zeggen over welk record het formulier gaat, en doet dat niet. Open het formulier vanaf de pagina van dat record.",
+    "noAccess": "Geen toegang",
+    "mayNotFillIn": "U mag dit formulier niet invullen.",
     "setByDatabase": "Ingevuld door de database",
     "notSent": "Niet verzonden",
     "send": "Verzenden",

@@ -1,14 +1,17 @@
 import { Hono } from 'hono'
+import type { FormAsked } from '@protobase/schema'
+import { readRecordText, recordAddressText } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import { limitBody, maxUnauthenticatedBodyBytes } from '../body-limit'
 import type { Deps } from '../deps'
-import { badRequest, HttpProblem, notFound } from '../problem'
+import { badRequest, HttpProblem, notFound, unauthorized } from '../problem'
 import { requestAccess, requireOperation } from '../request-access'
 import type { AdminEnv, Authenticator, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
 import { formResponse } from './form-response'
 import { acceptedTags } from '../locale/request-locale'
+import { findAbout, listForms } from './list-forms'
 import { clientAddress } from './rate-limit'
 import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
@@ -20,6 +23,11 @@ const refusedProof = {
   replayed: 'This check was already used; send the form again',
 }
 
+const noSuchRecord = () => notFound('There is no such record')
+
+// As a `.prepare()` refuses a record of the form's `about` field
+const refusedAbout = () => new HttpProblem(422, 'invalid-record', 'Unprocessable Content', 'There is no such record', { errors: [{ field: 'about', code: 'invalid-value', message: 'There is no such record' }] })
+
 const notServed = (name: string) => notFound(`There is no form "${name}"`)
 
 /**
@@ -28,14 +36,14 @@ const notServed = (name: string) => notFound(`There is no form "${name}"`)
  * sign-in: it is sent as the anonymous role, limited to the form's fields, after the rate limit and the check. A form for
  * people who sign in is sent as the person, who must be allowed to create its record. It answers `204`: whoever fills in
  * the form does not read the record back. `POST .../<name>:upload?field=<question>` takes a file for a question of a form
- * for people who sign in.
+ * for people who sign in, and `GET <systemPath>/forms?about=<resource>/<key>` lists the forms they may fill in.
  */
 export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Authenticator) => {
   const app = new Hono<AdminEnv>()
-  const find = async (target: string, version?: string) => {
+  const find = async (target: string, asked: Omit<FormAsked, 'name'> = {}) => {
     const colon = target.indexOf(':')
     const name = colon < 0 ? target : target.slice(0, colon)
-    const form = runtime.forms.get(name) ?? (await findSourcedForm(deps, runtime.sources, name, version))
+    const form = runtime.forms.get(name) ?? (runtime.source && (await findSourcedForm(deps, runtime.source, { name, ...asked })))
     if (!form) throw notServed(name)
     return { form, action: colon < 0 ? '' : target.slice(colon + 1) }
   }
@@ -46,22 +54,42 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return entry
   }
 
-  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be
-  const senderOf = async ({ template, sourced }: ServedForm, request: Request): Promise<Session> => {
+  // Whoever names a record signs in before the form is looked up, as only forms for people who sign in are about one: a
+  // form that is there for one resource and not for another would tell a visitor what it is about
+  const signedInFor = async (about: unknown, request: Request) => (about === undefined ? undefined : authenticate(request))
+
+  // Who sends the form: a visitor, in the organization the form is of, or the person signed in, whose own it must be. To a
+  // visitor with a key of their own, who is nobody signed in, a form for people who sign in is not there.
+  const senderOf = async ({ template, sourced }: ServedForm, request: Request, signedIn?: Session): Promise<Session> => {
     const tenant = sourced?.tenant
     if (template.access === 'public') return { ...anonymousSession(), ...(tenant !== undefined && { tenant }) }
-    const session = await authenticate(request)
+    const session = signedIn ?? (await authenticate(request))
+    if (session.anonymous) throw notServed(template.name)
     if (tenant !== undefined && (session.tenant === undefined || String(session.tenant) !== String(tenant))) throw notServed(template.name)
     return session
   }
 
-  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
-  const senderAccess = async (form: ServedForm, request: Request) => {
-    const session = await senderOf(form, request)
-    if (form.template.access === 'public') return
+  // What the person signed in may do with the record the form makes, which they must be allowed to create
+  const createAccess = async (form: ServedForm, session: Session) => {
     const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
     requireOperation(access, 'create')
     return access
+  }
+
+  // The same for who sends the form; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request, signedIn?: Session) => {
+    const session = await senderOf(form, request, signedIn)
+    return form.template.access === 'public' ? undefined : createAccess(form, session)
+  }
+
+  // The one check every route puts the record it is given through, before anything else of it is used: the form is about
+  // records, and its sender, someone signed in, may read this one. One they may not read is refused as one that is not there.
+  const subjectOf = async (form: ServedForm, session: Session, about: string | undefined, refused = noSuchRecord) => {
+    if (about === undefined) return
+    if (form.template.access === 'public' || form.sourced?.creates.about === undefined) throw notFound('This form is about no record')
+    const record = await findAbout(deps, session, about)
+    if (!record) throw refused()
+    return record
   }
 
   const checkVisitor = async ({ template }: ServedForm, request: Request, proof: unknown) => {
@@ -71,39 +99,64 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
+  app.get('/', async (c) => {
+    const session = await authenticate(c.req.raw)
+    if (session.anonymous) throw unauthorized('Sign in to see the forms you may fill in')
+    const about = c.req.query('about')
+    const record = about === undefined ? undefined : await findAbout(deps, session, about)
+    if (about !== undefined && !record) throw noSuchRecord()
+    return c.json(await listForms(deps, runtime, session, record), 200, { 'Cache-Control': 'private, no-store' })
+  })
+
   app.get('/:target', async (c) => {
-    const { form, action } = await find(c.req.param('target'))
+    const about = c.req.query('about')
+    // Opened about a record it is not for, it would only be refused once it is filled in
+    const resource = readRecordText(about ?? '')?.resource
+    const signedIn = await signedInFor(about, c.req.raw)
+    const { form, action } = await find(c.req.param('target'), { ...(resource !== undefined && { about: resource }) })
     if (action === 'challenge' && form.template.access !== 'public') throw notServed(form.template.name)
     if (action === 'challenge') return c.json(await runtime.challenges.issue(form.template.name), 200, { 'Cache-Control': 'no-store' })
     if (action !== '') throw notFound(`There is no method ":${action}"`)
-    const access = await senderAccess(form, c.req.raw)
+    const access = await senderAccess(form, c.req.raw, signedIn)
     if (access) c.header('Cache-Control', 'private, no-store')
+    const subject = await subjectOf(form, access?.session ?? anonymousSession(), about)
     // Its texts are in the visitor's language, which a cache between must keep apart
     c.header('Vary', 'Accept-Language', { append: true })
-    return c.json(formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')))
+    return c.json({ ...formResponse(deps, form, acceptedTags(c.req.header('accept-language') ?? '')), ...(subject && { about: subject }) })
   })
 
   // The raw file is the body, so the version comes in the address
   app.post('/:target{[^/:]+:upload}', async (c) => {
-    const { form } = await find(c.req.param('target'), c.req.query('version'))
-    return c.json(await uploadAnswer(deps, form, await senderAccess(form, c.req.raw), c.req.raw), 201)
+    const version = c.req.query('version')
+    const about = c.req.query('about')
+    const resource = readRecordText(about ?? '')?.resource
+    const signedIn = await signedInFor(about, c.req.raw)
+    const { form } = await find(c.req.param('target'), { ...(version !== undefined && { version }), ...(resource !== undefined && { about: resource }) })
+    const access = await senderAccess(form, c.req.raw, signedIn)
+    await subjectOf(form, access?.session ?? anonymousSession(), about)
+    return c.json(await uploadAnswer(deps, form, access, c.req.raw), 201)
   })
 
   app.post('/:target', limitBody(maxUnauthenticatedBodyBytes), async (c) => {
     if (c.req.param('target').includes(':')) throw notFound('A form is sent to its own address, without a method')
     const body: unknown = await c.req.json()
     if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('invalid-submission', 'Send the form as { values, proof }')
-    const { values, proof, version } = body as { values?: unknown; proof?: unknown; version?: unknown }
-    const { form } = await find(c.req.param('target'), typeof version === 'string' ? version : undefined)
-    const session = await senderOf(form, c.req.raw)
+    const { values, proof, version, about } = body as { values?: unknown; proof?: unknown; version?: unknown; about?: unknown }
+    const record = typeof about === 'string' ? readRecordText(about) : undefined
+    if (about !== undefined && !record) throw badRequest('invalid-submission', 'Give the record the form is about as <resource>/<key>')
+    const signedIn = await signedInFor(about, c.req.raw)
+    const { form } = await find(c.req.param('target'), { ...(typeof version === 'string' && { version }), ...(record && { about: record.resource }) })
+    const session = await senderOf(form, c.req.raw, signedIn)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
-    const write = formWrite(form, values)
+    else await createAccess(form, session)
+    await subjectOf(form, session, record && recordAddressText(record), refusedAbout)
+    const write = formWrite(form, values, record && [record])
     // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
     // than a public form, which is itself the rule of who may send it where a source made it.
     const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined }
     try {
-      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, isPublic || !session.anonymous ? filled : undefined)
+      await runWrite(deps, entryOf(form, write.resource), session, { operation: 'create', body: write.body }, filled)
     } catch (error) {
       if (form.sourced && error instanceof HttpProblem) throw atQuestion(form.sourced, error)
       throw error

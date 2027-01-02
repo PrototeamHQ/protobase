@@ -436,8 +436,15 @@ export type AppAddress =
   | {
       /** The page of a form people fill in, `/-/forms/<name>` (`formTemplate(...)`, or a form of a `formSource(...)`). */
       kind: 'form'
-      /** The form's name. */
-      form: string
+      /** The form's name; the page that lists the forms the reader may fill in when omitted. */
+      form?: string
+      /** The record it is filled in about, such as `{ resource: 'records', key: '{{id}}' }`. */
+      about?: {
+        /** The resource it is a record of. */
+        resource: string
+        /** Its key, often a placeholder. */
+        key: string
+      }
     }
   | {
       /**
@@ -1164,8 +1171,13 @@ export type RelatedModel = {
   through?: {
     /** The join resource. */
     resource: string
-    /** Its filterable relation that holds this record's key. */
+    /**
+     * Its filterable relation that holds this record's key; or, for join records that point at records of any resource,
+     * its text field that holds the key, with `resourceField` and a `filter` of it on this resource.
+     */
     field: string
+    /** For a key held as text: its field that holds the name of the resource the key is of, which `filter` compares with this one. */
+    resourceField?: string
     /** Its field whose values pick the listed records; its primary key when omitted. */
     key?: string
     /** An AIP-160 filter on the join records. */
