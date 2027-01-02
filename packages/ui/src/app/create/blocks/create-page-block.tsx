@@ -2,7 +2,7 @@ import { countedText, type CreatePageProps } from '@protobase/layout'
 import { ErrorBanner } from '../../error-banner'
 import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
-import { formSections } from '../form'
+import { FormFields } from '../form'
 import { CreateFormFrame } from '../create-record-form'
 import { useCreateSession } from '../create-session'
 import { text } from '../messages'
@@ -18,7 +18,8 @@ export const CreatePageBlock = ({ node, children }: BlockProps) => {
   const session = useCreateSession()
   if (!session) return <Problem>{text('outsideCreate', { type: 'CreatePage' })}</Problem>
   const { title, submit, errorTitle, cancel } = propsOf<CreatePageProps>(node)
-  if (session.framed === false) return <>{formSections(children)}</>
+  const fields = <FormFields>{children}</FormFields>
+  if (session.framed === false) return fields
   const { resource: _resource, step: _step, stepPath: _stepPath, framed: _framed, defaultsFailure, count, onCancel, opened: _opened, ...frame } = session
   // The button says how many it makes, when it says it for one and for several
   const button = countedText(submit, count?.value ?? 1)
@@ -35,7 +36,7 @@ export const CreatePageBlock = ({ node, children }: BlockProps) => {
           <ErrorBanner title={text('defaultsNotRead')} error={defaultsFailure} />
         </div>
       )}
-      {formSections(children)}
+      {fields}
     </CreateFormFrame>
   )
 }

@@ -23,6 +23,7 @@ const machines = resource('machines')
   .fields({
     id: f.integer().readOnly().filterable().sortable(),
     name: f.text(),
+    notes: f.text(),
     host_id: f.relation('hosts'),
     os_type: f.enum(['linux', 'desktop']).default('linux'),
     vcpus: f.integer(),
@@ -84,7 +85,7 @@ const Lab = ({ start, onSaved, tree = machineForm }: { start: string; tree?: typ
   const [api] = useState(() => {
     const base = fakeApi({
       resources: [hosts.toModel(), machines.toModel()],
-      views: [view<typeof hosts>('hosts').toModel(), machinesView.createPage(tree).toModel()],
+      views: [view<typeof hosts>('hosts').toModel(), machinesView.fields((r) => ({ notes: r.notes.multiline() })).createPage(tree).toModel()],
       rows: { hosts: [{ id: 1, name: 'rack-1' }], machines: [{ id: 7, name: 'db1', host_id: 1, os_type: 'linux', vcpus: 2, unattended: false, user: 'ops', password: 'old-pass' }] },
       ...(onSaved && { afterWrite: (_resource: string, row: Record<string, unknown>) => onSaved(row) }),
     })
@@ -103,7 +104,7 @@ export const FieldsInStep: StoryObj = {
     const tree = CreatePage({
       children: Steps({
         children: [
-          Step({ name: 'machine', label: 'The machine', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'user' })] }),
+          Step({ name: 'machine', label: 'The machine', children: [FieldInput({ source: 'notes' }), FieldInput({ source: 'name' }), FieldInput({ source: 'user' })] }),
           Step({ name: 'access', label: 'Access', children: FieldInput({ source: 'password' }) }),
         ],
       }),
@@ -114,9 +115,12 @@ export const FieldsInStep: StoryObj = {
     const canvas = within(canvasElement)
     const name = await canvas.findByRole('textbox', { name: /Name/ })
     const user = canvas.getByRole('textbox', { name: /User/ })
-    const grid = name.closest('.grid')!
-    expect(grid).toContainElement(user)
-    expect(getComputedStyle(grid).rowGap).toBe('20px')
+    const fields = name.closest('.form-fields')!
+    expect(fields).toContainElement(canvas.getByRole('textbox', { name: /Notes/ }))
+    expect(fields).toContainElement(user)
+    const [notesBox, nameBox, userBox] = Array.from(fields.children, (field) => field.getBoundingClientRect())
+    expect(nameBox!.top - notesBox!.bottom).toBeCloseTo(20, 0)
+    expect(userBox!.top - nameBox!.bottom).toBeCloseTo(20, 0)
   },
 }
 

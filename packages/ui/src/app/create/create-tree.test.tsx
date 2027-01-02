@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@protobase/client'
-import { CreatePage, FieldInput, Page, Section, Show, Step, Steps, Text, type LayoutNode } from '@protobase/layout'
+import { CreatePage, Created, FieldInput, Page, Section, Show, Step, Steps, Text, type LayoutNode } from '@protobase/layout'
 import { ApiProvider } from '../../data/api-provider'
 import { MetaContext } from '../../data/meta-context'
 import type { MetaData } from '../../data/meta-data'
@@ -88,9 +88,23 @@ describe('steps', () => {
   it('spaces adjacent fields together on the page and in a step', () => {
     const fields = [FieldInput({ source: 'name' }), FieldInput({ source: 'user' })]
     const labels = '<label>name []</label><label>user []</label>'
-    expect(drawn(CreatePage({ children: fields }))).toContain(`<div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden">${labels}</div>`)
+    expect(drawn(CreatePage({ children: fields }))).toContain(`<div class="form-fields flex flex-col">${labels}</div>`)
     const step = Step({ name: 'machine', label: 'The machine', children: fields })
-    expect(drawn(CreatePage({ children: Steps({ children: step }) }))).toContain(`<div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0">${labels}</div>`)
+    expect(drawn(CreatePage({ children: Steps({ children: step }) }))).toContain(`<div class="form-fields flex flex-col" data-in-step="true">${labels}</div>`)
+  })
+
+  it('keeps conditional sections and fields as siblings without an empty row after them', () => {
+    const page = CreatePage({
+      children: [
+        FieldInput({ source: 'name' }),
+        Show({ when: "@form.os_type = 'desktop'", children: FieldInput({ source: 'user' }), fallback: Section({ title: 'Access', children: FieldInput({ source: 'password' }) }) }),
+        Created({ title: 'Done' }),
+      ],
+    })
+    expect(drawn(page, { values: { os_type: 'desktop' } })).toContain('<label>name []</label><label>user []</label></div>')
+    const other = drawn(page, { values: { os_type: 'linux' } })
+    expect(other).toContain('<label>name []</label><section')
+    expect(other).toContain('</section></div>')
   })
 
   const stepped = CreatePage({
@@ -105,9 +119,9 @@ describe('steps', () => {
 
   it('shows the first step at the create address, links to every step and to the next', () => {
     const html = drawn(stepped, { url: '/machines/new?name=web1' })
-    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>name [')
+    expect(html).toContain('<div class="contents"><div class="form-fields flex flex-col" data-in-step="true"><label>name [')
     // The other steps are drawn hidden, so what they ask holds wherever Create is pressed
-    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>disk_gib [')
+    expect(html).toContain('<div hidden=""><div class="form-fields flex flex-col" data-in-step="true"><label>disk_gib [')
     expect(html).toContain('href="/machines/new/disks"')
     expect(html).toContain('href="/machines/new/access"')
     expect(html).toContain('aria-current="step"')
@@ -118,8 +132,8 @@ describe('steps', () => {
 
   it('shows the step its address names, with a link back and none further after the last', () => {
     const html = drawn(stepped, { url: '/machines/new/access' })
-    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>password [')
-    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>name [')
+    expect(html).toContain('<div class="contents"><div class="form-fields flex flex-col" data-in-step="true"><label>password [')
+    expect(html).toContain('<div hidden=""><div class="form-fields flex flex-col" data-in-step="true"><label>name [')
     expect(html).toContain('Step 3 of 3: Access')
     expect(html).toContain('>Back</a>')
     expect(html).not.toContain('>Next</a>')
