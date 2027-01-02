@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Banner, Box, createPageProblems, evaluateCondition, FieldInput, formPage, Link, parseCondition, Row, Section, Show, Text, type LayoutNode } from '@protobase/layout'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
+import { checkAbout } from './modules/forms/form/about'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { formLayout } from './modules/forms/form/form-layout'
@@ -224,6 +225,17 @@ describe('a form with guidance as a page draws it', () => {
     const createPage = formPage(formLayout(questions, new Map([['co-steps', '/api/files/co-steps.pdf']])))
     const form = { fields: questions.map(({ key }) => key), resource, view: { ...view, createPage } }
     await expect(`${JSON.stringify(form, null, 2)}\n`).toMatchFileSnapshot('../ui/src/forms/testing/guidance-form.json')
+  })
+})
+
+describe('the records of a form', () => {
+  it('are named only by someone signed in, whatever a visitor may read', async () => {
+    const records = [{ resource: 'jobs', key: '1' }]
+    const canRead = async () => true
+    expect(await checkAbout(records, 'jobs', { canRead, session: { user: { id: 'tim' } } })).toEqual(records)
+    const visitor = { canRead, session: { user: { id: '' }, anonymous: true as const } }
+    await expect(checkAbout(records, 'jobs', visitor)).rejects.toThrow('Only people who sign in can fill in a form about a record')
+    expect(await checkAbout([], null, visitor)).toEqual([])
   })
 })
 

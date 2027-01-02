@@ -100,13 +100,17 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     return snapshot ? snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => open({ ...deps, db: trx })) : open(deps)
   }
 
-  // What the person signed in may do with the record the form makes, which they must be allowed to create; nothing for a visitor
-  const senderAccess = async (form: ServedForm, request: Request, signedIn?: Session) => {
-    const session = await senderOf(form, request, signedIn)
-    if (form.template.access === 'public') return
+  // What the person signed in may do with the record the form makes, which they must be allowed to create
+  const createAccess = async (form: ServedForm, session: Session) => {
     const access = await requestAccess(deps, entryOf(form, formWrite(form, {}).resource), session)
     requireOperation(access, 'create')
     return access
+  }
+
+  // The same for who sends the form; nothing for a visitor
+  const senderAccess = async (form: ServedForm, request: Request, signedIn?: Session) => {
+    const session = await senderOf(form, request, signedIn)
+    return form.template.access === 'public' ? undefined : createAccess(form, session)
   }
 
   // The one check every route puts the record it is given through, before anything else of it is used: the form is about
@@ -194,6 +198,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const session = await senderOf(form, c.req.raw, signedIn)
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
+    else await createAccess(form, session)
     await subjectOf(form, session, record && recordText(record), refusedAbout)
     const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
     const entry = entryOf(form, write.resource)
