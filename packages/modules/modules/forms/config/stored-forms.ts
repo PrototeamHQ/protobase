@@ -52,14 +52,14 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
         and exists (select from forms.versions where template_id = t.id)
       order by t.name`.execute(db)
     // Those begun about any record when asked about none, so nobody has to remember what one was about
-    const { rows: drafts } = await sql<{ name: string; title: string; access: 'signed_in' | 'public'; key: string; saved_at: Date; about: RecordAddress[]; of: string | null }>`
-      select t.slug as name, t.access, t.about as of, s.title, s.id::text as key, s.updated_at as saved_at, s.about
+    const { rows: drafts } = await sql<{ name: string; title: string; access: 'signed_in' | 'public'; key: string; saved_at: Date; has_files: boolean; about: RecordAddress[]; of: string | null }>`
+      select t.slug as name, t.access, t.about as of, s.title, s.id::text as key, s.updated_at as saved_at, s.has_files, s.about
       from forms.submissions s join forms.templates t on t.id = s.template_id
       where s.organization_id = ${tenant} and s.submitted_by = ${user} and s.status = 'draft'
         ${resource === undefined ? sql`` : sql`and exists (select from forms.links where submission_id = s.id and resource = ${resource} and record_key = ${key})`}
       order by s.updated_at desc`.execute(db)
     return [
-      ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records, fields: ['answers', 'status'] } })),
+      ...drafts.filter(({ of }) => isAboutNow(about, of)).map(({ key, saved_at, has_files, about: records, of: _, ...draft }) => ({ ...draft, creates: 'form_submissions', draft: { key, savedAt: new Date(saved_at).toISOString(), about: records, answers: 'answers', status: 'status', ...(has_files && { files: { resource: 'form_answers', field: 'file' } }) } })),
       ...rows.map((row) => ({ ...row, creates: 'form_submissions' })),
     ]
   },

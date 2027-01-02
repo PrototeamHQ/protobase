@@ -103,8 +103,17 @@ export type ListedForm = {
     savedAt: string
     /** The records it is about. It is listed for someone who may read them all, as it opens for nobody else. */
     about?: RecordAddress[]
-    /** The fields of its record that hold its answers and whether it was sent. It is listed for someone who may read them, as it opens for nobody else. */
-    fields?: string[]
+    /** The field of its record that holds its answers. It is listed for someone who may read and change it, as it opens for nobody else. */
+    answers?: string
+    /** The field of its record that says whether it was sent, which its person has to read too. */
+    status?: string
+    /** The file field its files are in, of which resource, which its person has to read too. */
+    files?: {
+      /** The resource's name. */
+      resource: string
+      /** Its file field. */
+      field: string
+    }
   }
 }
 
