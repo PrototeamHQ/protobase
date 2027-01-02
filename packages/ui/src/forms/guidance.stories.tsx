@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { createStaticSession, type PublicForm } from '@protobase/client'
 import { formPath } from '@protobase/schema'
 import { App } from '../app/app'
@@ -18,8 +18,8 @@ const reading: PublicForm = { name: 'co-reading', access: 'signed_in', answersBy
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
 
-const Reading = ({ locale = 'en', answers }: { locale?: 'en' | 'nl'; answers?: Record<string, unknown> }) => {
-  const [client] = useState(() => fakeApi({ resources: [readings], views: [view], rows: { [readings.name]: [] }, forms: [{ ...reading, ...(answers && { submission: { key: '1', etag: '1', draft: true, answers } }) }] }).client)
+const Reading = ({ locale = 'en', answers, onSent }: { locale?: 'en' | 'nl'; answers?: Record<string, unknown>; onSent?: (values: Record<string, unknown>) => void }) => {
+  const [client] = useState(() => fakeApi({ resources: [readings], views: [view], rows: { [readings.name]: [] }, forms: [{ ...reading, ...(answers && { submission: { key: '1', etag: '1', draft: true, answers } }) }], ...(onSent && { submitForm: async (_: string, values: Record<string, unknown>) => onSent(values) }) }).client)
   return (
     <div className="h-screen">
       <App client={client} auth={signedIn} locale={locale} initialUrl={formPath({ name: 'co-reading' })} />
@@ -84,18 +84,23 @@ export const EachKindChecks: StoryObj = {
   },
 }
 
+const sent = fn()
+
 export const OpenedAgainChecks: StoryObj = {
   name: 'An answer as it was saved, opened again in Dutch (checks)',
   tags: ['play', '!dev'],
-  // Below the limit of 9, though 1.234 typed in Dutch is above a thousand
-  render: () => <Reading locale="nl" answers={{ co_ppm: '1.234' }} />,
+  // Below the limit of 9 as it was saved, and above a thousand once somebody types the same in Dutch
+  render: () => <Reading locale="nl" answers={{ co_ppm: '1.234' }} onSent={sent} />,
   play: async ({ canvasElement }) => {
+    sent.mockClear()
     const canvas = within(canvasElement)
     const level = await canvas.findByLabelText(/CO \(ppm\)/)
     expect(level).toHaveValue('1.234')
     expect(canvas.queryByRole('alert')).toBeNull()
     await userEvent.clear(level)
-    await userEvent.type(level, '1.235')
+    await userEvent.type(level, '1.234')
     expect(await canvas.findByRole('alert')).toHaveTextContent('Measure again')
+    await userEvent.click(canvas.getByRole('button', { name: 'Verzenden' }))
+    await waitFor(() => expect(sent).toHaveBeenCalledWith(expect.objectContaining({ co_ppm: '1234' })))
   },
 }

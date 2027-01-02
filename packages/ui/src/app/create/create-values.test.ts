@@ -103,7 +103,7 @@ describe('a form filled in before', () => {
 
   it('sends an answer nobody touched as it was given, which a Dutch reader would else read as another number', () => {
     const body = { co: '1234', safe: true, photo: photo.uri }
-    expect(untouchedAnswers(model, body, opened, opened, answers)).toEqual({ co: '1.234', safe: true, photo: photo.uri })
-    expect(untouchedAnswers(model, { co: '1234' }, { ...opened, co: '1.234,0' }, opened, answers)).toEqual({ co: '1234' })
+    expect(untouchedAnswers(model, body, new Set(['co', 'safe', 'photo']), answers)).toEqual({ co: '1.234', safe: true, photo: photo.uri })
+    expect(untouchedAnswers(model, { co: '1234' }, new Set(['safe', 'photo']), answers)).toEqual({ co: '1234' })
   })
 })
