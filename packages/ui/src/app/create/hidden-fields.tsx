@@ -5,11 +5,12 @@ import { useStackConditions } from '../pages/use-conditions'
 // A create page that clears what it hides (`clearHidden`) sends a field no condition lets show as empty: which those are
 // follows from where its tree asks each field and the conditions over the form it shows under.
 
-const sourceOf = (node: LayoutNode) => (node.type === 'FieldInput' && typeof node.props.source === 'string' ? node.props.source : undefined)
+/** The field a `FieldInput` asks. */
+export const inputSource = (node: LayoutNode) => (node.type === 'FieldInput' && typeof node.props.source === 'string' ? node.props.source : undefined)
 
 /** The fields of `tree` that show in none of their places, as the form is now. */
 export const useHiddenFields = (tree: LayoutNode) => {
-  const places = useMemo(() => fieldPlaces(tree, sourceOf), [tree])
+  const places = useMemo(() => fieldPlaces(tree, inputSource), [tree])
   const whens = useMemo(() => [...new Set([...places.values()].flatMap((list) => list.flatMap((place) => [...place.must, ...place.mustNot])))], [places])
   const holding = useStackConditions(whens, [])
   return [...places].flatMap(([name, list]) => (hiddenEverywhere(list, (when) => holding[whens.indexOf(when)]) ? [name] : []))
@@ -27,7 +28,7 @@ export const HiddenFields = ({ tree, onHidden }: { tree: LayoutNode; onHidden: (
 export const fieldClears = (tree: LayoutNode): Record<string, string[]> => {
   const clears: Record<string, string[]> = {}
   const visit = (node: LayoutNode) => {
-    const source = node.custom ? undefined : sourceOf(node)
+    const source = node.custom ? undefined : inputSource(node)
     if (source !== undefined && Array.isArray(node.props.clears)) clears[source] = [...new Set([...(clears[source] ?? []), ...node.props.clears.map(String)])]
     for (const child of node.children) if (typeof child !== 'string') visit(child)
     for (const value of Object.values(node.props)) for (const element of Array.isArray(value) ? value : [value]) if (typeof element === 'object' && element !== null && 'type' in element && 'children' in element) visit(element as LayoutNode)

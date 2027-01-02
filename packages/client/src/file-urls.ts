@@ -1,4 +1,5 @@
-import type { RecordPhotos, StoredFile } from './types'
+import { filesPath } from '@protobase/schema/internal'
+import type { PublicForm, RecordPhotos, StoredFile } from './types'
 
 const isPath = (url: string) => url.startsWith('/') && !url.startsWith('//')
 
@@ -35,6 +36,26 @@ export const withFileOrigin = <T>(record: T, origin: string | undefined): T => {
 /** Each record's photos, by key, every file downloading from `origin`, as `withFileOrigin` makes a record's. */
 export const photosWithOrigin = (photos: RecordPhotos, origin: string | undefined): RecordPhotos =>
   origin === undefined ? photos : Object.fromEntries(Object.entries(photos).map(([key, files]) => [key, files.map((file) => (isFileAtPath(file) ? fromOrigin(file, origin) : file) as StoredFile)]))
+
+// The links of a layout to files the API serves, which it writes as paths too; any other path is a page of the app, on
+// the page's own origin
+const linksWithOrigin = <T>(layout: T, origin: string, files: string): T => {
+  if (Array.isArray(layout)) return layout.map((each) => linksWithOrigin(each, origin, files)) as T
+  if (typeof layout !== 'object' || layout === null) return layout
+  return Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, (name === 'href' || name === 'src') && typeof value === 'string' && value.startsWith(`${files}/`) ? `${origin}${value}` : linksWithOrigin(value, origin, files)])) as T
+}
+
+/** A form with every file it links, in its answers and its layout alike, downloading from the API at `systemUrl` when that is on an origin of its own. */
+export const formWithOrigin = (form: PublicForm, systemUrl: string): PublicForm => {
+  const origin = originOf(systemUrl)
+  if (origin === undefined) return form
+  const files = filesPath(new URL(systemUrl).pathname.replace(/\/$/, ''))
+  return {
+    ...form,
+    view: linksWithOrigin(form.view, origin, files),
+    ...(form.submission && { submission: { ...form.submission, answers: withFileOrigin(form.submission.answers, origin) } }),
+  }
+}
 
 /**
  * The link of a stored file, or of its variant by that name when it has one (`fileUrl(listing.photo, 'card')`); the

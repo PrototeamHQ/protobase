@@ -104,7 +104,7 @@ Fields can sit on a picture of what they are about, with [`ImageOverlay` and `Pi
 <Code code={meterReading} lang="tsx" title="config/meter_reading.tsx" />
 
 - The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
-- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
+- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. On a form from a `formSource` it is left out, and counts as not given in the conditions after it, so a question only names the answer it comes right after. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 

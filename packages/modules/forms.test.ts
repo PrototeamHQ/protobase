@@ -126,13 +126,27 @@ describe('a question that shows only for some answers', () => {
       FieldInput({ source: 'safe' }),
       Show({ when: isUnsafe, children: Section({ title: 'Left unsafe', help: 'The gas is off', columns: 1, children: [
         FieldInput({ source: 'why' }),
-        Show({ when: `${isUnsafe} AND ${missingPart}`, children: FieldInput({ source: 'part' }) }),
-        Show({ when: `${isUnsafe} AND ${missingPart}`, children: FieldInput({ source: 'part_known' }) }),
+        Show({ when: missingPart, children: FieldInput({ source: 'part' }) }),
+        Show({ when: missingPart, children: FieldInput({ source: 'part_known' }) }),
       ] }) }),
-      Section({ title: 'To finish', columns: 1, children: [Show({ when: `${isUnsafe} AND ${missingPart} AND @form.part_known = true`, children: FieldInput({ source: 'note' }) })] }),
+      Section({ title: 'To finish', columns: 1, children: [Show({ when: '@form.part_known = true', children: FieldInput({ source: 'note' }) })] }),
     ]))
     expect(createPageProblems(formPage(layout))).toEqual([])
     expect(Object.keys(questionModels('co', all).view.fields)).not.toContain('unsafe')
+  })
+
+  it('takes as much room in a long chain as anywhere else', () => {
+    const chain = (length: number): Question[] => Array.from({ length }, (_, index) => ({
+      key: `q${index}`, label: 'Next', type: 'choice', required: true, choices: ['More', 'Again', 'Stop'], ...(index > 0 && { shown_when: { question: `q${index - 1}`, answers: ['More', 'Again'] } }),
+    }))
+    const sizeOf = (length: number) => JSON.stringify(formLayout(chain(length))).length
+    expect(sizeOf(400) / sizeOf(200)).toBeLessThan(2.1)
+    expect(neverShown(chain(400))).toBeUndefined()
+    const answers = Object.fromEntries(chain(400).map(({ key }) => [key, 'Again']))
+    expect(checkAnswers(chain(400), answers)).toEqual(answers)
+    // The first one's answer hides all the others
+    expect(checkAnswers(chain(400), { q0: 'Stop' })).toEqual({ q0: 'Stop' })
+    expect(() => checkAnswers(chain(400), { ...answers, q0: 'Stop' })).toThrow('is not asked with these answers')
   })
 
   it('is found when no answers can show it', () => {

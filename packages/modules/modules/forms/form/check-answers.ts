@@ -1,7 +1,7 @@
 import { FieldIssue } from '@protobase/schema'
 import { questionFields } from './question-fields'
-import { askedOf, type Question } from './question'
-import { conditionsOf, holds } from './shown-when'
+import type { Question } from './question'
+import { holds } from './shown-when'
 
 const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
 
@@ -16,11 +16,16 @@ export const checkAnswers = (questions: readonly Question[], answers: unknown, {
   const fields = questionFields(questions)
   const unknown = Object.keys(given).find((key) => !Object.hasOwn(fields, key))
   if (unknown !== undefined) throw refuse(unknown, `This form does not ask "${unknown}"`)
-  const conditions = conditionsOf(questions)
   const taken: Record<string, unknown> = {}
-  for (const { key, label, required } of askedOf(questions)) {
+  let sectionShown = true
+  for (const { key, label, type, required, shown_when } of questions) {
+    // Only what shows is taken, so an answer that no longer shows counts for nothing here either
+    const shown: boolean = (type === 'section' || sectionShown) && holds(shown_when, taken)
+    if (type === 'section') {
+      sectionShown = shown
+      continue
+    }
     const value = Object.hasOwn(given, key) ? given[key] : undefined
-    const shown = holds(conditions.get(key)!.all, taken)
     if (!isGiven(value)) {
       if (required && shown && !draft) throw refuse(key, `"${label}" needs an answer`)
       continue

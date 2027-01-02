@@ -10,10 +10,10 @@ export default meta
 
 const inspections = resource('form:inspection')
   .table('inspections')
-  .fields({ id: f.integer().readOnly(), gas: f.boolean().optional(), reading: f.decimal({ precision: 8, scale: 3 }), vented: f.boolean() })
+  .fields({ id: f.integer().readOnly(), gas: f.boolean().optional(), reading: f.decimal({ precision: 8, scale: 3 }), vented: f.boolean(), fan: f.text().optional() })
   .primaryKey((r) => r.id)
-const inspectionsView = view<typeof inspections>('form:inspection').fields((r) => ({ gas: r.gas.label('There is gas'), reading: r.reading.label('CO (ppm)'), vented: r.vented.label('Vented') }))
-// As the server gives a form kept by question: two questions asked only where there is gas
+const inspectionsView = view<typeof inspections>('form:inspection').fields((r) => ({ gas: r.gas.label('There is gas'), reading: r.reading.label('CO (ppm)'), vented: r.vented.label('Vented'), fan: r.fan.label('Which fan') }))
+// As the server gives a form kept by question: two questions asked only where there is gas, and one more after the answer to the second
 const inspection: PublicForm = {
   name: 'inspection',
   access: 'signed_in',
@@ -21,9 +21,9 @@ const inspection: PublicForm = {
   version: '3',
   title: 'Inspection',
   thanks: 'Thank you. It is filed.',
-  fields: ['gas', 'reading', 'vented'],
+  fields: ['gas', 'reading', 'vented', 'fan'],
   resource: inspections.toModel(),
-  view: { ...inspectionsView.toModel(), createPage: formPage([FieldInput({ source: 'gas' }), Show({ when: '@form.gas = true', children: [FieldInput({ source: 'reading' }), FieldInput({ source: 'vented' })] })]) as never },
+  view: { ...inspectionsView.toModel(), createPage: formPage([FieldInput({ source: 'gas' }), Show({ when: '@form.gas = true', children: [FieldInput({ source: 'reading' }), FieldInput({ source: 'vented' })] }), Show({ when: '@form.vented = true', children: FieldInput({ source: 'fan' }) })]) as never },
 }
 
 const signedIn = createStaticSession('story-token', { id: 'story', email: 'story@example.test', name: 'Story User', role: 'user' })
@@ -64,15 +64,18 @@ export const HiddenAgainChecks: StoryObj = {
     await userEvent.click(gas)
     const reading = await canvas.findByRole('textbox', { name: 'CO (ppm)' })
     await userEvent.click(canvas.getByLabelText('Vented'))
+    await userEvent.type(await canvas.findByLabelText('Which fan'), 'North')
 
     // One that shows needs its answer
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByText('Enter a number')).toBeVisible()
     expect(reading).toHaveAttribute('aria-invalid', 'true')
-    expect(posted).toEqual([{ version: '3', values: { gas: true, vented: true } }])
+    expect(posted).toEqual([{ version: '3', values: { gas: true, vented: true, fan: 'North' } }])
 
     await userEvent.click(gas)
     await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'CO (ppm)' })).toBeNull())
+    // The question after an answer that no longer shows goes with it
+    expect(canvas.queryByLabelText('Which fan')).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you. It is filed.')
     expect(posted.slice(1)).toEqual([{ version: '3', values: { gas: false } }])
