@@ -1,5 +1,5 @@
 import { f, resource, view, type AnyField } from '@protobase/schema'
-import type { Question } from './question'
+import { askedOf, type Question } from './question'
 
 const fieldOf = ({ type, choices = [] }: Question) => {
   if (type === 'number') return f.decimal({ precision: 20, scale: 6 })
@@ -14,7 +14,7 @@ const fieldOf = ({ type, choices = [] }: Question) => {
 
 /** The questions as the fields of a record of answers, so the app checks and draws them as it does any record. */
 export const questionFields = (questions: readonly Question[]): Record<string, AnyField> =>
-  Object.fromEntries(questions.map((question) => [question.key, question.required ? fieldOf(question) : fieldOf(question).optional()]))
+  Object.fromEntries(askedOf(questions).map((question) => [question.key, question.required ? fieldOf(question) : fieldOf(question).optional()]))
 
 /**
  * The form at `slug` as the page draws it: its questions as a resource of their own, and how each is shown. The resource
@@ -23,7 +23,7 @@ export const questionFields = (questions: readonly Question[]): Record<string, A
 export const questionModels = (slug: string, questions: readonly Question[]) => {
   const name = `form:${slug}`
   const answers = resource(name).table('forms.answers').fields({ id: f.bigint().readOnly(), ...questionFields(questions) }).primaryKey((r) => r.id as never)
-  const shown = view<typeof answers>(name).fields((r) => Object.fromEntries(questions.map(({ key, label, help, type, choices = [] }) => {
+  const shown = view<typeof answers>(name).fields((r) => Object.fromEntries(askedOf(questions).map(({ key, label, help, type, choices = [] }) => {
     const labelled = (r as Record<string, any>)[key].label(label)
     const helped = help ? labelled.help(help) : labelled
     if (type === 'long_text') return [key, helped.multiline()]

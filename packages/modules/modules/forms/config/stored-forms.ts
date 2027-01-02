@@ -1,6 +1,7 @@
 import { sql, type RawBuilder } from 'kysely'
 import { formSource, type RecordAddress } from '@protobase/schema'
-import { isFileType, type Question } from '../form/question'
+import { formLayout } from '../form/form-layout'
+import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
 import { isAboutNow, type AboutResource } from './about-records'
 
@@ -43,7 +44,8 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       access: form.access,
       tenant: form.organization_id,
       version: String(form.version_id),
-      questions: form.questions.map(({ key }) => key),
+      questions: askedOf(form.questions).map(({ key }) => key),
+      layout: formLayout(form.questions),
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
       ...(form.records && { about: form.records, links: formLinks(form.links) }),

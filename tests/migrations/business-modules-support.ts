@@ -46,7 +46,7 @@ const configText = (modules: string) => `
   })
 `
 
-export const projectWith = async (modules: string, appRoles: object = roles) => {
+export const projectWith = async (modules: string, appRoles: object = roles, config = 'export {}\n') => {
   const dir = await mkdtemp(path.join(tmpdir(), 'protobase-business-modules-'))
   const scope = path.join(dir, 'node_modules/@protobase')
   await mkdir(scope, { recursive: true })
@@ -54,7 +54,7 @@ export const projectWith = async (modules: string, appRoles: object = roles) => 
   for (const name of ['config', 'documents', 'layout', 'modules', 'schema']) await symlink(path.join(root, 'packages', name), path.join(scope, name), 'dir')
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { '@protobase/modules': '0.1.0' } }))
   await writeFile(path.join(dir, 'config/roles.ts'), `import { defineRoles } from '@protobase/schema'\nexport const roles = defineRoles(${JSON.stringify(appRoles)})\n`)
-  await writeFile(path.join(dir, 'config/index.ts'), 'export {}\n')
+  await writeFile(path.join(dir, 'config/index.ts'), config)
   await writeFile(path.join(dir, 'protobase.config.ts'), configText(modules))
   return { dir, remove: () => rm(dir, { recursive: true, force: true }) }
 }
@@ -64,9 +64,9 @@ export const setupTimeoutMs = 60_000
 
 const people = { root: 'admin', books: 'bookkeeper', ann: 'customer', bob: 'customer', kim: 'clerk', tim: 'technician' }
 
-export const serve = async (modules: string, appRoles?: object) => {
+export const serve = async (modules: string, appRoles?: object, config?: string) => {
   const database = await openPostgresDatabase('empty')
-  const { dir, remove } = await projectWith(modules, appRoles)
+  const { dir, remove } = await projectWith(modules, appRoles, config)
   const run = (...args: string[]) => promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir, env: { ...process.env, DATABASE_URL: '' }, timeout: 30_000 })
   await run('migration')
   await run('migrate', database.url)

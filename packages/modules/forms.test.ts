@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createPageProblems, FieldInput, formPage, Section, Show } from '@protobase/layout'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
 import { checkAbout } from './modules/forms/form/about'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
+import { formLayout } from './modules/forms/form/form-layout'
 import { questionKey, slugOf } from './modules/forms/form/names'
 import { publicProblem } from './modules/forms/form/public-problem'
 import type { Question } from './modules/forms/form/question'
 import { questionModels } from './modules/forms/form/question-fields'
+import { neverShown, shownWhen } from './modules/forms/form/shown-when'
 import { takeFiles } from './modules/forms/form/take-files'
 
 const reading: Question = { key: 'co_ppm', label: 'CO (ppm)', help: 'As the meter shows it', type: 'number', required: true }
@@ -78,6 +81,92 @@ describe('the answers of a form saved unfinished', () => {
   it('may miss a required one, but hold none that does not fit', () => {
     expect(checkAnswers(questions, { result: 'Pass' }, { draft: true })).toEqual({ result: 'Pass' })
     expect(() => checkAnswers(questions, { co_ppm: 'high' }, { draft: true })).toThrow()
+  })
+})
+
+describe('a question that shows only for some answers', () => {
+  const again: Question = { key: 'again', label: 'Second reading', type: 'number', required: true, shown_when: { question: 'result', answers: ['Fail', 'Say "no"'] } }
+  const unsafe: Question = { key: 'unsafe', label: 'Left unsafe', help: 'The gas is off', type: 'section', required: false, shown_when: { question: 'safe', answers: [false] } }
+  const why: Question = { key: 'why', label: 'Why', type: 'choice', required: true, choices: ['Part missing', 'Refused'] }
+  const part: Question = { key: 'part', label: 'Which part', type: 'text', required: true, shown_when: { question: 'why', answers: ['Part missing'] } }
+  const closing: Question = { key: 'closing', label: 'To finish', type: 'section', required: false }
+  const note: Question = { key: 'note', label: 'Note', type: 'text', required: false, shown_when: { question: 'part_known', answers: [true] } }
+  const known: Question = { key: 'part_known', label: 'Known', type: 'yes_no', required: false, shown_when: { question: 'why', answers: ['Part missing'] } }
+  const all = [result, again, safe, unsafe, why, part, known, closing, note]
+  const missing = (answers: object) => {
+    try {
+      checkAnswers(all, answers)
+      return
+    } catch (error) {
+      return (error as FieldIssue).message
+    }
+  }
+
+  it('needs an answer only while it shows, and takes none while it does not', () => {
+    expect(missing({ result: 'Pass' })).toBeUndefined()
+    expect(missing({ result: 'Fail' })).toBe('"Second reading" needs an answer')
+    expect(missing({ result: 'Pass', again: '4' })).toBe('"Second reading" is not asked with these answers')
+    expect(missing({ safe: true })).toBeUndefined()
+    // A section shows or hides its questions, and so do the questions they hang on
+    expect(missing({ safe: false })).toBe('"Why" needs an answer')
+    expect(missing({ safe: false, why: 'Refused' })).toBeUndefined()
+    expect(missing({ safe: false, why: 'Part missing' })).toBe('"Which part" needs an answer')
+    expect(missing({ note: 'x' })).toBe('"Note" is not asked with these answers')
+    expect(missing({ unsafe: 'x' })).toBe('This form does not ask "unsafe"')
+  })
+
+  it('is laid out under its section, each with its condition', () => {
+    const layout = formLayout(all)
+    const isUnsafe = '@form.safe = false'
+    const missingPart = '@form.why = "Part missing"'
+    expect(formPage(layout)).toEqual(formPage([
+      FieldInput({ source: 'result' }),
+      Show({ when: '@form.result = "Fail" OR @form.result = "Say \\"no\\""', children: FieldInput({ source: 'again' }) }),
+      FieldInput({ source: 'safe' }),
+      Show({ when: isUnsafe, children: Section({ title: 'Left unsafe', help: 'The gas is off', columns: 1, children: [
+        FieldInput({ source: 'why' }),
+        Show({ when: missingPart, children: FieldInput({ source: 'part' }) }),
+        Show({ when: missingPart, children: FieldInput({ source: 'part_known' }) }),
+      ] }) }),
+      Section({ title: 'To finish', columns: 1, children: [Show({ when: '@form.part_known = true', children: FieldInput({ source: 'note' }) })] }),
+    ]))
+    expect(createPageProblems(formPage(layout))).toEqual([])
+    expect(Object.keys(questionModels('co', all).view.fields)).not.toContain('unsafe')
+  })
+
+  it('takes as much room in a long chain as anywhere else', () => {
+    const chain = (length: number): Question[] => Array.from({ length }, (_, index) => ({
+      key: `q${index}`, label: 'Next', type: 'choice', required: true, choices: ['More', 'Again', 'Stop'], ...(index > 0 && { shown_when: { question: `q${index - 1}`, answers: ['More', 'Again'] } }),
+    }))
+    const sizeOf = (length: number) => JSON.stringify(formLayout(chain(length))).length
+    expect(sizeOf(400) / sizeOf(200)).toBeLessThan(2.1)
+    expect(neverShown(chain(400))).toBeUndefined()
+    const answers = Object.fromEntries(chain(400).map(({ key }) => [key, 'Again']))
+    expect(checkAnswers(chain(400), answers)).toEqual(answers)
+    // The first one's answer hides all the others
+    expect(checkAnswers(chain(400), { q0: 'Stop' })).toEqual({ q0: 'Stop' })
+    expect(() => checkAnswers(chain(400), { ...answers, q0: 'Stop' })).toThrow('is not asked with these answers')
+  })
+
+  it('is found when no answers can show it', () => {
+    expect(neverShown(all)).toBeUndefined()
+    const after = (answers: Array<string | boolean>, question = 'safe') => ({ shown_when: { question, answers } })
+    // In a section for a No, only after a Yes to the same
+    expect(neverShown([result, safe, unsafe, { ...why, ...after([true]) }])).toMatchObject({ key: 'why' })
+    // And through the question it is asked after
+    expect(neverShown([result, safe, { ...known, ...after([false]) }, { ...unsafe, ...after([true]) }, { ...note, ...after([true], 'part_known') }])).toMatchObject({ key: 'note' })
+    // One answer they share is enough
+    expect(neverShown([result, { ...unsafe, ...after(['Pass', 'Fail'], 'result') }, { ...again, ...after(['Fail'], 'result') }])).toBeUndefined()
+  })
+
+  it('is published for answers a question above it can have', () => {
+    const when = (asked: Question | undefined, answers: string, above = [result, safe, reading]) => shownWhen('Why', asked, answers, above)
+    expect(when(result, ' Fail \n\nPass')).toEqual({ question: 'result', answers: ['Fail', 'Pass'] })
+    expect(when(safe, 'no')).toEqual({ question: 'safe', answers: [false] })
+    expect(() => when(result, 'Maybe')).toThrow('"Why" shows only for some answers, and "Maybe" is no answer to "Result"')
+    expect(() => when(safe, 'constructor')).toThrow('"constructor" is no answer')
+    expect(() => when(reading, '9')).toThrow('"CO (ppm)" is no choice and no yes or no')
+    for (const asked of [undefined, why]) expect(() => when(asked, 'Refused')).toThrow('has to stand above it')
   })
 })
 

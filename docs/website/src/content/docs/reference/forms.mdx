@@ -33,7 +33,7 @@ Labels, help and the resource's name come from the view a visitor gets: the one 
 
 ## Forms made in the app
 
-With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app.
+With the [forms module](/modules/#forms) the business makes its own forms in the app, without a deploy, and every form filled in is kept with its answers. They are at the same addresses; a form of the config with the same name is served in place of one made in the app, which is refused that address when it is made and when it is published.
 
 Your own code can serve forms it keeps elsewhere in the database. `formSource({ find })`, exported from the config, is asked for each name no template of the config has. An app has one, which [`forms()`](/modules/#forms) is when you use it: the server does not start with a second. <gap>An app cannot serve its own forms beside those of `forms()` because telling apart two sources with a form of the same name is not implemented.</gap> It answers with the form's questions, as the model and view of a resource, and the record a filled-in form creates:
 
@@ -60,6 +60,7 @@ export const surveys = formSource({
 - `tenant` is the organization the form is of. People of another get a `404`, and a visitor's record is made in it.
 - `answers` names the JSON field the answers go into, by question. Check them in the resource's `.prepare()`: a `FieldIssue` with a `path` shows at the question the path names.
 - `version` comes back with the answers, so they are checked against the questions the person saw.
+- `layout` lays the questions out as a [template's layout](#layout) does, each a `FieldInput`, such as under a `Section` or in a `Show`; they are one under another by default. The app draws it as your code gives it, without the startup checks of a template's.
 - A question that is a file field, such as `f.file().capture()` or `f.file().signature()`, takes its file on the form's page, for people who sign in. Its answer is what the upload gave, which only the person who uploaded it can use, and only for that question of that form. In `.prepare()`, `takeFile` turns it into the value a file field stores, and refuses anything else; `form` is the name in the form's address. Keep that value in a file field of one of your resources, so the file is served with a signed link and is not cleaned up:
 
 ```ts
@@ -102,7 +103,7 @@ Fields can sit on a picture of what they are about, with [`ImageOverlay` and `Pi
 <Code code={meterReading} lang="tsx" title="config/meter_reading.tsx" />
 
 - The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
-- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
+- `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. On a form from a `formSource` it is left out, and counts as not given in the conditions after it, so a question only names the answer it comes right after. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 

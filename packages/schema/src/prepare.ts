@@ -51,6 +51,8 @@ export type PrepareContext<R> = {
    * point at without a relation. False for a record or a resource that does not exist.
    */
   canRead: (record: RecordAddress) => Promise<boolean>
+  /** Whether the config has a form template of this name, which opens at its address in place of any form kept in the database. */
+  servesForm: (name: string) => boolean
   /** On update, the record as it is stored now. */
   before?: R
 }

@@ -81,6 +81,8 @@ export type PublicForm = {
   drafts?: boolean
   /** The filled-in form it opens again, when its address names one. */
   submission?: FormSubmission
+  /** Its answers are kept by question, so one that does not show is left out. Else they are a record's fields, which a hidden one sends empty. */
+  answersByQuestion?: boolean
   /** Which version of the form this is, sent back with the answers, of a form that has versions. */
   version?: string
   /** The page's heading, when the form gives one; else the view's singular name. */

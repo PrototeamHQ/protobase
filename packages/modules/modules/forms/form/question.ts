@@ -9,6 +9,7 @@ export const questionTypeLabels = {
   photo: 'Photo',
   file: 'File',
   signature: 'Signature',
+  section: 'Section heading',
 } as const
 
 export type QuestionType = keyof typeof questionTypeLabels
@@ -18,7 +19,15 @@ export const questionTypes = Object.keys(questionTypeLabels) as [QuestionType, .
 /** The types whose answer is a file, which only people who sign in give. */
 export const isFileType = (type: string) => type === 'photo' || type === 'file' || type === 'signature'
 
-/** One question of a published version. */
+/** The answers to another question a question shows for. */
+export type ShownWhen = {
+  /** The key of that question, which is asked before. */
+  question: string
+  /** Any of these, as they are stored. */
+  answers: Array<string | boolean>
+}
+
+/** One question of a published version, or the heading of a section, which the questions up to the next one are under. */
 export type Question = {
   /** What its answers are stored under. It stays the same when the label is reworded. */
   key: string
@@ -28,4 +37,9 @@ export type Question = {
   required: boolean
   /** What a choice offers, in order. */
   choices?: string[]
+  /** When it shows; always when omitted. A section hides its questions with it. */
+  shown_when?: ShownWhen
 }
+
+/** The questions without the headings between them. */
+export const askedOf = (questions: readonly Question[]) => questions.filter(({ type }) => type !== 'section')
