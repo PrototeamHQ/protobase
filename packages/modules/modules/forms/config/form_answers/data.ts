@@ -1,4 +1,4 @@
-import { f, resource } from '@protobase/schema'
+import { byRole, f, resource, where } from '@protobase/schema'
 
 /** forms.answers: one answer of a submission, written by the database from it, in the field of its question's type, so a list filters by it from an index. Unique: (submission_id, question) */
 export const formAnswers = resource('form_answers')
@@ -23,4 +23,5 @@ export const formAnswers = resource('form_answers')
   .primaryKey((r) => r.id)
   .tenant((r) => r.organization_id)
   .parent((r) => r.submission_id, 'read')
-  .access({ create: () => false, update: () => false, delete: () => false })
+  // Those of a draft, which has no time it was sent, are read by who reads the draft: its maker alone
+  .access({ read: byRole().or(() => where.isNull('submitted_at')), create: () => false, update: () => false, delete: () => false })

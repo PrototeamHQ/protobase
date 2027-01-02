@@ -174,7 +174,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     await published('Round', 'companies')
     const { body: { version } } = await ask('/round', 'books')
     const [one, other] = [await made('companies', { name: 'One', country_code: 'NL', city: 'Delft' }), await made('companies', { name: 'Other', country_code: 'NL', city: 'Breda' })]
-    const { id } = await made('form_submissions', { version_id: version, answers: {}, status: 'draft', about: [one, other].map((company) => ({ resource: 'companies', key: String(company.id) })) })
+    const { id } = await made('form_submissions', { version_id: version, answers: {}, about: [one, other].map((company) => ({ resource: 'companies', key: String(company.id) })) })
     const { body } = await ask(`/round?submission=${id}`, 'books')
     expect([body.about.label, body.submission.about.map(({ label }: { label: string }) => label)]).toEqual(['Company: One', ['Company: One', 'Company: Other']])
   })
