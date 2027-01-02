@@ -1,9 +1,37 @@
-import type { FormEvent, ReactNode, Ref } from 'react'
+import { isValidElement, type FormEvent, type ReactNode, type Ref } from 'react'
+import type { LayoutNode } from '@protobase/layout'
 import type { PageWidth } from '@protobase/schema'
 import { cn } from '../../lib/cn'
 import { Button } from '../../primitives/button'
 import { ErrorBanner } from '../error-banner'
 import { text } from './messages'
+
+export const FieldGrid = ({ columns = 1, className, children }: { columns?: 1 | 2; className?: string; children: ReactNode }) => (
+  <div className={cn('grid grid-cols-1 gap-x-6 gap-y-5', columns === 2 && 'sm:grid-cols-2', className)}>{children}</div>
+)
+
+const hasSections = (node: LayoutNode | string): boolean =>
+  typeof node !== 'string' && ((!node.custom && (node.type === 'Section' || node.type === 'Steps')) || node.children.some(hasSections))
+
+// Work with the rendered children because consecutive inline nodes already share a paragraph.
+// Sections (even conditional ones) and steps supply their own layout. Group the fields between them.
+export const formSections = (children: ReactNode[], inStep = false) => {
+  const sections: ReactNode[] = []
+  let fields: ReactNode[] = []
+  const flush = () => {
+    if (!fields.length) return
+    sections.push(<FieldGrid key={`fields-${sections.length}`} className={cn('py-6 empty:hidden', inStep && 'first:pt-0 last:pb-0')}>{fields}</FieldGrid>)
+    fields = []
+  }
+  for (const child of children) {
+    if (isValidElement<{ node?: LayoutNode }>(child) && child.props.node && hasSections(child.props.node)) {
+      flush()
+      sections.push(child)
+    } else fields.push(child)
+  }
+  flush()
+  return sections
+}
 
 export type FormProps = {
   /**

@@ -85,6 +85,14 @@ describe('a create form drawn from its tree', () => {
 })
 
 describe('steps', () => {
+  it('spaces adjacent fields together on the page and in a step', () => {
+    const fields = [FieldInput({ source: 'name' }), FieldInput({ source: 'user' })]
+    const labels = '<label>name []</label><label>user []</label>'
+    expect(drawn(CreatePage({ children: fields }))).toContain(`<div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden">${labels}</div>`)
+    const step = Step({ name: 'machine', label: 'The machine', children: fields })
+    expect(drawn(CreatePage({ children: Steps({ children: step }) }))).toContain(`<div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0">${labels}</div>`)
+  })
+
   const stepped = CreatePage({
     children: Steps({
       children: [
@@ -97,9 +105,9 @@ describe('steps', () => {
 
   it('shows the first step at the create address, links to every step and to the next', () => {
     const html = drawn(stepped, { url: '/machines/new?name=web1' })
-    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><label>name [')
+    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>name [')
     // The other steps are drawn hidden, so what they ask holds wherever Create is pressed
-    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><label>disk_gib [')
+    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>disk_gib [')
     expect(html).toContain('href="/machines/new/disks"')
     expect(html).toContain('href="/machines/new/access"')
     expect(html).toContain('aria-current="step"')
@@ -110,8 +118,8 @@ describe('steps', () => {
 
   it('shows the step its address names, with a link back and none further after the last', () => {
     const html = drawn(stepped, { url: '/machines/new/access' })
-    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><label>password [')
-    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><label>name [')
+    expect(html).toContain('<div class="contents"><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>password [')
+    expect(html).toContain('<div hidden=""><div class="divide-y divide-border"><div class="grid grid-cols-1 gap-x-6 gap-y-5 py-6 empty:hidden first:pt-0 last:pb-0"><label>name [')
     expect(html).toContain('Step 3 of 3: Access')
     expect(html).toContain('>Back</a>')
     expect(html).not.toContain('>Next</a>')

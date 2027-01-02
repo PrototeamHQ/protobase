@@ -1307,6 +1307,8 @@ A titled part of a form, its fields beside each other on a wide screen and one u
 
 ### Steps and Step
 
+Fields directly inside a `Step` or `CreatePage` stack in one column with the same spacing as fields in a `Section`. Use a `Section` for a heading or two columns.
+
 The form in steps, one `Step` shown at a time at its own address, `/<resource>/new/<step>`, the first at `/new`, the address's values kept on every step. The steps are listed as links on top, which on a phone is a line saying "Step 2 of 3", with **Back** and **Next** links under the step. What is typed stays as the person moves between steps, which leave the page with no question; **Create** sends every step's fields, and a create the server turns down opens the first step that holds a field to put right, marked in the list. A form holds one `Steps`, and a `Step` sits directly in it. Its text form is each step under its label, in order.
 
 | Prop | |

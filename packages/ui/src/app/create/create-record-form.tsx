@@ -1,8 +1,7 @@
 import type { ReactNode, Ref } from 'react'
 import type { PageWidth } from '@protobase/schema'
-import { cn } from '../../lib/cn'
 import { Field, Section } from '../../record-view'
-import { Form } from './form'
+import { FieldGrid, Form } from './form'
 import { text } from './messages'
 
 export type CreateFormField = { name: string; label: string; help?: string; required?: boolean; error?: string; wide?: boolean; editor: ReactNode }
@@ -54,7 +53,7 @@ export type FormSectionProps = { title: string; help?: string; columns?: 1 | 2; 
 /** A titled part of a form, its fields two beside each other on a wide screen, one under the other on a phone, or always with `columns` 1. */
 export const FormSection = ({ title, help, columns = 2, children }: FormSectionProps) => (
   <Section title={title} help={help}>
-    <div className={cn('grid grid-cols-1 gap-x-6 gap-y-5', columns === 2 && 'sm:grid-cols-2')}>{children}</div>
+    <FieldGrid columns={columns}>{children}</FieldGrid>
   </Section>
 )
 

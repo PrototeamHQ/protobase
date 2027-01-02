@@ -6,6 +6,7 @@ import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
 import { Link, useRouter } from '../../router'
 import { useCreateSession } from '../create-session'
+import { formSections } from '../form'
 import { useRecordForm } from '../record-form'
 import { text } from '../messages'
 
@@ -98,4 +99,4 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
 }
 
 /** One step's fields and text, one under the other, as the form's sections are. */
-export const StepBlock = ({ children }: BlockProps) => <div className="divide-y divide-border">{children}</div>
+export const StepBlock = ({ children }: BlockProps) => <div className="divide-y divide-border">{formSections(children, true)}</div>

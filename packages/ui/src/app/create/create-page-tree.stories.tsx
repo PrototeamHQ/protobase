@@ -79,13 +79,12 @@ const functions = async (name: string, options?: InvokeOptions) => {
 const machinesView = view<typeof machines>('machines')
   .names({ singular: 'Machine', plural: 'Machines' })
   .layout((r) => [l.section('The machine', [r.name, r.host_id, r.os_type, r.vcpus]), l.blocks(Section({ title: 'Access', columns: 1, children: [FieldInput({ source: 'user' }), FieldInput({ source: 'password', label: 'Console password' })] }))])
-  .createPage(machineForm)
 
-const Lab = ({ start, onSaved }: { start: string; onSaved?: (row: Record<string, unknown>) => void }) => {
+const Lab = ({ start, onSaved, tree = machineForm }: { start: string; tree?: typeof machineForm; onSaved?: (row: Record<string, unknown>) => void }) => {
   const [api] = useState(() => {
     const base = fakeApi({
       resources: [hosts.toModel(), machines.toModel()],
-      views: [view<typeof hosts>('hosts').toModel(), machinesView.toModel()],
+      views: [view<typeof hosts>('hosts').toModel(), machinesView.createPage(tree).toModel()],
       rows: { hosts: [{ id: 1, name: 'rack-1' }], machines: [{ id: 7, name: 'db1', host_id: 1, os_type: 'linux', vcpus: 2, unattended: false, user: 'ops', password: 'old-pass' }] },
       ...(onSaved && { afterWrite: (_resource: string, row: Record<string, unknown>) => onSaved(row) }),
     })
@@ -96,6 +95,29 @@ const Lab = ({ start, onSaved }: { start: string; onSaved?: (row: Record<string,
       <App client={api.client} auth={session} initialUrl={start} workspace="Ana's lab" />
     </div>
   )
+}
+
+export const FieldsInStep: StoryObj = {
+  tags: ['play'],
+  render: () => {
+    const tree = CreatePage({
+      children: Steps({
+        children: [
+          Step({ name: 'machine', label: 'The machine', children: [FieldInput({ source: 'name' }), FieldInput({ source: 'user' })] }),
+          Step({ name: 'access', label: 'Access', children: FieldInput({ source: 'password' }) }),
+        ],
+      }),
+    })
+    return <Lab tree={tree} start={appPath({ kind: 'create', resource: 'machines' })} />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = await canvas.findByRole('textbox', { name: /Name/ })
+    const user = canvas.getByRole('textbox', { name: /User/ })
+    const grid = name.closest('.grid')!
+    expect(grid).toContainElement(user)
+    expect(getComputedStyle(grid).rowGap).toBe('20px')
+  },
 }
 
 export const AsATree: StoryObj = { name: 'Steps, conditions and defaults', render: () => <Lab start={appPath({ kind: 'create', resource: 'machines' })} /> }
