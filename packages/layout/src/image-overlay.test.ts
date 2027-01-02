@@ -21,6 +21,10 @@ describe('fields on a picture', () => {
 
   it('sit on a picture, at a place on it', () => {
     expect(problems(reading)).toContain('<Pin> is a spot on a picture; put it in an <ImageOverlay>')
+    // The same pin on a picture does not place the one beside it
+    const note = Pin({ x: 0.5, y: 0.5, width: 0.5, label: 'Note', children: 'Read it at eye level' })
+    expect(problems([meter(note), note])).toMatch(/^[^\n]*<Pin> is a spot on a picture; put it in an <ImageOverlay>$/)
+    expect(problems([meter(note), meter(note)])).toBe('')
     expect(problems(meter(Pin({ x: 0.5, y: 0.5, width: 0.5, label: 'Both', children: [serial] })))).toContain('<Pin> holds no <Pin>')
     expect(problems(meter(Pin({ x: 50, y: 0.5, width: 0.5, label: 'Far', children: 'Here' })))).toContain('a number from 0 to 1, a share of the picture')
     expect(problems(meter(Pin({ x: 0.5, y: 0.5, width: 0, label: 'Thin', children: 'Here' })))).toContain('a number above 0, up to 1')

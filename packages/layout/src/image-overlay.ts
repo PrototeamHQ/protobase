@@ -1,7 +1,7 @@
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
 import type { LayoutChild, LayoutChildren, LayoutNode } from './node'
-import { walkTree } from './walk'
+import { mapTree, walkTree } from './walk'
 
 // Fields on a picture of what they are about. A place on it is a share of
 // the picture, so it stays at its spot however large the picture is drawn.
@@ -51,14 +51,12 @@ const strayProblems = (parent: LayoutNode, path: string): string[] =>
 /** Problems of where the pins of a tree sit: each on a picture, which holds nothing else, and a picture in no pin. */
 export const overlayProblems = (tree: LayoutNode): string[] => {
   const problems: string[] = []
-  const placed = new Set<LayoutNode>()
+  // By where it stands, as one pin may be used in several places: what is left without the pictures is on none
+  const besides = mapTree(tree, (node) => (isOf(node, 'ImageOverlay') ? null : node))
+  if (besides) walkTree(besides, (node, { path }) => void (isOf(node, 'Pin') && problems.push(`${path}: <Pin> is a spot on a picture; put it in an <ImageOverlay>`)))
   walkTree(tree, (node, { path }) => {
-    if (isOf(node, 'ImageOverlay')) {
-      for (const pin of pinsOf(node)) placed.add(pin)
-      problems.push(...strayProblems(node, path))
-    }
+    if (isOf(node, 'ImageOverlay')) problems.push(...strayProblems(node, path))
     if (!isOf(node, 'Pin')) return
-    if (!placed.has(node)) problems.push(`${path}: <Pin> is a spot on a picture; put it in an <ImageOverlay>`)
     walkTree(node, (inner) => void (inner !== node && (isOf(inner, 'Pin') || isOf(inner, 'ImageOverlay')) && problems.push(`${path}: <Pin> holds no <${inner.type}>`)))
   })
   return problems
