@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sql } from 'kysely'
@@ -14,9 +14,8 @@ const roles = {
   ...rolesWithoutCompanies,
   technician: ['form_submissions.read', 'form_submissions.create', 'form_answers.read', 'form_templates.read', 'form_versions.read', 'form_links.read'],
   clerk: ['form_submissions.create'],
-  // Reads the forms filled in, without their photos and signatures
-  // Of the drafts only Ann's, so Bob, who has the same role, reads none of his own
-  customer: [{ 'form_submissions.read': { filter: 'status = "submitted" OR submitted_by = "ann"' } }, 'form_submissions.create'],
+  // Reads only what was sent, by the filters of their role
+  customer: [{ 'form_submissions.read': { filter: 'status = "submitted"' } }, { 'form_answers.read': { filter: 'NOT isNull(submitted_at)' } }, 'form_submissions.create'],
 }
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52])
 
@@ -137,30 +136,63 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect(await setDown()).toBe(before + 1)
   })
 
-  it('is neither saved nor listed for who reads no draft, not even their own', async () => {
-    const memo = await made('form_templates', { name: 'Memo' })
-    await made('form_questions', { template_id: memo.id, position: 1, label: 'Notes', type: 'text' })
-    expect((await books(`form_templates/${memo.id}:create`, { action: 'publish' })).status).toBe(201)
-    const form = await ask('/memo', 'bob')
-    expect((await ask('/memo', 'ann')).body.drafts).toBe(true)
-    expect([form.status, form.body.drafts ?? false]).toEqual([200, false])
-    expect((await ask('/memo', 'bob', { body: { values: {}, draft: true } })).status).toBe(403)
-    // One saved before their role lost it is not listed either, as it would not open
-    await app.database.exec(`insert into forms.submissions (organization_id, template_id, version_id, title, answers, status, submitted_by, submitted_at) select 'main', template_id, v.id, 'Memo', '{}', 'draft', 'bob', null from forms.versions v join forms.templates t on t.id = v.template_id where t.slug = 'memo'`)
-    expect((await ask('', 'bob')).body.forms.filter(({ draft }: { draft?: object }) => draft)).toEqual([])
-    expect((await ask('/memo', 'bob', { body: { values: { notes: 'Sent at once' } } })).status).toBe(204)
+  it('opens again for who saved it, whatever their role reads of others', async () => {
+    // Kim may only create forms, Bob reads only what was sent
+    for (const [who, other] of [['kim', 'bob'], ['bob', 'kim']] as const) {
+      expect((await ask('/co-reading', who)).body.drafts, who).toBe(true)
+      const begun = await ask('/co-reading', who, { body: { values: { meter: await upload('co-reading', 'meter', who) }, draft: true } })
+      const key = begun.body.submission
+      const { submission } = await opened('co-reading', key, who)
+      expect(submission, who).toMatchObject({ draft: true, answers: { meter: { name: 'meter.png', url: expect.any(String) } } })
+      expect((await app.request(submission.answers.meter.url, { as: who })).status, who).toBe(200)
+      expect((await ask('', who)).body.forms[0], who).toMatchObject({ name: 'co-reading', draft: { key } })
+      const reads = async (as: Person) => {
+        const person = await app.as(as)
+        return [(await person(`form_submissions/${key}`)).status, (await person(`form_answers?filter=${encodeURIComponent(`submission_id = ${key}`)}`)).body.items.length]
+      }
+      expect([await reads(who), await reads(other)], who).toEqual([[200, 1], [404, 0]])
+      // Once it is sent, their role alone says what they read of it
+      expect((await ask(`/co-reading?submission=${key}`, who, { etag: submission.etag, body: { values: { co_ppm: '1', meter: submission.answers.meter.uri } } })).status, who).toBe(204)
+      expect(await reads(who), who).toEqual(who === 'bob' ? [200, 2] : [404, 0])
+    }
   })
 
-  it('is offered only to who can read all of it back', async () => {
-    const notes = await made('form_templates', { name: 'Notes' })
-    await made('form_questions', { template_id: notes.id, position: 1, label: 'Notes', type: 'text' })
-    expect((await books(`form_templates/${notes.id}:create`, { action: 'publish' })).status).toBe(201)
-    // The forms with a photo or a signature, which she may not read, and one without
-    for (const [name, may] of [['co-reading', false], ['sign-off', false], ['notes', true]] as const) {
-      const form = await ask(`/${name}`, 'ann')
-      expect([form.status, form.body.drafts ?? false], name).toEqual([200, may])
-      expect((await ask(`/${name}`, 'ann', { body: { values: {}, draft: true } })).status, name).toBe(may ? 200 : 403)
+  it('is begun on its form alone', async () => {
+    const { body: { version } } = await ask('/sign-off', 'books')
+    const draft = await books('form_submissions', { version_id: version, answers: {}, status: 'draft' })
+    expect([draft.status, draft.body.errors]).toEqual([400, [expect.objectContaining({ field: 'status', code: 'read-only' })]])
+    // Made through the API it is sent at once, with every answer it needs
+    const { body: { version: reading } } = await ask('/co-reading', 'books')
+    expect((await books('form_submissions', { version_id: reading, answers: {} })).status).toBe(422)
+    expect((await made('form_submissions', { version_id: reading, answers: { co_ppm: '2' } }))).toMatchObject({ status: 'submitted', submitted_at: expect.any(String) })
+  })
+
+  it('is saved also when the files it drops cannot be set down for cleaning', async () => {
+    expect((await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') } } })).status).toBe(204)
+    const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
+    const { submission: { etag } } = await opened('co-reading', key, 'books')
+    // Nothing can be written below a file
+    const [folder, aside] = [path.join(uploads, '.cleanup'), path.join(uploads, '.aside')]
+    await rename(folder, aside)
+    await writeFile(folder, '')
+    try {
+      expect((await ask(`/co-reading?submission=${key}`, 'books', { etag, body: { values: { co_ppm: '4' } } })).status).toBe(204)
+    } finally {
+      await rm(folder)
+      await rename(aside, folder)
     }
+    expect(await sent(key)).toMatchObject({ answers: { co_ppm: '4' }, has_files: false })
+  })
+
+  it('is locked by a signature added once it was sent', async () => {
+    expect((await ask('/sign-off', 'tim', { body: { values: { notes: 'Done' } } })).status).toBe(204)
+    const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
+    const { submission: { etag } } = await opened('sign-off', key, 'books')
+    const customer = await upload('sign-off', 'customer', 'books', key)
+    expect((await ask(`/sign-off?submission=${key}`, 'books', { etag, body: { values: { notes: 'Done', customer } } })).status).toBe(204)
+    expect(await sent(key)).toMatchObject({ locked: true })
+    expect((await ask(`/sign-off?submission=${key}`, 'books')).status).toBe(403)
+    expect((await books(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(403)
   })
 
   it('is saved by one of two who opened it at once', async () => {
@@ -251,11 +283,9 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await uploading('co-reading', 'meter', 'tim', key)).status).toBe(403)
   })
 
-  it('is thrown away by who began it, and kept by nobody who cannot open it again', async () => {
+  it('is thrown away by who began it', async () => {
     const { body: { submission: key } } = await ask('/sign-off', 'tim', { body: { values: {}, draft: true } })
     expect((await books(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(404)
     expect((await tim(`form_submissions/${key}`, undefined, 'DELETE')).status).toBe(204)
-    expect((await ask('/sign-off', 'kim')).body).not.toHaveProperty('drafts')
-    expect((await ask('/sign-off', 'kim', { body: { values: {}, draft: true } })).status).toBe(403)
   })
 })

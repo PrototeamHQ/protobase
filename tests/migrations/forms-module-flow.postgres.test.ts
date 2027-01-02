@@ -190,7 +190,7 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form the business de
     const refused = await send('ladder-check', { version, values: { steps: 'many' } }, 'tim')
     expect([refused.status, refused.body.errors]).toEqual([422, [expect.objectContaining({ field: 'steps', code: 'invalid-value' })]])
     expect((await send('ladder-check', { version, values: { steps: '9' } }, 'tim')).status).toBe(204)
-    expect((await (await app.as('tim'))('form_submissions')).status).toBe(403)
+    expect((await (await app.as('tim'))('form_submissions')).body.items).toEqual([])
     const { body: { items } } = await books(`form_submissions?filter=${encodeURIComponent(`template_id = ${template.id}`)}`)
     expect(items).toEqual([expect.objectContaining({ answers: { steps: '9' }, submitted_by: 'tim' })])
   })

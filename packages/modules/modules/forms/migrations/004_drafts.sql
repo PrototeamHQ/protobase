@@ -12,6 +12,8 @@ update forms.submissions set updated_at = submitted_at;
 alter table forms.submissions alter column submitted_at drop not null;
 alter table forms.submissions add constraint submissions_sent_check check ((status = 'submitted') = (submitted_at is not null));
 alter table forms.answers alter column submitted_at drop not null;
+-- Its maker reads the answers of a draft by their having none
+create index answers_submitted_idx on forms.answers (organization_id, submitted_at);
 create index submissions_status_idx on forms.submissions (organization_id, status, submitted_at);
 
 -- Its answers as rows again, each time it is saved
