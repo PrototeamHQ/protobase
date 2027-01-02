@@ -12,6 +12,7 @@ import { RenderNode } from '../app/pages/render-node'
 import { formFailure } from './form-failure'
 import { formTree } from './form-tree'
 import { text } from './messages'
+import { shownAnswers } from './shown-answers'
 
 export type FormRendererProps = {
   form: PublicForm
@@ -67,6 +68,9 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
       onSent(options)
     },
   })
+  const shownOf = useMemo(() => (template.answersByQuestion ? shownAnswers(tree) : undefined), [template.answersByQuestion, tree])
+  const values = useMemo(() => (shownOf ? shownOf(form.form.values) : form.form.values), [shownOf, form.form.values])
+  const has = form.form.state && Object.fromEntries(Object.entries(form.form.state.has).map(([name, answered]) => [name, answered && Object.hasOwn(values, name)]))
   const session: CreateSession = {
     framed: false,
     resource: template.resource.name,
@@ -95,7 +99,7 @@ export const FormRenderer = ({ form: template, step, send, onSent }: FormRendere
       }}
     >
       <CreateSessionProvider value={session}>
-        <RecordFormProvider value={form.form}>
+        <RecordFormProvider value={{ ...form.form, values, ...(form.form.state && has && { state: { ...form.form.state, has } }) }}>
           <HiddenFields tree={tree} onHidden={setHidden} />
           <RenderNode node={tree} />
         </RecordFormProvider>

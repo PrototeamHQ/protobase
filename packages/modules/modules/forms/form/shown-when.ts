@@ -20,37 +20,42 @@ export const shownWhen = (label: string, asked: ShownFor | undefined, text: stri
   return { question: asked.key, answers }
 }
 
-/**
- * All that has to hold for each question to show, by its key: its own condition, that of the section it is in, and what
- * the questions they ask after show for themselves, as an answer that no longer shows counts for nothing.
- */
-export const conditionsOf = (questions: readonly Question[]) => {
-  const conditions = new Map<string, { own: ShownWhen[]; all: ShownWhen[] }>()
-  let section: ShownWhen[] = []
-  for (const { key, type, shown_when } of questions) {
-    const own = shown_when ? [...(conditions.get(shown_when.question)?.all ?? []), shown_when] : []
-    if (type === 'section') section = own
-    conditions.set(key, { own, all: type === 'section' ? own : [...new Set([...section, ...own])] })
-  }
-  return conditions
+/** Whether a question with this condition of its own shows, for the answers to the questions above it that show. */
+export const holds = (shown_when: ShownWhen | undefined, answers: Record<string, unknown>) =>
+  shown_when === undefined || shown_when.answers.includes(answers[shown_when.question] as string | boolean)
+
+// What has to show for each question to show, beside its own condition: its section, and the question it is asked after
+const aboveOf = (questions: readonly Question[]) => {
+  const byKey = new Map(questions.map((question) => [question.key, question]))
+  let section: Question | undefined
+  return new Map(questions.map((question) => {
+    if (question.type === 'section') section = question
+    const above = [question === section ? undefined : section, question.shown_when && byKey.get(question.shown_when.question)]
+    return [question, above.filter((each) => each !== undefined)]
+  }))
 }
 
-/** The first question or heading no answers can show, as its conditions, with those of its section, want different answers to one question. */
+/** The first question or heading no answers can show, as it and what has to show with it want different answers to one question. */
 export const neverShown = (questions: readonly Question[]) => {
-  const conditions = conditionsOf(questions)
-  return questions.find(({ key }) => {
-    const { all } = conditions.get(key)!
-    return all.some(({ question, answers }) => !answers.some((answer) => all.every((other) => other.question !== question || other.answers.includes(answer))))
+  const above = aboveOf(questions)
+  return questions.find((question) => {
+    const wanted = new Map<string, ShownWhen['answers']>()
+    // It grows while it is walked, with each question once
+    const needed = new Set([question])
+    for (const each of needed) {
+      for (const other of above.get(each)!) needed.add(other)
+      if (!each.shown_when) continue
+      const { question: asked, answers } = each.shown_when
+      const left = (wanted.get(asked) ?? answers).filter((answer) => answers.includes(answer))
+      if (left.length === 0) return true
+      wanted.set(asked, left)
+    }
+    return false
   })
 }
 
-/** Whether every condition holds for the answers given so far. */
-export const holds = (conditions: readonly ShownWhen[], answers: Record<string, unknown>) =>
-  conditions.every(({ question, answers: wanted }) => wanted.includes(answers[question] as string | boolean))
-
-/** The conditions as the form's page reads them; `undefined` where there are none. */
-export const conditionText = (conditions: readonly ShownWhen[]) => {
-  if (conditions.length === 0) return
-  const is = where.eq as (path: string, value: string | boolean) => ReturnType<typeof where.and>
-  return printFilter(where.and(...conditions.map(({ question, answers }) => where.or(...answers.map((answer) => is(`@form.${question}`, answer))))))
+/** The condition as the form's page reads it, where an answer counts only while its question shows. */
+export const conditionText = ({ question, answers }: ShownWhen) => {
+  const is = where.eq as (path: string, value: string | boolean) => ReturnType<typeof where.or>
+  return printFilter(where.or(...answers.map((answer) => is(`@form.${question}`, answer))))
 }
