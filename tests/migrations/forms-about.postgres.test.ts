@@ -161,6 +161,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect(await refused(...Array.from({ length: 21 }, (_, index) => index + 1))).toEqual([422, 'about', 'A form is about 20 records at most'])
   })
 
+  it('is made through the API by nobody who is not signed in', async () => {
+    await published('Visit report', 'companies')
+    const { body: { version } } = await ask('/visit-report', 'books')
+    const company = await made('companies', { name: 'Open', country_code: 'NL', city: 'Delft' })
+    const sent = { version_id: version, answers: {}, about: [{ resource: 'companies', key: String(company.id) }] }
+    expect((await app.request('/api/v1/form_submissions', { body: sent })).status).toBe(401)
+    expect((await books(`form_submissions?filter=${encodeURIComponent(`version_id = ${version}`)}`)).body.items).toEqual([])
+  })
+
   it('is no longer filled in once the app names its resource no more, and what was sent stays', async () => {
     const template = await published('Tag check', 'companies')
     const company = await made('companies', { name: 'Kept', country_code: 'NL', city: 'Delft' })

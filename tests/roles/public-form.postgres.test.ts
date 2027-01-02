@@ -30,6 +30,7 @@ const products = resource('products').table('products').fields({ id: f.integer()
 
 const roles = defineRoles<'contact_requests' | 'products' | 'call_notes'>({
   admin: ['*'],
+  viewer: ['call_notes.read', 'products.read'],
   desk: ['call_notes.create', { 'products.read': { filter: 'name != "Secret pump"' } }],
   anonymous: [{ 'products.read': ['name'] }, { 'contact_requests.create': ['name', 'email', 'message'] }, { 'call_notes.create': ['answers'] }],
 })
@@ -168,6 +169,12 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     const fitting = await answer('products/1')
     expect(fitting.status).toBe(401)
     expect(await answer('call_notes/1')).toEqual(fitting)
+  })
+
+  it.each(aboutRoutes.slice(1))('%s is refused to who may not send it before its record is looked at', async (_, _taken, _refused, ask) => {
+    const { rows: [pump] } = await sql<{ id: number }>`insert into products (name) values ('Seen pump') returning id`.execute(db)
+    for (const key of [pump!.id, 999999]) expect((await ask(`products/${key}`, as(undefined, 'viewer'))).status, String(key)).toBe(403)
+    await sql`delete from products`.execute(db)
   })
 
   it('lists a form only where its name opens it, and opens each it lists', async () => {
