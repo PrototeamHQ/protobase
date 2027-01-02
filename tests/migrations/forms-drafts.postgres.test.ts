@@ -170,27 +170,37 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form finished later'
     expect((await made('form_submissions', { version_id: reading, answers: { co_ppm: '2' } }))).toMatchObject({ status: 'submitted', submitted_at: expect.any(String) })
   })
 
-  it('is not saved while the files it drops cannot be set down for cleaning, and is once they can', async () => {
+  it('is saved also when the files it drops cannot be set down for cleaning', async () => {
     expect((await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') } } })).status).toBe(204)
     const { body: { items: [{ id: key }] } } = await books('form_submissions?order_by=id desc')
     const { submission: { etag } } = await opened('co-reading', key, 'books')
-    const save = () => ask(`/co-reading?submission=${key}`, 'books', { etag, body: { values: { co_ppm: '4' } } })
     // Nothing can be written below a file
     const [folder, aside] = [path.join(uploads, '.cleanup'), path.join(uploads, '.aside')]
     await rename(folder, aside)
     await writeFile(folder, '')
     try {
-      expect((await save()).status).toBe(500)
+      expect((await ask(`/co-reading?submission=${key}`, 'books', { etag, body: { values: { co_ppm: '4' } } })).status).toBe(204)
     } finally {
       await rm(folder)
       await rename(aside, folder)
     }
-    expect(await sent(key)).toMatchObject({ answers: { co_ppm: '3' }, has_files: true })
-    const setDown = (await readdir(folder)).length
-    // The same save again, over the version it was opened as
-    expect((await save()).status).toBe(204)
     expect(await sent(key)).toMatchObject({ answers: { co_ppm: '4' }, has_files: false })
-    expect((await readdir(folder)).length).toBe(setDown + 1)
+  })
+
+  it('keeps its files when a save that would drop them is refused', async () => {
+    const { body: { submission: key } } = await ask('/co-reading', 'tim', { body: { values: { co_ppm: '3', meter: await upload('co-reading', 'meter', 'tim') }, draft: true } })
+    const { submission: { etag, answers: { meter } } } = await opened('co-reading', key, 'tim')
+    expect((await ask(`/co-reading?submission=${key}`, 'tim', { etag, body: { values: { co_ppm: '4', meter: meter.uri }, draft: true } })).status).toBe(200)
+    const setDown = async () => (await readdir(path.join(uploads, '.cleanup'))).length
+    const before = await setDown()
+    const now = await opened('co-reading', key, 'tim')
+    // Over a version that is no longer there, and without an answer it needs to be sent
+    expect((await ask(`/co-reading?submission=${key}`, 'tim', { etag, body: { values: { co_ppm: '5' }, draft: true } })).status).toBe(412)
+    expect((await ask(`/co-reading?submission=${key}`, 'tim', { etag: now.submission.etag, body: { values: {} } })).status).toBe(422)
+    expect(await setDown()).toBe(before)
+    const { submission } = await opened('co-reading', key, 'tim')
+    expect(submission.answers).toMatchObject({ co_ppm: '4', meter: { uri: meter.uri } })
+    expect((await app.request(submission.answers.meter.url, { as: 'tim' })).status).toBe(200)
   })
 
   it('is locked by a signature added once it was sent', async () => {
