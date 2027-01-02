@@ -95,7 +95,7 @@ export const OpenedAgainChecks: StoryObj = {
     sent.mockClear()
     const canvas = within(canvasElement)
     const level = await canvas.findByLabelText(/CO \(ppm\)/)
-    expect(level).toHaveValue('1.234')
+    expect(level).toHaveValue('1,234')
     expect(canvas.queryByRole('alert')).toBeNull()
     await userEvent.clear(level)
     await userEvent.type(level, '1.234')

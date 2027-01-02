@@ -38,7 +38,8 @@ export type SensitiveFieldProps = {
 export const SensitiveField = ({ field, hints, value, reveal, locked, invalid, placeholder, onChange }: SensitiveFieldProps) => {
   const [shown, setShown] = useState(false)
   const stored = useMutation({ mutationFn: async () => reveal!(), onSuccess: () => setShown(true) })
-  const typed = toDraft(value) !== ''
+  const draft = String(value ?? '')
+  const typed = draft !== ''
   const label = hints?.label ?? humanize(field.name)
   const toggle = () => {
     if (shown || typed || !reveal || stored.isSuccess) setShown(!shown)
@@ -65,7 +66,7 @@ export const SensitiveField = ({ field, hints, value, reveal, locked, invalid, p
       </div>
     )
   }
-  const text = typed ? toDraft(value) : shown && stored.isSuccess ? toDraft(stored.data) : ''
+  const text = typed ? draft : shown && stored.isSuccess ? toDraft(field, stored.data) : ''
   return (
     <div {...sensitiveMark}>
       <Input

@@ -141,8 +141,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const names = asked ?? shape.flatMap((section) => section.fields)
   const [opened] = useState<Draft>(() => openedDraft(model, answers ?? {}))
   const [draft, setDraft] = useState<Draft>(() => ({ ...initialDraft(model, names, values), ...opened }))
-  // The answers it opened with that nobody changed since, which are as the API wrote them: the same text typed again is not,
-  // as `1.234` typed in Dutch is above a thousand
+  // The answers it opened with that nobody changed since, which are sent as the API wrote them
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set(Object.keys(opened)))
   const change = (names: readonly string[]) => setKept((known) => new Set([...known].filter((name) => !names.includes(name))))
   // The fields the person, the address, a file or a site gave: a default the function answers never stands in for them
@@ -409,7 +408,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const sections = shape.map((section) => ({ title: section.title, help: section.help, fields: section.fields.flatMap((name) => fieldOf(name) ?? []) }))
 
   const counting = counted ? { [counted.name]: count } : {}
-  const compared = names.map((name) => comparedValue(model.fields[name], formValue(current[name]), kept.has(name) ? '.' : undefined))
+  const compared = names.map((name) => comparedValue(model.fields[name], formValue(current[name])))
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name, at) => [name, compared[at]])), ...counting }), [JSON.stringify(compared), count])
   // How many it makes, out of range once Create was pressed, is refused until it is put right
   const refusedCount = submitted && counted && countProblem ? { [counted.name]: countProblem } : {}
