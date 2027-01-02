@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { f, resource } from '@protobase/schema'
 import { toPatchValue } from '../live/field-values'
 import { setAppLocale } from '../locale/active-locale'
-import { createBody, initialDraft, numberDefault } from './create/create-values'
+import { createBody, initialDraft, numberDefault, openedDraft } from './create/create-values'
 import { answeredValues, startingAnswers } from './pages/action-inputs/input-answers'
 import { editBody, startingDraft } from './pages/blocks/form-draft'
 import { asInput } from './use-record-editor'
@@ -34,6 +34,13 @@ describe('a decimal an editor opens with, in Dutch', () => {
     expect(draft).toEqual({ level: '1,234' })
     expect(createBody(samples, {}, draft)).toEqual({ level: '1.234' })
     expect(numberDefault(level)).toBe('0,125')
+  })
+
+  it('is the answer a form opened again was saved with', () => {
+    const draft = openedDraft(samples, { level: '1.234' })
+    expect(draft).toEqual({ level: '1,234' })
+    expect(createBody(samples, {}, draft)).toEqual({ level: '1.234' })
+    expect(createBody(samples, {}, { level: '1,235' })).toEqual({ level: '1.235' })
   })
 
   it("is an action's default", () => {
