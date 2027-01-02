@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { isApiError, type FormList } from '@protobase/client'
-import { formPath, recordText, type RecordAddress } from '@protobase/schema'
+import { formPath, type RecordAddress } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import { useDocumentTitle } from '../app/document-title'
 import { Notice } from '../app/meta-gate'
 import { text as metaText } from '../app/meta-gate-messages'
@@ -37,7 +38,7 @@ const FormLinks = ({ forms, about }: { forms: FormList['forms']; about?: RecordA
 export const FormListPage = ({ about }: { about?: RecordAddress }) => {
   const client = useClient()
   useDocumentTitle(text('listTitle'))
-  const list = useQuery({ queryKey: keys.formList(about && recordText(about)), queryFn: () => client.forms(about) })
+  const list = useQuery({ queryKey: keys.formList(about && recordAddressText(about)), queryFn: () => client.forms(about) })
   if (list.isPending) return <Opening />
   if (list.error) {
     const missing = isApiError(list.error) && list.error.status === 404

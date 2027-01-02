@@ -1,5 +1,5 @@
 import { sql, type RawBuilder } from 'kysely'
-import { formSource, recordText, type FormTools, type RecordAddress } from '@protobase/schema'
+import { formSource, type FormTools, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
 import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
@@ -14,7 +14,7 @@ type StoredForm = { organization_id: string; name: string; thanks: string; acces
 
 // The links of a submission, which tell its records only to who may read them
 const linksOf = (submission: RawBuilder<unknown>) => sql`(select jsonb_agg(jsonb_build_object('resource', resource, 'key', record_key, 'id', id::text)) from forms.links where submission_id = ${submission})`
-const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Object.fromEntries((links ?? []).map(({ id, ...record }) => [recordText(record), id])) })
+const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Object.fromEntries((links ?? []).map(({ id, resource, key }) => [`${resource}/${key}`, id])) })
 
 // Where the PDFs of a version open, by the file each is stored as
 const documentUrls = async (documents: StoredFiles, fileUrl: FormTools['fileUrl']) => {

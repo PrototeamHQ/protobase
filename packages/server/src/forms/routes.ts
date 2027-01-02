@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { Db } from '@protobase/query'
-import { readRecordText, recordText, type FormAsked } from '@protobase/schema'
-import { encodeKey } from '@protobase/schema/internal'
+import type { FormAsked } from '@protobase/schema'
+import { encodeKey, readRecordText, recordAddressText } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import { limitBody, maxUnauthenticatedBodyBytes } from '../body-limit'
 import type { Deps } from '../deps'
@@ -220,7 +220,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const isPublic = form.template.access === 'public'
     if (isPublic) await checkVisitor(form, c.req.raw, proof)
     else await createAccess(form, session)
-    await subjectOf(form, session, record && recordText(record), refusedAbout)
+    await subjectOf(form, session, record && recordAddressText(record), refusedAbout)
     const write = formWrite(form, values, { draft, ...(record && { about: [record] }) })
     const entry = entryOf(form, write.resource)
     // Whoever saves it unfinished goes on with it, so they must read it back
