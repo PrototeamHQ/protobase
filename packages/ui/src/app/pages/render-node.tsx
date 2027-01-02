@@ -33,6 +33,8 @@ import { DiffBlock } from './blocks/diff'
 import { FieldBlock } from './blocks/field'
 import { GridBlock } from './blocks/grid'
 import { ImageBlock } from './blocks/image'
+import { ImageOverlayBlock } from './blocks/image-overlay/image-overlay'
+import { PinBlock } from './blocks/image-overlay/pin'
 import { BooleanFieldBlock, ChipFieldBlock, DateFieldBlock, DateRangeFieldBlock, NumberFieldBlock, TextFieldBlock, UrlFieldBlock } from './blocks/inline-field'
 import { LinkBlock } from './blocks/link'
 import { ModalFormBlock } from './blocks/modal-form'
@@ -140,6 +142,8 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   Graph: GraphBlock,
   Progress: ProgressBlock,
   Image: ImageBlock,
+  ImageOverlay: ImageOverlayBlock,
+  Pin: PinBlock,
   ModalForm: ModalFormBlock,
   Thread: ThreadBlock,
   Composer: ComposerBlock,
@@ -216,7 +220,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
 }
 
 // The blocks that put their classes on an element of their own; the others draw none, or several, and get a <div> for them.
-const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'LinkedRecord', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses, 'FocusPage', 'FocusSlot', 'Call', 'CodeBlock', 'CopyButton', 'Menu', 'Banner', 'Refresh', 'LogStream', 'TypedConfirm', 'Checklist', 'Reveal', 'StepUp', 'ChoiceButton', 'EditField'])
+const ownClasses = new Set(['Page', 'Grid', 'Card', 'Stat', 'RecordCard', 'Field', 'Diff', 'Table', 'CardRow', 'RecordRow', 'RecordCards', 'Chart', 'Timeline', 'Graph', 'Progress', 'Image', 'ImageOverlay', 'Thread', 'Link', 'Tabs', 'Settings', 'Show', 'Switch', 'Action', 'Box', 'Row', 'Column', 'Text', 'LinkedRecord', 'SelectInput', 'Details', 'Summary', ...inlineFieldTypes, 'Dialog', 'FunctionData', 'Input', 'Select', 'Segmented', 'Errors', 'Section', 'Steps', 'FileInput', 'Connect', ...cardBlocksWithClasses, ...listPageBlocksWithClasses, ...recordPageBlocksWithClasses, 'FocusPage', 'FocusSlot', 'Call', 'CodeBlock', 'CopyButton', 'Menu', 'Banner', 'Refresh', 'LogStream', 'TypedConfirm', 'Checklist', 'Reveal', 'StepUp', 'ChoiceButton', 'EditField'])
 
 /** A child and its place in the page's tree, the JSON Pointer its planned read names it by; none outside a page. */
 type Placed = { child: LayoutChild; at?: string }

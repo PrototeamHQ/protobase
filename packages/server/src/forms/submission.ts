@@ -1,14 +1,14 @@
-import { recordText } from '@protobase/schema'
+import { recordText, type RecordAddress } from '@protobase/schema'
 import type { Deps } from '../deps'
 import { anyVersion } from '../etag'
 import { deletesOf, scheduleRemovedFiles } from '../files/attach'
 import { decodeKeyText } from '../key'
 import { listRecords } from '../list-service'
-import { forbidden, notFound, preconditionRequired } from '../problem'
+import { forbidden, HttpProblem, notFound, preconditionRequired } from '../problem'
 import { readRecord } from '../read-service'
 import { readableRecords } from '../readable-record'
 import type { Entry } from '../registry'
-import { requestAccess } from '../request-access'
+import { requestAccess, type FilledForm } from '../request-access'
 import type { Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
@@ -37,7 +37,7 @@ const answeredFiles = async (deps: Deps, { files }: Sourced, session: Session) =
   return Object.fromEntries(questions.map(([question, of]) => [question, found.get(of)]))
 }
 
-/** Whether someone may save a form unfinished, and so has to open it again to go on with it. */
+/** Whether someone may save a form unfinished, and so has to open it again to go on with it, as far as their roles say it of every record. */
 export const mayFinishLater = async (deps: Deps, sourced: Sourced, session: Session) => {
   const entry = deps.registry.find(sourced.creates.resource)
   return sourced.reopens && sourced.creates.status !== undefined && entry !== undefined && mayReopen(deps, entry, session, keptBy(sourced))
@@ -66,6 +66,18 @@ const readToChange = async (deps: Deps, { sourced, entry, session, key }: SavedF
   return read
 }
 
+// The records it is about that its links tell this person of; all of them where the app keeps no links
+const toldSubjects = async (deps: Deps, sourced: Sourced, session: Session) => {
+  const { links } = sourced
+  if (!links) return subjectsOf(sourced)
+  const linked = subjectsOf(sourced).flatMap((subject): Array<{ subject: RecordAddress; link: RecordAddress }> => {
+    const key = links.keys[recordText(subject)]
+    return key === undefined ? [] : [{ subject, link: { resource: links.resource, key } }]
+  })
+  const readable = await readableRecords(deps.db, deps, session, linked.map(({ link }) => link))
+  return linked.filter(({ link }) => readable.has(recordText(link))).map(({ subject }) => subject)
+}
+
 /**
  * A filled-in form as the page opens it again, for someone who may change it, with the record it is about. `deps` reads
  * one snapshot, the one `saved` was found in, so its ETag, its answers and their files are of one version.
@@ -75,7 +87,7 @@ export const openSubmission = async (deps: Deps, saved: SavedForm) => {
   const { record, etag } = await readToChange(deps, saved)
   const { answers, status } = sourced.creates
   const about: FormSubject[] = []
-  for (const subject of subjectsOf(sourced)) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
+  for (const subject of await toldSubjects(deps, sourced, session)) about.push(...[await findAbout(deps, session, recordText(subject))].filter((each) => each !== undefined))
   const draft = status !== undefined && record[status.field] === status.draft
   return {
     ...(about[0] && { about: about[0] }),
@@ -91,15 +103,17 @@ export const uploadToSubmission = async (deps: Deps, saved: SavedForm, request: 
 }
 
 /** Saves a filled-in form again, with all its answers, as an update of its record, and sends it unless it stays a draft. */
-export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, values, draft }: { ifMatch: string | null; values: object; draft: boolean }) => {
+export const saveSubmission = async (deps: Deps, saved: SavedForm, { ifMatch, values, draft, accepts }: { ifMatch: string | null; values: object; draft: boolean; accepts: FilledForm['accepts'] }) => {
   const { sourced, entry, session, key } = saved
-  await readToChange(deps, saved)
+  const { record } = await readToChange(deps, saved)
+  const { status } = sourced.creates
+  if (draft && status && record[status.field] !== status.draft) throw new HttpProblem(422, 'invalid-record', 'Unprocessable Content', 'A form that was sent is no draft again')
   if (draft && !(await mayFinishLater(deps, sourced, session))) throw notFinishedLater()
   // All its answers are replaced, so only by who read the ones there are
   if (ifMatch === null || anyVersion(ifMatch)) throw preconditionRequired('Send the ETag the form was opened with in an If-Match header, not *')
   const before = await answeredFiles(deps, sourced, session)
   const body = { [sourced.creates.answers]: values, ...statusValue(sourced, draft) }
-  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, savedAs(keptBy(sourced)))
+  await runWrite(deps, entry, session, { operation: 'update', key: decodeKeyText(entry, key), ifMatch, body }, { ...savedAs(keptBy(sourced)), ...(draft && accepts && { accepts }) })
   // The files their question no longer names, once the save stands: one that is refused keeps them, and a failure here is
   // reported and never answered, as the answers are saved
   const given = values as Record<string, unknown>

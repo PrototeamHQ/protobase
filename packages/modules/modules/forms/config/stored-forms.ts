@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { formSource, type RecordAddress } from '@protobase/schema'
+import { formSource, recordText, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
 import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
@@ -9,7 +9,7 @@ import { isAboutNow, type AboutResource } from './about-records'
 const isKey = (text: string) => /^\d{1,18}$/.test(text)
 
 type StoredFiles = Record<string, string>
-type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null; records: RecordAddress[] | null }
+type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null; records: RecordAddress[] | null; links: Array<RecordAddress & { id: string }> | null }
 
 /**
  * The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. One
@@ -27,7 +27,8 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions,
         ${submission === undefined ? sql`null` : sql`(select jsonb_object_agg(question, id::text) from forms.answers where organization_id = t.organization_id and submission_id = ${submission}::bigint and file is not null)`} as files,
-        ${submission === undefined ? sql`null` : sql`(select about from forms.submissions where id = ${submission}::bigint)`} as records
+        ${submission === undefined ? sql`null` : sql`(select about from forms.submissions where id = ${submission}::bigint)`} as records,
+        ${submission === undefined ? sql`null` : sql`(select jsonb_agg(jsonb_build_object('resource', resource, 'key', record_key, 'id', id::text)) from forms.links where submission_id = ${submission}::bigint)`} as links
       from forms.templates t join forms.versions v on v.template_id = t.id
       where t.slug = ${name} and ${asked}
       order by v.number desc limit 1`.execute(db)
@@ -42,7 +43,7 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       layout: formLayout(form.questions),
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
-      ...(form.records && { about: form.records }),
+      ...(form.records && { about: form.records, links: { resource: 'form_links', keys: Object.fromEntries((form.links ?? []).map(({ id, ...record }) => [recordText(record), id])) } }),
       ...(form.questions.some(({ type }) => isFileType(type)) && { files: { resource: 'form_answers', field: 'file', keys: form.files ?? {} } }),
     }
   },

@@ -5,9 +5,10 @@ import { Menu, MenuDivider } from './menu'
 import { customElement as component } from './testing/custom-element'
 import { Text } from './elements'
 import { NumberField, TextField } from './inline-fields'
-import type { LayoutNode } from './node'
+import { ImageOverlay, Pin, pinsOf } from './image-overlay'
+import type { LayoutChildren, LayoutNode } from './node'
 import type { PageModel } from './page'
-import { prunePage, type CallerAccess } from './prune-page'
+import { prunePage, pruneTree, type CallerAccess } from './prune-page'
 import { billing } from './testing/billing'
 import { restricted } from './testing/models'
 import { walkTree } from './walk'
@@ -295,6 +296,14 @@ describe('prunePage', () => {
     expect(types(prunePage(page, [], access({ models: restricted({}, {}, ['invoices']) })))).toEqual(['Page', 'Tabs', 'Tab:profile', 'Card'])
     const billingOnly: PageModel = { ...page, tree: Page({ title: 'Account', children: Tabs({ children: Tab({ name: 'billing', label: 'Billing', children: Table({ resource: 'invoices' }) }) }) }) }
     expect(types(prunePage(billingOnly, [], access({ models: restricted({}, {}, ['invoices']) })))).toEqual(['Page'])
+  })
+
+  it('keeps a pin that says something, and leaves out one left with nothing', () => {
+    const pin = (label: string, children: LayoutChildren) => Pin({ x: 0.5, y: 0.5, width: 0.5, label, children })
+    const hidden = Table({ resource: 'nope', columns: ['id'] } as never)
+    const tree = Page({ title: 'Meter', children: ImageOverlay({ src: '/meter.svg', alt: 'A meter', children: [pin('Seal', 'Photograph the seal'), pin('Bills', hidden), pin('Empty', ' '), pin('Note', Text({ children: 'Read it' }))] }) })
+    const kept = pruneTree(tree, access())!.tree
+    expect(pinsOf(kept).map(({ props }) => props.label)).toEqual(['Seal', 'Note'])
   })
 })
 

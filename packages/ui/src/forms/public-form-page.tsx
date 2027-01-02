@@ -19,6 +19,7 @@ import { AboutRecord } from './about-record'
 import { FormListPage } from './form-list-page'
 import { FormMeta } from './form-meta'
 import { FormRenderer } from './form-renderer'
+import { holdsPicture } from './form-tree'
 import { text } from './messages'
 import { Opening } from './opening'
 import { proveHuman } from './prove-human'
@@ -104,7 +105,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   }), [client, form])
   const records = form.submission?.about ?? (form.about ? [form.about] : [])
   return (
-    <AuthLayout title={title} size="md" {...(records.length > 0 && { description: <span className="flex flex-col">{records.map((record) => <AboutRecord key={recordText(record)} about={record} label={text('about', { record: record.label })} />)}</span> })}>
+    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'} {...(records.length > 0 && { description: <span className="flex flex-col">{records.map((record) => <AboutRecord key={recordText(record)} about={record} label={text('about', { record: record.label })} />)}</span> })}>
       {sent ? (
         <div className="flex flex-col gap-3">
           <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">

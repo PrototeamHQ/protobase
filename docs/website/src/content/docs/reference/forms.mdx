@@ -5,6 +5,7 @@ description: A form people fill in at its own address, such as a contact form fo
 
 import { Code } from '@astrojs/starlight/components'
 import contact from '../../../../../../docs-examples/forms/contact.ts?raw'
+import meterReading from '../../../../../../docs-examples/forms/meter-reading.tsx?raw'
 import repair from '../../../../../../docs-examples/forms/repair.tsx?raw'
 import roles from '../../../../../../docs-examples/forms/roles.ts?raw'
 import notify from '../../../../../../docs-examples/forms/notify.ts?raw'
@@ -82,10 +83,11 @@ A form can be filled in about a record, such as the job an inspection was done o
 
 People who sign in can save a form unfinished and go on with it later, and who may change a form that was sent opens it again, at `/-/forms/<name>?submission=<key>`. The forms module [has this](/modules/#forms); for forms of your own:
 
-- `creates.status`, such as `{ field: 'status', draft: 'draft', sent: 'sent' }`, names the field of the record that says whether the form was sent. The form then has **Finish later**, for people who may read that record and change its answers. In `.prepare()`, let a draft miss its required answers, and check them once it is sent.
+- `creates.status`, such as `{ field: 'status', draft: 'draft', sent: 'sent' }`, names the field of the record that says whether the form was sent. The form then has **Finish later**, for people who may read that record and change its answers, also by the rules for its rows. A save they could not open again is undone. In `.prepare()`, let a draft miss its required answers, and check them once it is sent.
 - `reopens: true` on the `formSource` says it does this. Let whoever saves a form unfinished read and update that record, whatever else their role may do, so it opens again. Without it, its forms are filled in once and no more.
 - `find(db, { name, submission })` gives the form in the version that record was begun in, and nothing for a record that is no such form. Whoever opens it again has to be allowed to read all its answers, as saving gives them all anew.
 - Saving it again is an update of the record, so the resource's access rules say who may: a draft its maker, for example, and one that was sent the roles that update it. A role that may update only some fields of the record changes its answers only when they are among them. To have the answers changed on the form alone, give their field `.access({ update: (ctx) => ctx.throughForm === true })`. A rule that builds on what the app's roles grant starts from [`byRole()`](/reference/access/#rules-that-build-on-the-roles).
+- `links: { resource, keys }` says which records tell what it is about, where you keep them: the resource, and the key of each, by the record it names, such as `{ 'jobs/7': '12' }`. The form then names a record only to who may read its link.
 - `files: { resource, field, keys }` says where the files among its answers are: the file field of a resource, and the key of each file's record, by question. The page shows each with its link, and sends one that stays as its `uri`. Files an answer no longer has are cleaned up.
 - `list` also gets the `user` who asks and the `key` of the record the forms are about, and gives the forms they saved unfinished with `draft: { key, savedAt, about?, answers?, status?, files? }`. Give the records it is about, and the fields of its own record that hold its answers and whether it was sent, with the `resource` and `field` of its files: a form opens only for someone who may read them all and change its answers, and is listed for nobody else.
 - `.editOpens({ kind: 'form', form: '{{form}}', submission: '{{id}}' })` on the record's view makes [**Edit**](/reference/ui-config/#read-view-and-edit) open the form.
@@ -96,12 +98,16 @@ People who sign in can save a form unfinished and go on with it later, and who m
 
 <Code code={repair} lang="tsx" title="config/repair_form.tsx" />
 
+Fields can sit on a picture of what they are about, with [`ImageOverlay` and `Pin`](/reference/blocks/#imageoverlay-and-pin). On a phone they are numbers on the picture, each opening its field:
+
+<Code code={meterReading} lang="tsx" title="config/meter_reading.tsx" />
+
 - The form asks for the fields its layout places, so the target takes no `fields` or `omit` beside it.
 - `@form.<field>` in a condition reads an answer as it changes. An answer whose question no longer shows is sent empty. A condition cannot read `@user` or `@session`, as the form does not know who fills it in, and the server refuses to start on one.
 - A field's own `label` and `help` in the layout stand in for the view's.
 - `<Trans>` texts and the view's labels show in the visitor's language, from the app's [translations](/reference/languages/).
 
-A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
+A public form never shows the app's records, so its layout takes `FieldInput`, `Section`, `Steps`, `Step`, `Show`, `Switch`, `Match`, `Grid`, `Row`, `Column`, `Box`, `Card`, `Details`, `Summary`, `Text`, `Trans`, `Image`, `ImageOverlay`, `Pin`, `Link` with an `href`, `Banner`, `CodeBlock` and `CopyButton`. The server refuses to start on any other block, on an image from a function that is not public, and on a field the resource does not have. <gap>A form's layout cannot hold a frame element because the form's page does not load the app's frames.</gap>
 
 ## What the visitor sees
 

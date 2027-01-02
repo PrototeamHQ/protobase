@@ -85,6 +85,9 @@ const Image: TextForm = ({ node }) => {
   return typeof src === 'string' ? image(textOf(alt), src) : textOf(alt)
 }
 
+// The picture, then what its pins ask or show, in order
+const ImageOverlay: TextForm = (context) => blocks([Image(context), ...context.children])
+
 // Its label alone, in a list too: the text cannot tell which records of the list the action applies to, so it counts
 // none. Where its block's `disable` holds it back, as the button shows, it reads as disabled with why
 const Action: TextForm = ({ node, options, around }) => {
@@ -107,4 +110,4 @@ const Button: TextForm = ({ node, children }) => {
 
 const Divider: TextForm = () => '---'
 
-export const contentForms: Record<string, TextForm> = { Field, Stat, Progress, Text, Link, Image, Action, ModalForm, Composer, Email, Button, Divider }
+export const contentForms: Record<string, TextForm> = { Field, Stat, Progress, Text, Link, Image, ImageOverlay, Action, ModalForm, Composer, Email, Button, Divider }
