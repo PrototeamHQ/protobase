@@ -5,6 +5,11 @@ import { Button } from '../../primitives/button'
 import { ErrorBanner } from '../error-banner'
 import { text } from './messages'
 
+// Space the elements a condition actually draws. Empty branches and Created leave no box or divider.
+export const FormFields = ({ children, inStep }: { children: ReactNode; inStep?: boolean }) => (
+  <div className="form-fields flex flex-col" data-in-step={inStep}>{children}</div>
+)
+
 export type FormProps = {
   /**
    * The heading, such as "New repair", when the form is the whole page, as the create form is: the heading and its
