@@ -10,6 +10,7 @@ import { useCreateForm } from '../app/create/use-create-form'
 import { ErrorBanner } from '../app/error-banner'
 import { RenderNode } from '../app/pages/render-node'
 import { formFailure } from './form-failure'
+import { formTree } from './form-tree'
 import { text } from './messages'
 
 export type FormRendererProps = {
@@ -35,7 +36,7 @@ const stepNames = (tree: LayoutNode) => {
  * may be saved unfinished. One filled in before opens with its answers. Sits in a `FormMeta`.
  */
 export const FormRenderer = ({ form: template, step, send, onSent }: FormRendererProps) => {
-  const tree = template.view.createPage as LayoutNode
+  const tree = useMemo(() => formTree(template), [template])
   const clears = useMemo(() => fieldClears(tree), [tree])
   const steps = useMemo(() => stepNames(tree), [tree])
   // A form without steps may be opened with one, by a link from when it had them
