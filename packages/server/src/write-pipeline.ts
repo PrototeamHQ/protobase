@@ -159,7 +159,7 @@ export const runWrite = async (given: Deps, entry: Entry, session: Session, requ
   const locks = request.operation === 'create' || request.operation === 'update' ? writeOrderLocks(access, request.body) : []
   const send = async () => {
     // An open transaction holds the write already. A grant's parent is checked on the locked row, in one transaction too.
-    const interactive = deps.db.isTransaction || (access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create'))
+    const interactive = deps.db.isTransaction || form?.accepts !== undefined || (access.full.recordGrants?.parent && (request.operation === 'update' || request.operation === 'create'))
     if (!interactive && batchable(deps, access, request)) return oneBatchWrite(deps, access, request, locks)
     if (!interactive && readsFirst(deps, access, request)) {
       const chain = await parentChain(access, request)
@@ -173,6 +173,7 @@ export const runWrite = async (given: Deps, entry: Entry, session: Session, requ
     return writeTransaction(deps.db, deps.statementTimeoutMs, async (trx) => {
       await lockOrders(trx, locks)
       const written = await writeIn(trx, deps, access, request, removed)
+      await form?.accepts?.(trx, written.record)
       await runCommitChecks(trx, checks)
       return written
     }, actorSettings(deps, session), sessionActor(session))

@@ -179,6 +179,15 @@ describe.skipIf(!(await postgresTemplateReady('empty')))('a form filled in about
     expect([body.about.label, body.submission.about.map(({ label }: { label: string }) => label)]).toEqual(['Company: One', ['Company: One', 'Company: Other']])
   })
 
+  it('names no record to who may not read its links, also who began it', async () => {
+    await published('Van round', 'companies')
+    const near = await made('companies', { name: 'Near', country_code: 'NL', city: 'Delft' })
+    const begun = await ask('/van-round', 'tim', { values: { notes: 'Later' }, about: `companies/${near.id}`, draft: true })
+    expect(begun.status, JSON.stringify(begun.body)).toBe(200)
+    const { status, body } = await ask(`/van-round?submission=${begun.body.submission}`, 'tim')
+    expect([status, body.about, body.submission]).toEqual([200, undefined, { key: begun.body.submission, etag: expect.any(String), draft: true, answers: { notes: 'Later' } }])
+  })
+
   it('stays as it was filled in, with its link, once its record is deleted', async () => {
     const { id: template } = await published('Farewell', 'companies')
     const company = await made('companies', { name: 'Gone', country_code: 'NL', city: 'Delft' })

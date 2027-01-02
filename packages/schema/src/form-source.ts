@@ -50,6 +50,13 @@ export type SourcedForm = {
   }
   /** Of the filled-in form asked for, the records it is about, which its record need not tell who reads it. Needed with `creates.about`. */
   about?: RecordAddress[]
+  /** The records that tell what it is about, where the app keeps them, so its page names a record only to who may read its link. */
+  links?: {
+    /** The resource of the links. */
+    resource: string
+    /** The key of each link, by the record it names, as `<resource>/<key>`. */
+    keys: Record<string, string>
+  }
   /** Where the file answers of a form that asks for any are, as its JSON field holds no link to them. Who may not read them cannot finish it later. */
   files?: {
     /** The resource whose records hold them. */
