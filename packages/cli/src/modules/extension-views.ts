@@ -71,7 +71,6 @@ export const extensionViews = (declared: readonly DeclaredView[]) => {
         report('layout additions must be field sections or related lists')
         return false
       })
-      if (layout.length && model.record) report(`view of "${resource}" replaces the standard record page, so it cannot take record items`)
       const hints = readPart(() => extension.fieldViews === undefined ? [] : extension.fieldViews((name) => new FieldView(name)), 'fieldViews', report)
       const fields = Object.fromEntries(withoutDuplicates(hints, new Map(), (field) => field.name, 'field hint', label, report).flatMap((field) => {
         if (!field || !Object.hasOwn(extension.fields ?? {}, field.name)) {
