@@ -29,7 +29,9 @@ export const ImageOverlayBlock = ({ node, children, className }: BlockProps) => 
   // A phone turned and turned back does not open it again
   useEffect(() => { if (place !== 'numbers') setOpen(undefined) }, [place])
   useEffect(() => {
-    const first = form?.refusals ? frame.current?.closest('form')?.querySelector('[aria-invalid="true"]') : undefined
+    const invalid = form?.refusals ? [...(frame.current?.closest('form')?.querySelectorAll('[aria-invalid="true"]') ?? [])] : []
+    // One in the step shown, where there is any: the form stays there, and goes to another step only without
+    const first = invalid.find((control) => !control.closest('[hidden]:not([data-pin])')) ?? invalid[0]
     if (place !== 'numbers' || !first || !frame.current!.contains(first)) return
     setOpen(first.closest('[data-pin]')?.getAttribute('data-pin') ?? undefined)
   }, [form?.refusals])

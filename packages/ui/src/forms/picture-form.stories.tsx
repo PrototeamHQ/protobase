@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError, createStaticSession, type AuthSession, type PublicForm } from '@protobase/client'
-import { FieldInput, formPage, ImageOverlay, Pin, Show, Trans, type LayoutNode } from '@protobase/layout'
+import { FieldInput, formPage, ImageOverlay, Pin, Show, Step, Steps, Trans, type LayoutNode } from '@protobase/layout'
 import { f, formPath, resource, view } from '@protobase/schema'
 import { App } from '../app/app'
 import { fakeApi } from '../app/testing/fake-api'
@@ -360,9 +360,7 @@ const photographed = formOf(
 
 // An upload that stays under way until the story lets it fail
 let failUpload = () => {}
-// As `failUpload`, of every upload, in the order they began
-const failing: Array<() => void> = []
-const slowUpload = () => new Promise<never>((_, reject) => { failUpload = () => reject(new ApiError({ type: 'urn:protobase:problem:unsupported-file', title: 'Unsupported Media Type', status: 415, detail: 'The photo is too dark' })); failing.push(failUpload) })
+const slowUpload = () => new Promise<never>((_, reject) => { failUpload = () => reject(new ApiError({ type: 'urn:protobase:problem:unsupported-file', title: 'Unsupported Media Type', status: 415, detail: 'The photo is too dark' })) })
 
 export const KeptContentsChecks: StoryObj = {
   name: 'What a field keeps itself goes along as its spot closes and moves (checks)',
@@ -482,30 +480,70 @@ export const UploadFailsBehindChecks: StoryObj = {
   },
 }
 
-const twice = formOf(formPage([FieldInput({ source: 'photo' }), FieldInput({ source: 'reading' }), FieldInput({ source: 'photo' })]))
+// The photo with other help once the tap is open: one field, in either branch
+const branched = formOf(
+  formPage([
+    FieldInput({ source: 'tap' }),
+    Show({ when: isOpen, children: FieldInput({ source: 'photo', help: 'With the tap in view.' }), fallback: FieldInput({ source: 'photo', help: 'The whole meter.' }) }),
+    FieldInput({ source: 'reading' }),
+  ]),
+)
 
-export const SameFieldTwiceChecks: StoryObj = {
-  name: 'Two uploads of one field each hold the form (checks)',
+export const UploadInAnotherBranchChecks: StoryObj = {
+  name: 'An upload goes on as its field is drawn elsewhere (checks)',
   tags: ['play', '!dev'],
-  render: () => <MeterForm form={twice} upload={slowUpload} />,
+  render: () => <MeterForm form={branched} upload={slowUpload} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    failing.length = 0
-    await canvas.findByLabelText(/Reading/)
-    for (const place of canvas.getAllByLabelText('Choose a file for Photo')) await userEvent.upload(place, new File(['x'], 'meter.png', { type: 'image/png' }))
-    await waitFor(() => expect(failing).toHaveLength(2))
+    await userEvent.upload(await canvas.findByLabelText('Choose a file for Photo'), new File(['x'], 'meter.png', { type: 'image/png' }))
     await userEvent.type(canvas.getByLabelText(/Reading/), '123')
-
-    // The first fails and is taken out, which says nothing of the other
-    failing[0]!()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
+    await userEvent.selectOptions(canvas.getByLabelText('Gas tap'), 'Open')
+    expect(await canvas.findByText('With the tap in view.')).toBeVisible()
+    expect(canvas.getByRole('status', { name: /Photo/ })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
-    expect((await canvas.findAllByText('Still uploading. Wait a moment, then send it.')).length).toBeGreaterThan(0)
+    expect(await canvas.findByText('Still uploading. Wait a moment, then send it.')).toBeVisible()
+    failUpload()
+    const remove = await canvas.findByRole('button', { name: 'Remove' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByText('This file was not uploaded. Choose it again, or remove it.')).toBeVisible()
     expect(saved).toEqual([])
-    failing[1]!()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
+    await userEvent.click(remove)
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
     expect(saved).toEqual([expect.objectContaining({ reading: 123 })])
+  },
+}
+
+// A picture in the second of three steps, and a field in the first
+const stepped = formOf(
+  formPage(
+    Steps({
+      children: [
+        Step({ name: 'tap', label: 'Tap', children: FieldInput({ source: 'tap' }) }),
+        Step({ name: 'meter', label: 'Meter', children: ImageOverlay({ src: meter, alt, children: [Pin({ x: 0.5, y: 0.38, width: 0.5, label: 'Counter', children: FieldInput({ source: 'reading' }) }), Pin({ x: 0.5, y: 0.66, width: 0.5, label: 'Plate', children: FieldInput({ source: 'serial' }) })] }) }),
+        Step({ name: 'notes', label: 'Notes', children: FieldInput({ source: 'notes' }) }),
+      ],
+    }),
+  ),
+)
+
+export const EarlierStepChecks: StoryObj = {
+  name: 'A spot on an earlier step to put right (checks)',
+  globals: { viewport: { value: 'mobile360' } },
+  tags: ['play', 'phone', '!dev'],
+  render: () => <MeterForm form={stepped} submitForm={refusingKnown} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(document.body)
+    await userEvent.click(await canvas.findByRole('link', { name: 'Next' }))
+    await userEvent.click(await canvas.findByRole('button', { name: '1: Counter' }))
+    await userEvent.type(within(await page.findByRole('dialog', { name: '1. Counter' })).getByLabelText(/Reading/), '123{Enter}')
+    await userEvent.type(within(await page.findByRole('dialog', { name: '2. Plate' })).getByLabelText(/Serial number/), 'KX-1{Enter}')
+    await userEvent.click(canvas.getByRole('link', { name: 'Next' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Send' }))
+    // Back on the step with the picture, at the spot refused
+    const plate = within(await page.findByRole('dialog', { name: '2. Plate' }))
+    await waitFor(() => expect(plate.getByLabelText(/Serial number/)).toHaveFocus())
+    expect(plate.getByText('This meter was read already')).toBeVisible()
   },
 }

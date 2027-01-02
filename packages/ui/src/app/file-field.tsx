@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { Camera, FileText } from 'lucide-react'
-import { useContext, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useContext, useRef, useState, type DragEvent } from 'react'
 import type { FieldModel, FieldViewModel } from '@protobase/schema'
 import { useClient } from '../data/api-provider'
 import { cn } from '../lib/cn'
@@ -81,19 +81,22 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
   const label = hints?.label ?? humanize(field.name)
   const texts = useFileFieldTexts(field, label)
   const camera = useRef<HTMLInputElement>(null)
+  // Told as the upload goes, not as this draws it: the form may draw the field in another place meanwhile
+  const form = useRecordForm()
   const upload = useMutation({
+    onMutate: () => form?.onUpload?.(field.name, 'running'),
+    onError: () => form?.onUpload?.(field.name, 'failed'),
     mutationFn: async (file: File) => {
       setProgress(0)
       const uploaded = await client.upload(resource, field.name, file, { onProgress: (sent, total) => setProgress(total > 0 ? sent / total : 0) })
       return { uploaded, ...(isPreviewable(uploaded.file.type) && { preview: URL.createObjectURL(file) }) } satisfies FileDraft
     },
-    onSuccess: (draft) => onChange(draft),
+    onSuccess: (draft) => {
+      form?.onUpload?.(field.name, undefined)
+      onChange(draft)
+    },
     onSettled: () => setProgress(undefined),
   })
-
-  const hold = useRecordForm()?.upload
-  const state = upload.isPending ? 'running' : upload.isError ? 'failed' : undefined
-  useEffect(() => (state ? hold?.(field.name, state) : undefined), [hold, field.name, state])
 
   if (locked || field.readOnly) return <FileSummary value={value} field={field.name} resource={resource} record={record} />
 
@@ -113,15 +116,20 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
       {texts.camera && <input ref={camera} type="file" hidden accept={acceptOf(field)} capture={field.file?.capture} aria-label={texts.camera.takeFor} onChange={(event) => choose(event.target.files)} />}
     </>
   )
-  const error = upload.error && (
+  const giveUp = () => {
+    upload.reset()
+    form?.onUpload?.(field.name, undefined)
+  }
+  const failed = form?.uploads?.get(field.name) === 'failed'
+  const error = (upload.error || failed) && (
     <div className="mt-2 flex flex-col items-start gap-2">
-      <ErrorBanner title={appText('notUploaded')} error={upload.error} />
+      {upload.error && <ErrorBanner title={appText('notUploaded')} error={upload.error} />}
       {/* In a form that waits for it, going on without the file is said by taking it out */}
-      {hold && <Button size="sm" variant="ghost" aria-invalid={invalid || undefined} onClick={() => upload.reset()}>{appText('remove')}</Button>}
+      {failed && <Button size="sm" variant="ghost" aria-invalid={invalid || undefined} onClick={giveUp}>{appText('remove')}</Button>}
     </div>
   )
 
-  if (upload.isPending) {
+  if (upload.isPending || form?.uploads?.get(field.name) === 'running') {
     return (
       <div className="py-1.5" role="status" aria-label={appText('uploadingLabel', { label })} tabIndex={invalid ? -1 : undefined} aria-invalid={invalid || undefined}>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
