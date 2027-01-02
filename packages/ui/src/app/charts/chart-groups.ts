@@ -1,5 +1,6 @@
 import type { AggregateGroup } from '@protobase/client'
 import { createWhere, enumLabel, printFilter, type FieldModel, type FieldViewModel } from '@protobase/schema'
+import { formatAmount } from '../../format/money'
 import { formatTag } from '../../locale/active-locale'
 import { valueColor } from '../../live/value-color'
 import { text as message } from './messages'
@@ -63,6 +64,7 @@ export const periodPoints = (groups: AggregateGroup[], measure: ChartMeasure) =>
 export const measureText = (value: number | null, measure: ChartMeasure) => {
   if (value === null) return '—'
   if (measure.kind === 'count') return value.toLocaleString(formatTag())
+  if (measure.hints?.currency !== undefined) return formatAmount(value, measure.hints.currency, measure.hints.decimals, measure.hints.suffix)
   const decimals = measure.hints?.decimals ?? (Number.isInteger(value) ? 0 : 2)
   const text = value.toLocaleString(formatTag(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
   return `${measure.hints?.prefix ?? ''}${text}${measure.hints?.suffix ?? ''}`

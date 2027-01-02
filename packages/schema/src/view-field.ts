@@ -147,7 +147,7 @@ export class FieldView<N extends string = string, V = unknown> {
     return this.with({ prefix })
   }
 
-  /** The ISO 4217 code of the currency a decimal is an amount of, such as `.currency('EUR')`: lists show it as money in it. */
+  /** The ISO 4217 code of the currency a decimal is an amount of, such as `.currency('EUR')`. Shown amounts use the currency’s sign and decimals. */
   currency(currency: string) {
     if (!currencyCode.test(currency)) throw new Error(`Field "${this.name}": currency "${currency}" is not an ISO 4217 code such as EUR`)
     return this.with({ currency })
