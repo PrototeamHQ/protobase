@@ -16,6 +16,7 @@ import { text as metaText } from '../app/meta-gate-messages'
 import { ToastProvider } from '../toasts'
 import { FormMeta } from './form-meta'
 import { FormRenderer } from './form-renderer'
+import { holdsPicture } from './form-tree'
 import { text } from './messages'
 import { proveHuman } from './prove-human'
 
@@ -87,7 +88,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
     upload: (_, question, file, options) => client.uploadToForm(form.name, question, file, { ...options, ...(form.version !== undefined && { version: form.version }) }),
   }), [client, form])
   return (
-    <AuthLayout title={title} size="md">
+    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'}>
       {sent ? (
         <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">
           {form.thanks}

@@ -115,7 +115,7 @@ describe('createFormsRuntime', () => {
   it('refuses a condition over who fills it in, whom a public form does not know', () => {
     const layout = (extra: LayoutNode) => runtime([laidOut({ type: 'Box', props: {}, children: [FieldInput({ source: 'name' }), FieldInput({ source: 'email' }), extra] })])
     const message = (props: object) => FieldInput({ source: 'message', ...props } as never)
-    expect(layout(Show({ when: '@session.guest = true', children: message({}) }))).toThrow('<Show>: when reads @session.guest, and a public form does not know who fills it in')
+    expect(layout(Show({ when: '@session.guest = true', children: message({}) }))).toThrow('Form template "contact": <Show>: when reads @session.guest, and a public form does not know who fills it in')
     expect(layout(message({ required: '@form.name = @user.id' }))).toThrow('<FieldInput>: required reads @user.id')
     expect(layout(message({ disabled: '@user.roles:"admin"' }))).toThrow('<FieldInput>: disabled reads @user.roles')
     expect(layout(message({ required: '@form.name = "@user.id"' }))).not.toThrow()

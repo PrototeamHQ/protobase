@@ -23,5 +23,6 @@ description: Mail the app sends, from templates and with attachments, PDF docume
 - [A From address on a record](/reference/email/#a-from-address-on-a-record): A field such as a client's "Send from" is a dropdown of the person's addresses with their states, and an address a record holds cannot be removed.
 - [Form templates](/reference/forms/): A form at its own address lets people without an account create a record, such as a contact request.
 - [Form layouts](/reference/forms/#layout): A form is laid out with the layout blocks: fields beside each other, steps with an address each, text and pictures, and questions that show only for some answers.
+- [Fields on a picture](/reference/blocks/#imageoverlay-and-pin): A form asks each answer at its spot on a picture, such as a meter's reading and serial number. On a phone each spot is a number that opens its field.
 - [Bot check](/reference/forms/#bot-check): Each submission passes a check in the browser, without a third-party service or a puzzle.
 - [Form rate limit](/reference/forms/#rate-limit): Each client sends only a set number of submissions per minute.
