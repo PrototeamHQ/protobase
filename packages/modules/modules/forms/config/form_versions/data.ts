@@ -48,10 +48,12 @@ export const formVersions = resource('form_versions')
   .parent((r) => r.template_id, 'read')
   .author((r) => r.published_by)
   .access({ update: () => false, delete: () => false })
-  .prepare(async (values, { tenant, trx }) => {
+  .prepare(async (values, { tenant, trx, servesForm }) => {
     // Locked, so two people publishing at once get a number each
-    const { rows: [template] } = await sql<{ access: string }>`select access from forms.templates where id = ${values.template_id} and organization_id = ${tenant} for update`.execute(trx)
+    const { rows: [template] } = await sql<{ access: string; slug: string }>`select access, slug from forms.templates where id = ${values.template_id} and organization_id = ${tenant} for update`.execute(trx)
     if (!template) throw new FieldIssue('template_id', 'There is no such form')
+    // One the app got since would open in its place
+    if (servesForm(template.slug)) throw new FieldIssue('template_id', `The app has a form of its own at the address "${template.slug}", so give this one another`)
     const { rows } = await sql<QuestionRow>`select id, key, label, help, type, required, choices, shown_if_id, shown_answers from forms.questions where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
     if (rows.every(({ type }) => type === 'section')) throw new FieldIssue('template_id', 'Add a question before you publish the form')
     const problem = template.access === 'public' ? publicProblem(rows) : undefined

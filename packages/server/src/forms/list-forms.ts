@@ -1,11 +1,12 @@
-import { readRecordText, recordText, type ListedForm } from '@protobase/schema'
+import { readRecordText, type ListedForm, type ResolvedAccess } from '@protobase/schema'
 import { readableTitle, recordLabel } from '../comments/record-label'
 import type { Deps } from '../deps'
 import { decodeKeyText } from '../key'
-import { readableRecord, readableRecords } from '../readable-record'
+import { readableRecord } from '../readable-record'
 import { requestAccess, type RequestAccess } from '../request-access'
 import { snapshotReadTransaction } from '../transactions'
 import type { Session } from '../types'
+import { openableDrafts } from './openable-drafts'
 import type { FormsRuntime } from './runtime'
 
 /** A record someone may read, with what to call it. */
@@ -35,20 +36,15 @@ export const listForms = async (deps: Deps, { forms, source }: FormPlaces, sessi
   const found = (source?.list && (await snapshotReadTransaction(deps.db, deps.statementTimeoutMs, (trx) => source.list!(trx, asked)))) ?? []
   // A template of the config opens at its name instead
   const listed = found.filter(({ name }) => !forms.has(name))
-  const accesses = new Map<string, RequestAccess>()
+  const operations = new Map<string, ResolvedAccess['operations']>()
   for (const resource of new Set(listed.map(({ creates }) => creates))) {
     const entry = deps.registry.find(resource)
-    if (entry) accesses.set(resource, await requestAccess(deps, entry, session))
+    if (entry) operations.set(resource, (await requestAccess(deps, entry, session)).resolved.operations)
   }
-  // One they no longer read, with its answers and whether it was sent, or about a record they no longer read, would not open
-  const neededFor = ({ creates, draft }: ListedForm) => (draft ? [{ resource: creates, key: draft.key }, ...(draft.about ?? [])] : [])
-  const readable = await readableRecords(deps.db, deps, session, listed.flatMap(neededFor))
-  const mayGoOn = (form: ListedForm, { model }: RequestAccess) =>
-    neededFor(form).every((each) => readable.has(recordText(each))) && (form.draft?.fields ?? []).every((field) => Object.hasOwn(model.fields, field))
+  const openable = await openableDrafts(deps, session, listed)
   const may = (form: ListedForm) => {
     if (form.access === 'public' && !form.draft) return !record
-    const access = accesses.get(form.creates)
-    return access !== undefined && access.resolved.operations.create && mayGoOn(form, access)
+    return operations.get(form.creates)?.create && (!form.draft || openable.has(form.draft))
   }
   return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft: { key: draft.key, savedAt: draft.savedAt } }) })) }
 }

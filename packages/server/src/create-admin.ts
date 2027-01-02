@@ -561,6 +561,7 @@ export const createAdmin = ({ resources: appResources, views: appViews = [], use
   const tokens = relaySettings && liveTokens({ app: relaySettings.app, ticketKey: relaySettings.ticketKey, access: liveAccess, members: Object.values(relaySettings.channels).some((channel) => channel.members) ? auth?.names : undefined, sessionEnd: appSessionEnd(auth), keyTypesOf: (name) => registry.find(name)?.keyTypes })
   const deps: Deps = {
     db,
+    formNames: new Set(formModels.map(({ name }) => name)),
     limiter: createLimiter(() => withoutAppPlugins(db, 'the rate limits count every organization in one table')),
     registry,
     views: viewModels,
