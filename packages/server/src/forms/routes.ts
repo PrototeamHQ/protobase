@@ -1,12 +1,14 @@
 import { Hono } from 'hono'
+import type { Db } from '@protobase/query'
 import { readRecordText, recordText, type FormAsked } from '@protobase/schema'
 import { encodeKey } from '@protobase/schema/internal'
 import { anonymousSession } from '../anonymous'
 import { limitBody, maxUnauthenticatedBodyBytes } from '../body-limit'
 import type { Deps } from '../deps'
 import { badRequest, HttpProblem, notFound, unauthorized } from '../problem'
+import type { Entry } from '../registry'
 import { requestAccess, requireOperation } from '../request-access'
-import type { AdminEnv, Authenticator, Session } from '../types'
+import type { AdminEnv, Authenticator, Row, Session } from '../types'
 import { runWrite } from '../write-pipeline'
 import type { ServedForm } from './check-forms'
 import { formResponse } from './form-response'
@@ -17,6 +19,7 @@ import type { FormsRuntime } from './runtime'
 import { atQuestion, findSourcedForm, formWrite } from './sourced-form'
 import { mayFinishLater, notFinishedLater, openSubmission, saveSubmission, uploadToSubmission, type SavedForm } from './submission'
 import { uploadAnswer } from './upload-answer'
+import { wouldReopen } from './would-reopen'
 import { snapshotReadTransaction } from '../transactions'
 
 const refusedProof = {
@@ -130,6 +133,24 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (verdict !== 'ok') throw badRequest('bot-check-failed', refusedProof[verdict])
   }
 
+  // Undoes the save of a draft its person could not open again, by opening it as its page does
+  const opensAgain = (form: ServedForm, entry: Entry, session: Session) => async (trx: Db, record: Row) => {
+    const reading = { ...deps, db: trx }
+    const key = encodeKey(entry.model.primaryKey.map((name) => record[name] as string | number))
+    try {
+      const { form: saved } = await find(form.template.name, { submission: key }, reading)
+      if (!saved.sourced) throw notServed(form.template.name)
+      await openSubmission(reading, { form: saved, sourced: saved.sourced, entry, session, key })
+    } catch (error) {
+      if (error instanceof HttpProblem && (error.status === 403 || error.status === 404)) throw notFinishedLater()
+      throw error
+    }
+  }
+
+  // Whether the form's page has Finish later for this person: only when what they would save opens again
+  const offersLater = async (form: ServedForm, session: Session) =>
+    form.sourced !== undefined && (await mayFinishLater(deps, form.sourced, session)) && wouldReopen(deps, entryOf(form, form.sourced.creates.resource), session, formWrite(form, {}, { draft: true }).body as Row)
+
   app.get('/', async (c) => {
     const session = await authenticate(c.req.raw)
     if (session.anonymous) throw unauthorized('Sign in to see the forms you may fill in')
@@ -160,7 +181,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const access = await senderAccess(form, c.req.raw, signedIn)
     if (access) c.header('Cache-Control', 'private, no-store')
     const subject = await subjectOf(form, access?.session ?? anonymousSession(), about)
-    return c.json({ ...formResponse(deps, form, languages), ...(form.sourced && access && (await mayFinishLater(deps, form.sourced, access.session)) && { drafts: true }), ...(subject && { about: subject }) })
+    return c.json({ ...formResponse(deps, form, languages), ...(access && (await offersLater(form, access.session)) && { drafts: true }), ...(subject && { about: subject }) })
   })
 
   // The raw file is the body, so the version comes in the address
@@ -190,7 +211,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     const submission = c.req.query('submission')
     if (submission !== undefined) {
       if (typeof values !== 'object' || values === null) throw badRequest('invalid-submission', 'Give the answers by question')
-      await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => saveSubmission(deps, saved, { ifMatch: c.req.header('if-match') ?? null, values, draft }))
+      await withSaved(c.req.param('target'), submission, c.req.raw, (saved) => saveSubmission(deps, saved, { ifMatch: c.req.header('if-match') ?? null, values, draft, accepts: opensAgain(saved.form, saved.entry, saved.session) }))
       return draft ? c.json({ submission }) : c.body(null, 204)
     }
     const signedIn = await signedInFor(about, c.req.raw)
@@ -206,7 +227,7 @@ export const formRoutes = (deps: Deps, runtime: FormsRuntime, authenticate: Auth
     if (draft && !(form.sourced && (await mayFinishLater(deps, form.sourced, session)))) throw notFinishedLater()
     // Sent without reading the record back, so whoever may only create it can fill in the form. A visitor sends no other
     // than a public form, which is itself the rule of who may send it where a source made it.
-    const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined, ...(form.sourced?.creates.status && { own: [form.sourced.creates.status.field] }) }
+    const filled = { fields: form.sourced ? Object.keys(write.body as object) : form.fields, granted: isPublic && form.sourced !== undefined, ...(form.sourced?.creates.status && { own: [form.sourced.creates.status.field] }), ...(draft && { accepts: opensAgain(form, entry, session) }) }
     try {
       const made = await runWrite(deps, entry, session, { operation: 'create', body: write.body }, filled)
       if (draft) return c.json({ submission: encodeKey(entry.model.primaryKey.map((name) => made.record[name] as string | number)) })

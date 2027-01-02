@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { useState } from 'react'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Router, useRouter } from './router'
 
 const meta = { title: 'Shell/Router back', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -63,5 +64,52 @@ export const BackIsHistoryChecks: StoryObj = {
     await shown('/orders/1')
     expect(router!.backIsHistory('/orders')).toBe(false)
     expect(router!.backIsHistory('/customers')).toBe(true)
+    // Only at the same address, filters included
+    await traverse(-1)
+    router!.navigate('/customers?filter=new', { replace: true })
+    await waitFor(() => expect(router?.params.get('filter')).toBe('new'))
+    await traverse(1)
+    await shown('/orders/1')
+    expect(router!.backIsHistory('/customers?filter=old')).toBe(false)
+    expect(router!.backIsHistory('/customers?filter=new')).toBe(true)
+    expect(router!.backIsHistory('/customers')).toBe(false)
+  },
+}
+
+const Reloading = () => {
+  const [loads, setLoads] = useState(0)
+  return (
+    <>
+      <button type="button" onClick={() => setLoads(loads + 1)}>Reload</button>
+      <Router key={loads}>
+        <Probe />
+      </Router>
+    </>
+  )
+}
+
+/** Going back to a list whose filters changed since, after a reload too, opens the filters asked for, not the changed ones. */
+export const ChangedFiltersChecks: StoryObj = {
+  name: 'Back to a list opens it with the filters asked for (checks)',
+  tags: ['play', '!dev'],
+  render: () => {
+    window.history.replaceState(null, '', '/orders?filter=old')
+    return <Reloading />
+  },
+  play: async ({ canvasElement }) => {
+    const filter = () => router?.params.get('filter')
+    await shown('/orders')
+    router!.navigate('/orders/1')
+    await shown('/orders/1')
+    await traverse(-1)
+    router!.navigate('/orders?filter=new', { replace: true })
+    await waitFor(() => expect(filter()).toBe('new'))
+    await traverse(1)
+    await shown('/orders/1')
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Reload' }))
+    await shown('/orders/1')
+    router!.back('/orders?filter=old')
+    await shown('/orders')
+    expect(filter()).toBe('old')
   },
 }

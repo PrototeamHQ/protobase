@@ -1268,6 +1268,34 @@ One field of the record the form makes, labelled, drawn by its field type's own 
 | `plain` | Types a text field, a sensitive one too, in a plain monospace box that shows its value and is never offered to save or spell-checked, such as a password made up for someone to copy; a sensitive value still stays out of session recordings. |
 | `control` | `segmented` offers an enum's values side by side in one row of buttons, in their value labels, and a boolean as **Yes** and **No**, instead of a select or a switch, for a choice of two or three short values. The server refuses it on a field of another type. |
 
+### ImageOverlay and Pin
+
+A picture with fields on it, each at the spot it is about, such as the reading and the serial number on a picture of a meter. A `Pin` is a spot, and holds what is asked or shown there. Its place is a share of the picture, so it stays at its spot at every size.
+
+A picture holds nothing but pins, which may sit in a `Show` or a `Switch`. Where the picture is at least 520 pixels wide, what the pins hold sits on it. Where it is narrower, such as on a phone, each pin is a number. Pressed, it opens what it holds over the page, with that part of the picture enlarged and buttons to the pin before and after it. A filled-in pin shows its value, or a check mark for a value that does not read as it is typed. A form sent with a field to put right opens the pin that holds it. Pins that would cover each other move apart, each to the nearest free place, or below the picture when it has none left. A picture that does not load gives way to its `alt` text, with what the pins hold one under another below it.
+
+```tsx
+<ImageOverlay src="/pictures/gas-meter.svg" alt="A gas meter: the counter at the top, the serial number below it">
+  <Pin x={0.5} y={0.38} width={0.46} label="Reading">
+    <FieldInput source="reading" />
+  </Pin>
+  <Pin x={0.5} y={0.66} width={0.46} label="Serial number">
+    <FieldInput source="serial_number" />
+  </Pin>
+</ImageOverlay>
+```
+
+| Prop | |
+| --- | --- |
+| `ImageOverlay src` | The picture: an `https:` URL or a path on the app's own origin. Required. |
+| `ImageOverlay alt` | What the picture shows. Required. |
+| `ImageOverlay narrow` | `pins` (default), or `inline` to keep what the pins hold on a narrow picture too, for one or two fields on a simple picture. |
+| `Pin x`, `Pin y` | The middle of the spot, from `0` at the left and the top to `1` at the right and the bottom. At an edge, what the pin holds moves inward to stay on the picture. Required. |
+| `Pin width` | How much of the picture's width it takes, above `0` up to `1`. A field is never drawn narrower than it needs, 12rem. Required. |
+| `Pin label` | What is there, which names its number and what it opens. Required. |
+
+A `Show` around a `Pin` shows the spot only for some answers. Its text form is the picture's `alt`, then what the pins hold, in order. <gap>The picture of an ImageOverlay cannot come from an API function because its request does not know the size the pins are placed for.</gap>
+
 ### Section
 
 A titled part of a form, its fields beside each other on a wide screen and one under the other on a phone, as the default form's sections are. A section left with no element for a caller is left out. Its text form is its title, its help, and what it holds.

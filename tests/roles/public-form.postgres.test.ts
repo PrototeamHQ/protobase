@@ -221,11 +221,15 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
     for (const role of ['reviewer', 'typist', 'filer', 'writer']) expect([(await ask('survey', role)).status, (await ask('survey', role, save(role))).status], role).toEqual([403, 403])
     expect((await sql`select answers from call_notes`.execute(db)).rows).toEqual([{ answers: { caller: 'Dee' } }])
     expect((await ask('survey', 'admin', save('admin'))).status).toBe(204)
+    // Nor is one that was sent made a draft again, whoever its source is of
+    const { submission: sent } = (await (await ask('survey', 'admin')).json()) as { submission: { etag: string } }
+    const again = await ask('survey', 'admin', json({ values: { caller: 'Flo' }, draft: true }, { ...as(undefined, 'admin'), 'if-match': sent.etag }))
+    expect([again.status, ((await again.json()) as { detail: string }).detail]).toEqual([422, 'A form that was sent is no draft again'])
     expect((await sql`delete from call_notes returning answers, state`.execute(db)).rows).toEqual([{ answers: { caller: 'Eve' }, state: 'sent' }])
   })
 
   it('may be finished later only by who reads whether it was sent, and may change its answers', async () => {
-    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false]] as const) {
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false], ['filer', false], ['writer', false], ['keeper', false]] as const) {
       const form = await surveyApp.request('/api/forms/survey', { headers: as(undefined, role) })
       expect([form.status, ((await form.json()) as { drafts?: boolean }).drafts ?? false], role).toEqual([200, may])
       expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft: true }, as(undefined, role)))).status, role).toBe(may ? 200 : 403)

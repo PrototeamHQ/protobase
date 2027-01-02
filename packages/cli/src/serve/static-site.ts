@@ -54,10 +54,12 @@ const fileFor = async (publicDir: string, pathname: string) => {
 const folders = (root: string, file: string) => path.relative(root, file).split(path.sep).slice(0, -1)
 
 // Vite names everything under an assets/ folder by its content hash, the shell's, and the build
-// each frame's page in frames/, so it never changes; the rest is revalidated.
+// each frame's page in frames/, so it never changes. The app's page is stored nowhere, the browser's back-forward cache
+// included, which would bring back what someone saw after they signed out; the rest is revalidated.
 const cacheControl = (root: string, file: string) => {
   const [top] = folders(root, file)
-  return folders(root, file).includes('assets') || top === framesFolder ? 'public, max-age=31536000, immutable' : 'no-cache'
+  if (folders(root, file).includes('assets') || top === framesFolder) return 'public, max-age=31536000, immutable'
+  return file.endsWith('.html') ? 'no-store' : 'no-cache'
 }
 
 /**

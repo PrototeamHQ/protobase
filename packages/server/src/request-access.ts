@@ -7,7 +7,7 @@ import { checkedFilter } from './filter-input'
 import { lookupFields, type LinkedOptions, type LookupsToRead } from './lookup-fields'
 import { checkOwnerId } from './owner-id'
 import { parentReads } from './parent-reads'
-import { scopeOfAny, tenantCondition, type ParentRead, type Scope } from '@protobase/query'
+import { scopeOfAny, tenantCondition, type Db, type ParentRead, type Scope } from '@protobase/query'
 import { forbidden, notFound, unauthorized } from './problem'
 import { relatedRecords } from './role-related'
 import type { Entry } from './registry'
@@ -72,8 +72,9 @@ const withoutSensitive = (model: ResourceModel): ResourceModel => ({
  * it set them all, for a public form that is itself the rule of who may send it. `own` are the fields the form alone sets, such as
  * whether it was sent, which its sender sets nowhere else. A form filled in before is saved again with the fields it
  * `changes`, by who may update them in its record. A field's rule learns from `ctx.throughForm` that a form writes it.
+ * `accepts` looks at the record as it was written, in the write's transaction `trx`, and throws to undo it.
  */
-export type FilledForm = ({ fields: readonly string[]; granted?: boolean } | { changes: readonly string[] }) & { own?: readonly string[] }
+export type FilledForm = ({ fields: readonly string[]; granted?: boolean } | { changes: readonly string[] }) & { own?: readonly string[]; accepts?: (trx: Db, record: Row) => Promise<void> }
 
 // A caller without a token creates only through a public form, which has the rate limit and the bot check: anywhere
 // else (the resources API, batches, uploads, `/meta`) the anonymous role's `create` does not exist.

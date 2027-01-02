@@ -96,7 +96,10 @@ export const ScrollRestorationChecks: StoryObj = {
     await userEvent.click(link('/orders/3'))
     await shownAt('/orders/3', 0)
 
-    // The page before is the overview, not the orders the button leads to: it opens them, at the top
+    // A new visit of the order, opened from no page: the button leads to the orders, and opens them at the top
+    window.history.replaceState({ protobaseIndex: index() }, '', '/orders/3')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await shownAt('/orders/3', 0)
     await scrollDown(50)
     await userEvent.click(back())
     await shownAt('/orders', 0)
@@ -112,5 +115,24 @@ export const ScrollRestorationChecks: StoryObj = {
     await waitFor(() => expect(page().scrollTop).toBeGreaterThan(100))
     window.history.forward()
     await shownAt('/orders/3', 0)
+  },
+}
+
+/** On a desktop the breadcrumb to the page a record was opened from brings that page back to where it was left. */
+export const BreadcrumbScrollChecks: StoryObj = {
+  name: 'The breadcrumb comes back to where the page was left (checks)',
+  tags: ['play', '!dev'],
+  render: () => {
+    window.history.replaceState({ protobaseIndex: 0 }, '', '/overview')
+    return <Sales />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('heading', { name: 'Sales overview' })
+    const overviewTop = await scrollDown(300)
+    await userEvent.click(canvasElement.querySelector<HTMLAnchorElement>('main a[href="/orders/3"]')!)
+    await shownAt('/orders/3', 0)
+    await userEvent.click(within(canvas.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Sales overview' }))
+    await shownAt('/overview', overviewTop)
   },
 }

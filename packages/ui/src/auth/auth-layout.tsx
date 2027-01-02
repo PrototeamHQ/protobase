@@ -9,8 +9,8 @@ import { useSignedOutNotices } from './signed-out-notices'
 export type AuthLayoutProps = {
   title: string
   description?: ReactNode
-  /** How wide the card is: `sm`, the default, for a few short inputs; `md` for a form with longer ones. */
-  size?: 'sm' | 'md'
+  /** How wide the card is: `sm`, the default, for a few short inputs; `md` for a form with longer ones; `lg` for one with a picture to fill in on. */
+  size?: 'sm' | 'md' | 'lg'
   /** The app's name, in place of the one the setup status names, which picks the mark the page shows without an icon. */
   appName?: string
   /** The path of the app's own icon, shown in place of the one the setup status names. */
@@ -37,7 +37,7 @@ export const AuthLayout = ({ title, description, size = 'sm', appName, icon, foo
   const page = (
     <div className="flex min-h-full w-full flex-col items-center bg-background px-4 pb-[calc(2.5rem+var(--pb-safe-bottom))] pt-[calc(2.5rem+var(--pb-safe-top))] short:pb-[calc(1rem+var(--pb-safe-bottom))] short:pt-[calc(1rem+var(--pb-safe-top))]">
       <div className="flex w-full flex-1 items-center justify-center">
-        <div className={cn('w-full', size === 'sm' ? 'max-w-sm' : 'max-w-lg')}>
+        <div className={cn('w-full', { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-3xl' }[size])}>
           <div className="mb-6 flex flex-col items-center text-center short:mb-4">
             <AppMark appName={appName ?? identity?.appName} appIcon={icon ?? identity?.appIcon} size="lg" className="short:hidden" />
             <h1 className="mt-4 text-xl font-semibold tracking-tight short:mt-0">{title}</h1>
