@@ -1,9 +1,13 @@
-import type { RelationChoicesModel } from '@protobase/schema'
+import type { RelationChoicesModel, ResourceModel } from '@protobase/schema'
 import { fillFilter, textPlaceholders } from '@protobase/schema/internal'
+import { comparedValue } from '../live/field-values'
 import { isChosen } from './create/create-values'
 
 /** How a form gives the value it holds for one of its fields, a picked relation as `{ key, label }` or as its key. */
 export type FormValue = (field: string) => unknown
+
+/** The values of a form of `model` whose editors hold `draft`, for a picker's filter: a decimal as the API writes it, `12.5`, where a Dutch editor holds `12,5`. */
+export const formValueOf = (model: ResourceModel, draft: FormValue): FormValue => (name) => comparedValue(model.fields[name], draft(name))
 
 const formField = (path: string) => path.replace(/^@form\./, '')
 
