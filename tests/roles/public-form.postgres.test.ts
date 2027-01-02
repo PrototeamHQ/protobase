@@ -79,6 +79,8 @@ const deskForms = formSource({
 const surveys = formSource({
   reopens: true,
   find: async (_, { name }) => name === 'survey' ? { ...asks, title: 'A survey', access: 'signed_in', creates: { resource: 'call_notes', values: {}, answers: 'answers', status: { field: 'state', draft: 'draft', sent: 'sent' } } } : undefined,
+  list: async (trx) => (await sql<{ key: string }>`select id::text as key from call_notes where state = 'draft'`.execute(trx)).rows
+    .map(({ key }) => ({ name: 'survey', title: 'A survey', access: 'signed_in', creates: 'call_notes', draft: { key, savedAt: '2027-01-02T00:00:00.000Z', fields: ['answers', 'state'] } })),
 })
 // As an API key made for visitors signs in
 const withVisitorKey: typeof testAuthenticator = async (request) =>
@@ -204,6 +206,13 @@ describe.skipIf(!(await postgresTemplateReady('jobs')))('a public form through t
       const form = await surveyApp.request('/api/forms/survey', { headers: as(undefined, role) })
       expect([form.status, ((await form.json()) as { drafts?: boolean }).drafts ?? false], role).toEqual([200, may])
       expect((await surveyApp.request('/api/forms/survey', json({ values: {}, draft: true }, as(undefined, role)))).status, role).toBe(may ? 200 : 403)
+    }
+    // Listed for nobody it would not open for, as for someone whose role was changed since
+    const { rows: [{ id }] } = (await sql`select id from call_notes`.execute(db)) as { rows: [{ id: number }] }
+    for (const [role, may] of [['admin', true], ['typist', false], ['reviewer', false]] as const) {
+      const ask = async (address: string) => surveyApp.request(`/api/forms${address}`, { headers: as(undefined, role) })
+      const { forms } = (await (await ask('')).json()) as { forms: object[] }
+      expect([forms.length, (await ask(`/survey?submission=${id}`)).status], role).toEqual(may ? [1, 200] : [0, 403])
     }
     expect((await sql`delete from call_notes returning state`.execute(db)).rows).toEqual([{ state: 'draft' }])
   })
