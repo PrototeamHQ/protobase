@@ -40,9 +40,10 @@ export const listForms = async (deps: Deps, { forms, source }: FormPlaces, sessi
     const entry = deps.registry.find(resource)
     if (entry) operations.set(resource, (await requestAccess(deps, entry, session)).resolved.operations)
   }
-  // One begun about a record they no longer read would not open
-  const readable = await readableRecords(deps.db, deps, session, listed.flatMap(({ draft }) => draft?.about ?? []))
-  const mayGoOn = ({ creates, draft }: ListedForm) => !draft || (operations.get(creates)?.read && (draft.about ?? []).every((each) => readable.has(recordText(each))))
+  // One they no longer read, or about a record they no longer read, would not open
+  const neededFor = ({ creates, draft }: ListedForm) => (draft ? [{ resource: creates, key: draft.key }, ...(draft.about ?? [])] : [])
+  const readable = await readableRecords(deps.db, deps, session, listed.flatMap(neededFor))
+  const mayGoOn = (form: ListedForm) => neededFor(form).every((each) => readable.has(recordText(each)))
   const may = (form: ListedForm) => form.access === 'public' && !form.draft ? !record : operations.get(form.creates)?.create && mayGoOn(form)
   return { ...(record && { about: record }), forms: listed.filter(may).map(({ name, title, draft }) => ({ name, title, ...(draft && { draft: { key: draft.key, savedAt: draft.savedAt } }) })) }
 }
