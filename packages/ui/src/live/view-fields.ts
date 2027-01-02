@@ -1,6 +1,6 @@
 import type { FieldType, FilterWidgetModel, ResourceModel, ViewModel } from '@protobase/schema'
 import type { FacetGroupConfig, FilterConfig, RangeConfig } from '../filter-panel'
-import { formatMoney } from '../format/money'
+import { formatAmount } from '../format/money'
 
 const numberTypes: FieldType[] = ['integer', 'bigint', 'decimal']
 
@@ -56,6 +56,7 @@ export const rangeFormat = (view: ViewModel | undefined, field: string) => {
   const hints = view?.fields[field]
   const suffix = hints?.suffix ?? ''
   const currency = hints?.currency
-  if (currency !== undefined) return (value: number) => `${formatMoney(value * 100, currency).replace('.00', '')}${suffix}`
+  // Keep whole range labels compact unless the view asks for a specific precision.
+  if (currency !== undefined) return (value: number) => formatAmount(value, currency, hints?.decimals ?? (Number.isInteger(value) ? 0 : undefined), suffix)
   return (value: number) => `${hints?.prefix ?? ''}${value}${suffix}`
 }

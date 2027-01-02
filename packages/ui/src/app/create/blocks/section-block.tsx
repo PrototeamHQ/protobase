@@ -10,5 +10,5 @@ export const SectionBlock = ({ node, children, className }: BlockProps) => {
       {children}
     </FormSection>
   )
-  return className === undefined ? section : <div className={className}>{section}</div>
+  return className === undefined ? section : <div data-form-section className={className}>{section}</div>
 }
