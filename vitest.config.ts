@@ -66,6 +66,7 @@ const mocking = [
   'packages/ui/src/app/field-types/workflow/use-layout.test.ts',
   'packages/ui/src/app/pages/action-href.test.ts',
   'packages/ui/src/app/relation-scan.test.tsx',
+  'packages/ui/src/app/searches/use-save-search-actions.test.ts',
   'packages/ui/src/calls/use-call-session.test.tsx',
   'packages/ui/src/locale/load-texts.test.tsx',
   'packages/ui/src/people/use-members.test.ts',
