@@ -1,4 +1,5 @@
-import { recordText, type ListedForm, type RecordAddress, type SourcedForm } from '@protobase/schema'
+import type { ListedForm, RecordAddress, SourcedForm } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
 import { readableRecords } from '../readable-record'
 import type { Session } from '../types'
@@ -12,19 +13,19 @@ type Linked = Pick<SourcedForm, 'about' | 'links'>
  */
 export const toldSubjects = async (deps: Deps, session: Session, filled: readonly Linked[]): Promise<RecordAddress[][]> => {
   const linkOf = ({ links }: Linked, subject: RecordAddress) => {
-    const key = links?.keys[recordText(subject)]
+    const key = links?.keys[recordAddressText(subject)]
     return links && key !== undefined ? { resource: links.resource, key } : undefined
   }
   const readable = await readableRecords(deps.db, deps, session, filled.flatMap((form) => (form.about ?? []).map((subject) => linkOf(form, subject)).filter((link) => link !== undefined)))
   return filled.map((form) => (form.about ?? []).filter((subject) => {
     if (!form.links) return true
     const link = linkOf(form, subject)
-    return link !== undefined && readable.has(recordText(link))
+    return link !== undefined && readable.has(recordAddressText(link))
   }))
 }
 
 /** These forms without the drafts that are not about `record` as far as this person may be told, so a list for a record tells no more than its drafts do once opened. */
 export const withToldDrafts = async (deps: Deps, session: Session, forms: readonly ListedForm[], record: RecordAddress) => {
   const told = await toldSubjects(deps, session, forms.map(({ draft }) => draft ?? {}))
-  return forms.filter(({ draft }, index) => !draft || told[index]!.some((each) => recordText(each) === recordText(record)))
+  return forms.filter(({ draft }, index) => !draft || told[index]!.some((each) => recordAddressText(each) === recordAddressText(record)))
 }

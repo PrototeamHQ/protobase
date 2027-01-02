@@ -1,5 +1,6 @@
 import type { Db } from '@protobase/query'
-import { recordText, type FieldModel, type RecordAddress } from '@protobase/schema'
+import type { FieldModel, RecordAddress } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import { readableKeys } from './channels/records-readable'
 import type { Deps } from './deps'
 import { canonicalKey } from './key'
@@ -30,7 +31,7 @@ export const readableRecords = async (db: Db, deps: Deps, session: Session, addr
     })
     // By `recordKey`
     const found = await readableKeys(deps, db, session, entry, keys.map(({ key }) => key), () => recordAccesses(deps, entry, session))
-    for (const { address, key } of keys) if (found.has(JSON.stringify(key.map(String)))) readable.add(recordText(address))
+    for (const { address, key } of keys) if (found.has(JSON.stringify(key.map(String)))) readable.add(recordAddressText(address))
   }
   return readable
 }

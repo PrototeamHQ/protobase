@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { isApiError, type Client, type PublicForm } from '@protobase/client'
-import { formPath, recordText, type RecordAddress } from '@protobase/schema'
+import { formPath, type RecordAddress } from '@protobase/schema'
+import { recordAddressText } from '@protobase/schema/internal'
 import { AuthLayout } from '../auth/auth-layout'
 import { useSignInAddress } from '../auth/use-sign-in-address'
 import { useAuth } from '../auth/auth-provider'
@@ -31,7 +32,7 @@ type Api = Pick<ApiProviderProps, 'baseUrl' | 'client'>
 const OpenForm = ({ name, step, about, submission, unauthenticated }: FormPageProps & { unauthenticated: ReactNode }) => {
   const client = useClient()
   // Read once: a form read again under what is filled in, back from the camera or online, could ask other questions
-  const form = useQuery({ queryKey: keys.publicForm(name, about && recordText(about), submission), queryFn: () => client.form(name, about, submission), staleTime: Infinity, ...(submission !== undefined && { gcTime: 0 }), refetchOnWindowFocus: false, refetchOnReconnect: false })
+  const form = useQuery({ queryKey: keys.publicForm(name, about && recordAddressText(about), submission), queryFn: () => client.form(name, about, submission), staleTime: Infinity, ...(submission !== undefined && { gcTime: 0 }), refetchOnWindowFocus: false, refetchOnReconnect: false })
   if (form.isPending) return <Opening />
   if (form.error) {
     if (isApiError(form.error) && form.error.status === 404) return <Notice title={text('notFound')}>{text('noForm')}</Notice>
@@ -105,7 +106,7 @@ const LoadedForm = ({ form, step }: { form: PublicForm; step?: string }) => {
   }), [client, form])
   const records = form.submission?.about ?? (form.about ? [form.about] : [])
   return (
-    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'} {...(records.length > 0 && { description: <span className="flex flex-col">{records.map((record) => <AboutRecord key={recordText(record)} about={record} label={text('about', { record: record.label })} />)}</span> })}>
+    <AuthLayout title={title} size={holdsPicture(form) ? 'lg' : 'md'} {...(records.length > 0 && { description: <span className="flex flex-col">{records.map((record) => <AboutRecord key={recordAddressText(record)} about={record} label={text('about', { record: record.label })} />)}</span> })}>
       {sent ? (
         <div className="flex flex-col gap-3">
           <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-body font-medium text-success-text">
