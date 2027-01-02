@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPageProblems, FieldInput, formPage, Section, Show } from '@protobase/layout'
 import { FieldIssue } from '@protobase/schema'
 import { formSubmissionsView } from './modules/forms/config/form_submissions/ui'
+import { checkAbout } from './modules/forms/form/about'
 import { checkAnswers } from './modules/forms/form/check-answers'
 import { choicesIn, choicesProblem } from './modules/forms/form/choices'
 import { formLayout } from './modules/forms/form/form-layout'
@@ -152,6 +153,17 @@ describe('a question that shows only for some answers', () => {
     expect(() => when(safe, 'constructor')).toThrow('"constructor" is no answer')
     expect(() => when(reading, '9')).toThrow('"CO (ppm)" is no choice and no yes or no')
     for (const asked of [undefined, why]) expect(() => when(asked, 'Refused')).toThrow('has to stand above it')
+  })
+})
+
+describe('the records of a form', () => {
+  it('are named only by someone signed in, whatever a visitor may read', async () => {
+    const records = [{ resource: 'jobs', key: '1' }]
+    const canRead = async () => true
+    expect(await checkAbout(records, 'jobs', { canRead, session: { user: { id: 'tim' } } })).toEqual(records)
+    const visitor = { canRead, session: { user: { id: '' }, anonymous: true as const } }
+    await expect(checkAbout(records, 'jobs', visitor)).rejects.toThrow('Only people who sign in can fill in a form about a record')
+    expect(await checkAbout([], null, visitor)).toEqual([])
   })
 })
 
