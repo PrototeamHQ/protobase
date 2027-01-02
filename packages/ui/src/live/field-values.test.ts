@@ -41,9 +41,19 @@ describe('field values', () => {
   })
 
   it('turns stored values into draft text', () => {
-    expect(toDraft(null)).toBe('')
-    expect(toDraft('12.50')).toBe('12.50')
-    expect(toDraft(7)).toBe('7')
+    expect(toDraft(field('text'), null)).toBe('')
+    expect(toDraft(field('decimal'), '12.50', '.')).toBe('12.50')
+    expect(toDraft(field('integer'), 7)).toBe('7')
+  })
+
+  it('writes a stored decimal as the language of the app reads it back, and no other value', () => {
+    expect(toDraft(field('decimal'), '1.234', ',')).toBe('1,234')
+    expect(toFieldDraft(field('decimal'), 1.5, ',')).toBe('1,5')
+    for (const other of ['text', 'date', 'currency'] as const) expect(toDraft(field(other), '1.234', ',')).toBe('1.234')
+    for (const decimal of [',', '.'] as const) for (const stored of ['1.234', '-0.125', '12.50', '1234.567', '1234567.891', '7', '0.000001', '12345678901234567890.123']) {
+      const draft = toFieldDraft(field('decimal'), stored, decimal)
+      expect([toPatchValue(field('decimal'), draft, decimal), differs(field('decimal'), draft, stored, decimal)], `${stored} with ${decimal}`).toEqual([stored, false])
+    }
   })
 
   it('sends integers as numbers and decimals as text', () => {
