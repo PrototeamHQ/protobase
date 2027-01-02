@@ -4,7 +4,7 @@ import { checkAbout, checkReadable } from '../../form/about'
 import { checkAnswers } from '../../form/check-answers'
 import type { Question } from '../../form/question'
 import { isAboutNow, type AboutResource } from '../about-records'
-import { answersAsSent, takeFiles } from '../../form/take-files'
+import { takeFiles } from '../../form/take-files'
 
 type Submission = { template_id: string | number; version_id: string | number; title: string; answers: unknown; about: unknown; status: string; submitted_at: unknown; locked: boolean }
 
@@ -13,7 +13,7 @@ type Submission = { template_id: string | number; version_id: string | number; t
  * draft may leave some open. One sent with a signature is locked.
  */
 export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row extends Partial<Submission>>(values: Row, { before, tenant, trx, takeFile, canRead }: PrepareContext<any>): Promise<Row> => {
-  if (before && values.answers === undefined && values.status === undefined) return values
+  if (before && values.answers === undefined) return values
   const { version_id, status } = { ...before, ...values } as Submission
   if (before?.status === 'submitted' && status === 'draft') throw new FieldIssue('status', 'A form that was sent is no draft again')
   const { rows: [version] } = await sql<{ template_id: string; slug: string; name: string; questions: Question[]; archived: boolean; about: string | null }>`
@@ -26,8 +26,7 @@ export const checkSubmissionIn = (about: readonly AboutResource[]) => async <Row
   if (before) await checkReadable(before.about as RecordAddress[], canRead)
   const records = before ? undefined : await checkAbout(values.about, version.about, canRead)
   const stored = (before?.answers ?? {}) as Record<string, unknown>
-  const given = values.answers ?? answersAsSent(version.questions, stored)
-  const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, given, { draft: status === 'draft' }), { stored, takeFile })
+  const answers = await takeFiles(version.slug, version.questions, checkAnswers(version.questions, values.answers, { draft: status === 'draft' }), { stored, takeFile })
   const sent = {
     ...values,
     answers,
