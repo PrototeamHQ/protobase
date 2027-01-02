@@ -23,6 +23,7 @@ const machines = resource('machines')
   .fields({
     id: f.integer().readOnly().filterable().sortable(),
     name: f.text(),
+    notes: f.text(),
     host_id: f.relation('hosts'),
     os_type: f.enum(['linux', 'desktop']).default('linux'),
     vcpus: f.integer(),
@@ -79,13 +80,12 @@ const functions = async (name: string, options?: InvokeOptions) => {
 const machinesView = view<typeof machines>('machines')
   .names({ singular: 'Machine', plural: 'Machines' })
   .layout((r) => [l.section('The machine', [r.name, r.host_id, r.os_type, r.vcpus]), l.blocks(Section({ title: 'Access', columns: 1, children: [FieldInput({ source: 'user' }), FieldInput({ source: 'password', label: 'Console password' })] }))])
-  .createPage(machineForm)
 
-const Lab = ({ start, onSaved }: { start: string; onSaved?: (row: Record<string, unknown>) => void }) => {
+const Lab = ({ start, onSaved, tree = machineForm }: { start: string; tree?: typeof machineForm; onSaved?: (row: Record<string, unknown>) => void }) => {
   const [api] = useState(() => {
     const base = fakeApi({
       resources: [hosts.toModel(), machines.toModel()],
-      views: [view<typeof hosts>('hosts').toModel(), machinesView.toModel()],
+      views: [view<typeof hosts>('hosts').toModel(), machinesView.fields((r) => ({ notes: r.notes.multiline() })).createPage(tree).toModel()],
       rows: { hosts: [{ id: 1, name: 'rack-1' }], machines: [{ id: 7, name: 'db1', host_id: 1, os_type: 'linux', vcpus: 2, unattended: false, user: 'ops', password: 'old-pass' }] },
       ...(onSaved && { afterWrite: (_resource: string, row: Record<string, unknown>) => onSaved(row) }),
     })
@@ -96,6 +96,32 @@ const Lab = ({ start, onSaved }: { start: string; onSaved?: (row: Record<string,
       <App client={api.client} auth={session} initialUrl={start} workspace="Ana's lab" />
     </div>
   )
+}
+
+export const FieldsInStep: StoryObj = {
+  tags: ['play'],
+  render: () => {
+    const tree = CreatePage({
+      children: Steps({
+        children: [
+          Step({ name: 'machine', label: 'The machine', children: [FieldInput({ source: 'notes' }), FieldInput({ source: 'name' }), FieldInput({ source: 'user' })] }),
+          Step({ name: 'access', label: 'Access', children: FieldInput({ source: 'password' }) }),
+        ],
+      }),
+    })
+    return <Lab tree={tree} start={appPath({ kind: 'create', resource: 'machines' })} />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = await canvas.findByRole('textbox', { name: /Name/ })
+    const user = canvas.getByRole('textbox', { name: /User/ })
+    const fields = name.closest('.form-fields')!
+    expect(fields).toContainElement(canvas.getByRole('textbox', { name: /Notes/ }))
+    expect(fields).toContainElement(user)
+    const [notesBox, nameBox, userBox] = Array.from(fields.children, (field) => field.getBoundingClientRect())
+    expect(nameBox!.top - notesBox!.bottom).toBeCloseTo(20, 0)
+    expect(userBox!.top - nameBox!.bottom).toBeCloseTo(20, 0)
+  },
 }
 
 export const AsATree: StoryObj = { name: 'Steps, conditions and defaults', render: () => <Lab start={appPath({ kind: 'create', resource: 'machines' })} /> }

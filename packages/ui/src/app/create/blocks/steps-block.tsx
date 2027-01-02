@@ -6,6 +6,7 @@ import { propsOf, type BlockProps } from '../../pages/blocks/block-props'
 import { Problem } from '../../pages/problem'
 import { Link, useRouter } from '../../router'
 import { useCreateSession } from '../create-session'
+import { FormFields } from '../form'
 import { useRecordForm } from '../record-form'
 import { text } from '../messages'
 
@@ -51,7 +52,7 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
   if (!session) return <Problem>{text('outsideCreate', { type: 'Steps' })}</Problem>
   const shown = index === -1 ? undefined : steps[index]
   return (
-    <div className={cn('flex flex-col gap-6 py-6', className)}>
+    <div data-form-section className={cn('flex flex-col gap-6 py-6', className)}>
       <nav aria-label={text('steps')}>
         <p className="text-muted-foreground sm:hidden">{shown ? text('stepOf', { number: index + 1, count: steps.length, label: shown.label }) : ''}</p>
         <ol className="hidden flex-wrap gap-x-6 gap-y-2 sm:flex">
@@ -98,4 +99,4 @@ export const StepsBlock = ({ node, children, className }: BlockProps) => {
 }
 
 /** One step's fields and text, one under the other, as the form's sections are. */
-export const StepBlock = ({ children }: BlockProps) => <div className="divide-y divide-border">{children}</div>
+export const StepBlock = ({ children }: BlockProps) => <FormFields inStep>{children}</FormFields>

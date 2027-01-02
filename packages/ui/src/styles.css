@@ -4,3 +4,24 @@
 @import "./base.css";
 @import "./press.css";
 @source "./";
+
+@layer components {
+  /* Steps and sections provide their own padding. Space only the fields between them. */
+  .form-fields {
+    > :not(section, [data-form-section]) + :not(section, [data-form-section]) {
+      margin-block-start: 1.25rem;
+    }
+    > :is(section, [data-form-section]):not(:first-child),
+    > :is(section, [data-form-section]) + * {
+      border-block-start: 1px solid var(--border);
+    }
+    > :is(section, [data-form-section]) + :not(section, [data-form-section]),
+    &:not([data-in-step]) > :first-child:not(section, [data-form-section]) {
+      padding-block-start: 1.5rem;
+    }
+    > :not(section, [data-form-section]):has(+ :is(section, [data-form-section])),
+    &:not([data-in-step]) > :last-child:not(section, [data-form-section]) {
+      padding-block-end: 1.5rem;
+    }
+  }
+}

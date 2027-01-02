@@ -130,6 +130,10 @@ export const BottomBarFromMeta: StoryObj = {
     const bar = await canvas.findByRole('navigation', { name: 'Tabs' })
     expect(within(bar).getAllByRole('link').map((link) => link.textContent)).toEqual(['My orders', 'Help'])
     expect(within(bar).getByRole('link', { name: 'My orders' })).toHaveAttribute('aria-current', 'page')
+    // Truncation clips the descenders in "My orders" and "Help" if the line is only as tall as the font.
+    for (const label of within(bar).getAllByText(/^(My orders|Help)$/)) {
+      expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(1.25 * parseFloat(getComputedStyle(label).fontSize))
+    }
     // The page starts directly below the top bar, which is fixed while the page scrolls
     expect((canvasElement.querySelector('main') as HTMLElement).getBoundingClientRect().top).toBeCloseTo((canvasElement.querySelector('header') as HTMLElement).getBoundingClientRect().bottom, 0)
     await userEvent.click(within(bar).getByRole('button', { name: 'More' }))
