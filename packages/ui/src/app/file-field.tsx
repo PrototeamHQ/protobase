@@ -91,13 +91,9 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
     onSettled: () => setProgress(undefined),
   })
 
-  const uploads = useRecordForm()?.uploads
+  const hold = useRecordForm()?.upload
   const state = upload.isPending ? 'running' : upload.isError ? 'failed' : undefined
-  useEffect(() => {
-    if (!uploads || !state) return
-    uploads(field.name, state)
-    return () => uploads(field.name, undefined)
-  }, [uploads, field.name, state])
+  useEffect(() => (state ? hold?.(field.name, state) : undefined), [hold, field.name, state])
 
   if (locked || field.readOnly) return <FileSummary value={value} field={field.name} resource={resource} record={record} />
 
@@ -121,7 +117,7 @@ export const FileField = ({ field, hints, resource, record, value, locked, inval
     <div className="mt-2 flex flex-col items-start gap-2">
       <ErrorBanner title={appText('notUploaded')} error={upload.error} />
       {/* In a form that waits for it, going on without the file is said by taking it out */}
-      {uploads && <Button size="sm" variant="ghost" aria-invalid={invalid || undefined} onClick={() => upload.reset()}>{appText('remove')}</Button>}
+      {hold && <Button size="sm" variant="ghost" aria-invalid={invalid || undefined} onClick={() => upload.reset()}>{appText('remove')}</Button>}
     </div>
   )
 

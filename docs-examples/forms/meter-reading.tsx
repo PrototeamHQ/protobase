@@ -7,7 +7,8 @@ export const meterReadings = resource('meter_readings')
   .fields({ id: f.bigint().readOnly().dbDefault(), reading: f.integer().min(0), serial_number: f.text().max(40), notes: f.text().max(2000).optional() })
   .primaryKey((r) => r.id)
 
-// Each field where the meter has it. The picture is a file the app's site serves.
+// Each field where the meter has it. The picture is a file the app's own site serves: put gas-meter.svg, beside this file
+// in docs-examples/forms, at that address, or give the full https: address of one of yours.
 export const meterReading = formTemplate<typeof meterReadings>('meter-reading', {
   target: { resource: 'meter_readings' },
   access: 'public',

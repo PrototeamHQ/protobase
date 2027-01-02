@@ -360,7 +360,9 @@ const photographed = formOf(
 
 // An upload that stays under way until the story lets it fail
 let failUpload = () => {}
-const slowUpload = () => new Promise<never>((_, reject) => { failUpload = () => reject(new ApiError({ type: 'urn:protobase:problem:unsupported-file', title: 'Unsupported Media Type', status: 415, detail: 'The photo is too dark' })) })
+// As `failUpload`, of every upload, in the order they began
+const failing: Array<() => void> = []
+const slowUpload = () => new Promise<never>((_, reject) => { failUpload = () => reject(new ApiError({ type: 'urn:protobase:problem:unsupported-file', title: 'Unsupported Media Type', status: 415, detail: 'The photo is too dark' })); failing.push(failUpload) })
 
 export const KeptContentsChecks: StoryObj = {
   name: 'What a field keeps itself goes along as its spot closes and moves (checks)',
@@ -474,6 +476,34 @@ export const UploadFailsBehindChecks: StoryObj = {
     await userEvent.click(refused.getByRole('button', { name: 'Remove' }))
     await userEvent.keyboard('{Escape}')
     await canvas.findByRole('button', { name: '1: Photo' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
+    expect(saved).toEqual([expect.objectContaining({ reading: 123 })])
+  },
+}
+
+const twice = formOf(formPage([FieldInput({ source: 'photo' }), FieldInput({ source: 'reading' }), FieldInput({ source: 'photo' })]))
+
+export const SameFieldTwiceChecks: StoryObj = {
+  name: 'Two uploads of one field each hold the form (checks)',
+  tags: ['play', '!dev'],
+  render: () => <MeterForm form={twice} upload={slowUpload} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    failing.length = 0
+    await canvas.findByLabelText(/Reading/)
+    for (const place of canvas.getAllByLabelText('Choose a file for Photo')) await userEvent.upload(place, new File(['x'], 'meter.png', { type: 'image/png' }))
+    await waitFor(() => expect(failing).toHaveLength(2))
+    await userEvent.type(canvas.getByLabelText(/Reading/), '123')
+
+    // The first fails and is taken out, which says nothing of the other
+    failing[0]!()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    expect((await canvas.findAllByText('Still uploading. Wait a moment, then send it.')).length).toBeGreaterThan(0)
+    expect(saved).toEqual([])
+    failing[1]!()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     expect(await canvas.findByRole('status')).toHaveTextContent('Thank you.')
     expect(saved).toEqual([expect.objectContaining({ reading: 123 })])

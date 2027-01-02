@@ -158,11 +158,15 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     setDisabled((known) => new Map(known).set(name, (known.get(name) ?? 0) + 1))
     return () => setDisabled((known) => new Map(known).set(name, (known.get(name) ?? 1) - 1))
   }, [])
-  // The fields whose file is still on its way, or did not arrive
-  const [uploading, setUploading] = useState<ReadonlyMap<string, UploadState>>(new Map())
-  const uploads = useCallback((name: string, state: UploadState | undefined) => {
-    setUploading((known) => new Map(state ? [...known, [name, state]] : [...known].filter(([other]) => other !== name)))
-    setErrors((known) => (known[name]?.code?.startsWith('upload-') ? without(known, name) : known))
+  // The files still on their way, or that did not arrive, each on its own, as a form may ask a field in two places
+  const [uploading, setUploading] = useState<ReadonlyMap<object, { name: string; state: UploadState }>>(new Map())
+  const upload = useCallback((name: string, state: UploadState) => {
+    const own = {}
+    setUploading((known) => new Map(known).set(own, { name, state }))
+    return () => {
+      setUploading((known) => new Map([...known].filter(([other]) => other !== own)))
+      setErrors((known) => (known[name]?.code?.startsWith('upload-') ? without(known, name) : known))
+    }
   }, [])
   // How many records it makes: one unless the form asks, or the address says how many it asked for
   const [count, setCounted] = useState(() => givenCount(counted, values))
@@ -281,9 +285,9 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
       return false
     }
     // Nor is it sent without a file someone chose: one still on its way, or one that failed and was not taken out
-    const held = [...uploading].filter(([name]) => !emptied.has(name))
+    const held = [...uploading.values()].filter(({ name }) => !emptied.has(name))
     if (held.length > 0) {
-      setErrors((known) => ({ ...known, ...Object.fromEntries(held.map(([name, state]) => [name, { code: `upload-${state}`, field: name, message: text(state === 'running' ? 'stillUploading' : 'uploadFailed') }])) }))
+      setErrors((known) => ({ ...known, ...Object.fromEntries(held.map(({ name, state }) => [name, { code: `upload-${state}`, field: name, message: text(state === 'running' ? 'stillUploading' : 'uploadFailed') }])) }))
       setRejections((count) => count + 1)
       return false
     }
@@ -401,7 +405,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const formValues = useMemo(() => ({ ...Object.fromEntries(names.map((name) => [name, formValue(current[name])])), ...counting }), [JSON.stringify(names.map((name) => formValue(current[name]))), count])
   // How many it makes, out of range once Create was pressed, is refused until it is put right
   const refusedCount = submitted && counted && countProblem ? { [counted.name]: countProblem } : {}
-  const refused = new Set([...Object.keys(errors), ...Object.keys(refusedCount), ...[...uploading.keys()].filter((name) => !emptied.has(name))])
+  const refused = new Set([...Object.keys(errors), ...Object.keys(refusedCount), ...[...uploading.values()].flatMap(({ name }) => (emptied.has(name) ? [] : [name]))])
   // A check's problems with no field of the form show above it once Create was pressed
   const elsewhere = Object.entries(problems).flatMap(([name, message]) => (names.includes(name) || name === counted?.name ? [] : [message]))
   const message = feedback.message ?? (submitted && elsewhere.length > 0 ? elsewhere.join(' ') : undefined)
@@ -419,7 +423,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     errors: { ...Object.fromEntries(Object.entries(errors).map(([name, problem]) => [name, problem.message])), ...refusedCount },
     has: Object.fromEntries(names.map((name) => [name, !isEmptyValue(current[name])])),
   }
-  const form: RecordForm = { values: formValues, data, refused, refusals: rejections, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable, uploads, state }
+  const form: RecordForm = { values: formValues, data, refused, refusals: rejections, problemOf, input, answered: (name, value) => setData((known) => ({ ...known, [name]: value })), fill, require, disable, upload, state }
 
   return { ref, sections, set, fill, submit, touched, saving: busy, message, defaultsFailure: defaultsRead.error ?? undefined, form, given, count, setCount }
 }

@@ -17,12 +17,14 @@ export const spreadPins = (boxes: readonly PinBox[], height: number): number[] =
     const free = (top: number) => placed.every((other) => !overlaps({ ...box, top }, other))
     // Inside the picture, where it fits
     const own = Math.max(0, Math.min(box.top, height - box.height))
-    const beside = placed
-      .flatMap((other) => [other.top + other.height + gap, other.top - box.height - gap])
-      .filter((top) => top >= 0 && top + box.height <= height && free(top))
-      .sort((one, other) => Math.abs(one - own) - Math.abs(other - own))
-    const below = Math.max(height, ...placed.map((other) => other.top + other.height)) + gap
-    const top = free(own) ? own : (beside[0] ?? below)
+    const elsewhere = () => {
+      const beside = placed
+        .flatMap((other) => [other.top + other.height + gap, other.top - box.height - gap])
+        .filter((top) => top >= 0 && top + box.height <= height && free(top))
+        .sort((one, other) => Math.abs(one - own) - Math.abs(other - own))
+      return beside[0] ?? Math.max(height, ...placed.map((other) => other.top + other.height)) + gap
+    }
+    const top = free(own) ? own : elsewhere()
     placed.push({ ...box, top })
     return top - box.top
   })

@@ -34,8 +34,8 @@ export type RecordForm = {
   require?: (name: string) => () => void
   /** Shows a field disabled and sends it empty while a `FieldInput` says so; returns how to stop. Only a create form has it. */
   disable?: (name: string) => () => void
-  /** Tells how the upload of a field's file goes, while it runs or has failed: the form is not sent without it unnoticed. Only a create form has it. */
-  uploads?: (name: string, state: UploadState | undefined) => void
+  /** Holds the form for the upload of a field's file, while it runs or once it has failed; returns how to stop. Only a create form has it. */
+  upload?: (name: string, state: UploadState) => () => void
   /** The form's own state, which `@form.valid`, `@form.dirty` and the rest read; a form that sent its record has none. */
   state?: FormState
 }
