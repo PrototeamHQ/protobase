@@ -2,7 +2,7 @@ import { recordGrantsClient } from './record-grants'
 import type { KeyValue, RecordAddress } from '@protobase/schema'
 import { encodeKey, recordAddressText } from '@protobase/schema/internal'
 import { labelEntries, listWire, photosWire, queryString, filterText, type FilterInput, type ListParams, type MapParams } from './query-string'
-import { originOf, photosWithOrigin, withFileOrigin } from './file-urls'
+import { formWithOrigin, originOf, photosWithOrigin, withFileOrigin } from './file-urls'
 import { createTransport, systemUrlOf, type CacheMode, type ClientOptions } from './transport'
 import { fileReadUrl } from './file-read-url'
 import { fetchWithProgress, type UploadProgress } from './upload-request'
@@ -452,7 +452,7 @@ export const createClient = (options: ClientOptions = {}) => {
   const form = async (name: string, about?: RecordAddress, submission?: string): Promise<PublicForm> => {
     const query = submission === undefined ? aboutQuery(about) : submissionQuery(submission)
     const found = (await (await send({ method: 'GET', path: formPath(name), query, system: true })).json()) as PublicForm
-    return { ...found, ...(found.submission && { submission: { ...found.submission, answers: withFileOrigin(found.submission.answers, origin) } }) }
+    return formWithOrigin(found, systemUrlOf(options.baseUrl))
   }
 
   /** The forms the person signed in may fill in (`GET /api/forms`): those about the record `about`, or those about none. */

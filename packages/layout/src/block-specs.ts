@@ -186,7 +186,7 @@ const specs: Record<string, BlockSpec> = {
   StepUp: { children: true, props: { minutes: optional('integer'), title: optional('text'), why: optional('text'), confirmed: optional('text'), place: optional('stepUpPlace'), words: optional('stepUpWords'), look: optional('stepUpLook'), resend: optional('stepUpResend'), byEmail: optional('stepUpByEmail'), rereads: optional('integer') } },
   Switch: { children: true, props: { fallback: optional('content') } },
   Match: { children: true, props: { when: required('text') } },
-  Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean'), sameTab: optional('boolean') } },
+  Link: { children: true, props: { via: optional('linkVia'), href: optional('text'), to: optional('address'), variant: optional('variant'), title: optional('text'), logo: optional('text'), logoTint: optional('logoTint'), logoAlone: optional('boolean'), reload: optional('boolean'), sameTab: optional('boolean'), newTab: optional('boolean') } },
   Tabs: { children: true, props: { param: optional('text') } },
   Tab: { children: true, props: { name: required('text'), label: required('shown') } },
   Settings: { children: false, props: { resource: required('text'), fields: optional('texts'), title: optional('shown'), description: optional('shown'), span: optional('span') } },

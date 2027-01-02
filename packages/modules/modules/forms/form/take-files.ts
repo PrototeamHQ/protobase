@@ -1,10 +1,8 @@
 import type { FileTaker } from '@protobase/schema'
 import { isFileType, type Question } from './question'
+import { nameOf } from './stored-file'
 
 const accepted = { photo: ['image/*'], signature: ['image/png'] } as Record<string, string[]>
-
-/** The name a stored file was uploaded under. */
-const nameOf = (uri: string) => new URLSearchParams(uri.slice(uri.indexOf('?') + 1)).get('name') ?? ''
 
 type StoredFile = { file: string; name: string }
 

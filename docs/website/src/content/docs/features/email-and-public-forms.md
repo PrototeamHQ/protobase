@@ -24,6 +24,7 @@ description: Mail the app sends, from templates and with attachments, PDF docume
 - [Form templates](/reference/forms/): A form at its own address lets people without an account create a record, such as a contact request.
 - [Form layouts](/reference/forms/#layout): A form is laid out with the layout blocks: fields beside each other, steps with an address each, text and pictures, and questions that show only for some answers.
 - [Forms about a record](/modules/#forms): A form such as an inspection is filled in from a record's page, and the record lists every form filled in about it.
+- [Guidance in a form](/modules/#forms): For an answer past a limit, a form says what to do, with a PDF to open and a number to call, all set by the business.
 - [Forms finished later](/modules/#forms): A form is saved unfinished, with its photos, and waits for who began it. Once sent it is changed only by those who may, and a signed one by nobody.
 - [Fields on a picture](/reference/blocks/#imageoverlay-and-pin): A form asks each answer at its spot on a picture, such as a meter's reading and serial number. On a phone each spot is a number that opens its field.
 - [Bot check](/reference/forms/#bot-check): Each submission passes a check in the browser, without a third-party service or a puzzle.

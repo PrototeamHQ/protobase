@@ -27,6 +27,20 @@ export type ShownWhen = {
   answers: Array<string | boolean>
 }
 
+/** What the form says under a question for some answers to it: past a limit of a number, or one of `answers`. */
+export type Guidance = {
+  /** In plain digits, such as `9.5`. */
+  above?: string
+  below?: string
+  /** Any of these, as they are stored. */
+  answers?: Array<string | boolean>
+  message: string
+  /** A PDF to open, as the file is stored, and the text on its button. */
+  document?: { file: string; label: string }
+  /** A number to call, and the text on its button. */
+  call?: { phone: string; label: string }
+}
+
 /** One question of a published version, or the heading of a section, which the questions up to the next one are under. */
 export type Question = {
   /** What its answers are stored under. It stays the same when the label is reworded. */
@@ -39,6 +53,7 @@ export type Question = {
   choices?: string[]
   /** When it shows; always when omitted. A section hides its questions with it. */
   shown_when?: ShownWhen
+  guidance?: Guidance[]
 }
 
 /** The questions without the headings between them. */

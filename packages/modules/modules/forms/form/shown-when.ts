@@ -7,17 +7,21 @@ export type ShownFor = Pick<Question, 'key' | 'label' | 'type' | 'choices'>
 
 const yesNo = new Map([['yes', true], ['no', false]])
 
-/** The condition of the question `label` on an answer to `asked`, one of the questions `above` it. Throws what is wrong with it. */
-export const shownWhen = (label: string, asked: ShownFor | undefined, text: string, above: readonly ShownFor[]): ShownWhen => {
-  const refuse = (problem: string) => new FieldIssue('template_id', `"${label}" shows only for some answers, ${problem}`)
-  if (!asked || !above.includes(asked)) throw refuse(`and the question they are given to has to stand above it`)
+/** The answers to `asked` its author wrote, one per line, as they are stored. Throws what `refuse` makes of one nobody can give. */
+export const answersTo = (asked: Pick<Question, 'label' | 'type' | 'choices'>, text: string, refuse: (problem: string) => Error) => {
   if (asked.type !== 'choice' && asked.type !== 'yes_no') throw refuse(`and "${asked.label}" is no choice and no yes or no`)
-  const answers = choicesIn(text).map((answer) => {
+  return choicesIn(text).map((answer) => {
     const given = asked.type === 'yes_no' ? yesNo.get(answer.toLowerCase()) : asked.choices?.find((choice) => choice === answer)
     if (given === undefined) throw refuse(`and "${answer}" is no answer to "${asked.label}"`)
     return given
   })
-  return { question: asked.key, answers }
+}
+
+/** The condition of the question `label` on an answer to `asked`, one of the questions `above` it. Throws what is wrong with it. */
+export const shownWhen = (label: string, asked: ShownFor | undefined, text: string, above: readonly ShownFor[]): ShownWhen => {
+  const refuse = (problem: string) => new FieldIssue('template_id', `"${label}" shows only for some answers, ${problem}`)
+  if (!asked || !above.includes(asked)) throw refuse(`and the question they are given to has to stand above it`)
+  return { question: asked.key, answers: answersTo(asked, text, refuse) }
 }
 
 /** Whether a question with this condition of its own shows, for the answers to the questions above it that show. */

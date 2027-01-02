@@ -142,6 +142,9 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   const names = asked ?? shape.flatMap((section) => section.fields)
   const [opened] = useState<Draft>(() => openedDraft(model, answers ?? {}))
   const [draft, setDraft] = useState<Draft>(() => ({ ...initialDraft(model, names, values), ...opened }))
+  // The answers it opened with that nobody changed since, which are sent as the API wrote them
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set(Object.keys(opened)))
+  const change = (names: readonly string[]) => setKept((known) => new Set([...known].filter((name) => !names.includes(name))))
   // The fields the person, the address, a file or a site gave: a default the function answers never stands in for them
   const [given, setGiven] = useState<ReadonlySet<string>>(() => new Set(Object.keys(values ?? {})))
   const [errors, setErrors] = useState<Record<string, ProblemError>>({})
@@ -200,13 +203,13 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
   })
   const answer = defaultsRead.data
   const answered = typeof answer === 'object' && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>) : {}
-  // What the form holds: what was given, else the function's default, else the record's own literal default; a
+  // What the form holds: what was given or it opened with, else the function's default, else the record's own literal default; a
   // disabled field holds nothing
   const current: Draft = { ...draft }
   const emptied = new Set([...hidden, ...[...disabled].flatMap(([name, count]) => (count > 0 ? [name] : []))])
   for (const name of names) {
     const field = model.fields[name]
-    if (field && !given.has(name) && Object.hasOwn(answered, name)) current[name] = answerValue(field, answered[name])
+    if (field && !given.has(name) && !kept.has(name) && Object.hasOwn(answered, name)) current[name] = answerValue(field, answered[name])
     if (field && (disabled.get(name) ?? 0) > 0) current[name] = field.type === 'boolean' ? false : ''
   }
 
@@ -244,6 +247,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     const cleared = (clears[name] ?? []).filter((other) => other !== name)
     setErrors((known) => [name, ...cleared].reduce((left, field) => without(left, field), known))
     setTouched(true)
+    change([name, ...cleared])
     setGiven((known) => new Set([...known].filter((field) => !cleared.includes(field))).add(name))
     setDraft((known) => ({ ...Object.fromEntries(Object.entries(known).filter(([field]) => !cleared.includes(field))), [name]: value }))
   }
@@ -261,6 +265,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
     const taken = Object.entries(filled).flatMap(([name, value]) => (names.includes(name) && model.fields[name] ? [[name, answerValue(model.fields[name]!, value)] as const] : []))
     if (taken.length === 0) return
     setTouched(true)
+    change(taken.map(([name]) => name))
     setGiven((known) => new Set([...known, ...taken.map(([name]) => name)]))
     setDraft((known) => ({ ...known, ...Object.fromEntries(taken) }))
   }
@@ -312,7 +317,7 @@ export const useCreateForm = ({ resource, values, sent, onCreated, feedback: mod
       }
     }
     return feedback.run(async () => {
-      const bodies = numberedBodies({ ...emptiedBody(model, untouchedAnswers(model, createBody(model, meta.resources, current), current, opened, answers ?? {}), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])
+      const bodies = numberedBodies({ ...emptiedBody(model, untouchedAnswers(model, createBody(model, meta.resources, current), kept, answers ?? {}), emptied), ...sent, ...extra }, counted ? count : 1, counted?.numbered ?? [])
       let made: MadeRecord[] = []
       try {
         if (call) {

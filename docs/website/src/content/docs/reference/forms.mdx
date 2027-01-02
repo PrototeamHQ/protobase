@@ -61,6 +61,7 @@ export const surveys = formSource({
 - `answers` names the JSON field the answers go into, by question. Check them in the resource's `.prepare()`: a `FieldIssue` with a `path` shows at the question the path names.
 - `version` comes back with the answers, so they are checked against the questions the person saw.
 - `layout` lays the questions out as a [template's layout](#layout) does, each a `FieldInput`, such as under a `Section` or in a `Show`; they are one under another by default. The app draws it as your code gives it, without the startup checks of a template's.
+- `find` gets `{ fileUrl }` last: `fileUrl({ resource, key, field, uri })` links a file one of your records holds, such as a PDF a `Link` of the `layout` opens. Anyone who gets the form can open it, without a grant to read the record. The link works for a day, as long as the record holds the file.
 - A question that is a file field, such as `f.file().capture()` or `f.file().signature()`, takes its file on the form's page, for people who sign in. Its answer is what the upload gave, which only the person who uploaded it can use, and only for that question of that form. In `.prepare()`, `takeFile` turns it into the value a file field stores, and refuses anything else; `form` is the name in the form's address. Keep that value in a file field of one of your resources, so the file is served with a signed link and is not cleaned up:
 
 ```ts

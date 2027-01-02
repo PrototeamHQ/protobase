@@ -209,6 +209,16 @@ describe('files of another origin', () => {
     expect(fileUrl({ uri: 'x:a.png', missing: true }, 'card')).toBeUndefined()
   })
 
+  it('download from there wherever a form links them, in its answers and its layout, and its links to pages stay', async () => {
+    const link = (href: string) => ({ type: 'Link', props: { href }, children: [] })
+    const form = { name: 'co', view: { resource: 'co', createPage: { type: 'Show', props: {}, children: [link(photo.url), link('/terms'), link('/api/filestore'), link(elsewhere.url)] } }, submission: { key: '1', answers: { photo } } }
+    const { fetch } = fakeFetch(() => json(form))
+    const opened = await createClient({ baseUrl: 'https://desk.example.com/api/v1', fetch }).form('co')
+    expect(opened.view).toMatchObject({ createPage: { children: [`https://desk.example.com${photo.url}`, '/terms', '/api/filestore', elsewhere.url].map(link) } })
+    expect(opened.submission!.answers).toEqual({ photo: { ...photo, url: `https://desk.example.com${photo.url}` } })
+    expect(await createClient({ fetch }).form('co')).toEqual(form)
+  })
+
   it('keep the path the API answers when the base URL is a path', async () => {
     const { fetch } = fakeFetch(() => json({ id: 1, photo }, { headers: { etag: '"1"' } }))
     expect((await createClient({ fetch }).get('orders', 1)).record).toEqual({ id: 1, photo })

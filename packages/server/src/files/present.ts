@@ -1,8 +1,9 @@
 import type { FieldModel } from '@protobase/schema'
-import { encodeKey, filePath } from '@protobase/schema/internal'
+import { encodeKey } from '@protobase/schema/internal'
 import type { RequestAccess } from '../request-access'
 import type { Row } from '../types'
-import { downloadExpiry, signedDownloadUrl } from './download-url'
+import { downloadExpiry } from './download-url'
+import { fileLinker } from './file-link'
 import { externalFile, parseExternalUrl } from './external-url'
 import { octetStream } from './media-types'
 import type { FilesRuntime } from './runtime'
@@ -19,14 +20,12 @@ export type FileObject =
   | { uri: string; name: string; type: string; size?: number; url?: string; placeholder?: string; variants?: Record<string, FileVariantObject> }
   | { uri: string; missing: true }
 
-// How to link a file's paths for this caller: a public provider's permanent address, or a signed link to this row's field.
-const linker = async (files: FilesRuntime, access: RequestAccess, row: Row, field: string, ref: FileRef, expires: number) => {
-  const provider = files.providers[ref.provider]!
-  if (provider.public) return async (path: string) => (provider.publicUrl ? `${provider.publicUrl}/${path}` : filePath(files.path, ref.provider, path))
+// How to link a file's paths for this caller; `undefined` for a private file of a row whose key is not at hand.
+const linker = (files: FilesRuntime, access: RequestAccess, row: Row, field: string, ref: FileRef, expires: number) => {
   const key = access.full.primaryKey.map((name) => row[name])
-  if (key.some((part) => typeof part !== 'string' && typeof part !== 'number')) return undefined
-  const keyText = encodeKey(key as Array<string | number>)
-  return (path: string) => signedDownloadUrl(files.signer, files.path, { provider: ref.provider, path, resource: access.entry.name, key: keyText, field, expires })
+  const known = key.every((part) => typeof part === 'string' || typeof part === 'number')
+  if (!known && !files.providers[ref.provider]!.public) return
+  return fileLinker(files, ref.provider, { resource: access.entry.name, key: known ? encodeKey(key as Array<string | number>) : '', field, expires })
 }
 
 // The value the row holds in one of the field's own readable fields, such as its type field.
@@ -68,7 +67,7 @@ const fileObject = async (files: FilesRuntime, access: RequestAccess, row: Row, 
   const size = sizeOf(access, row, field) ?? ref.size
   const type = typeOf(access, row, field) ?? files.types.servedType(ref.path)
   const described = { uri: value, name: ref.name, type, ...(size !== undefined && { size }), ...(placeholder !== undefined && { placeholder }) }
-  const link = await linker(files, access, row, field.name, ref, expires)
+  const link = linker(files, access, row, field.name, ref, expires)
   if (!link) return described
   const variants: Record<string, FileVariantObject> = {}
   for (const [name, path] of Object.entries(variantPaths(ref))) {

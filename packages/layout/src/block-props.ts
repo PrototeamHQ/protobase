@@ -483,6 +483,8 @@ export type LinkProps = ({ to: AppAddress; href?: never } | { href: string; to?:
   reload?: boolean
   /** With an `https:` or `http:` `href`, opens it in this tab, as the app's own pages open, instead of a new one. */
   sameTab?: boolean
+  /** With an `href` that is a path, opens it in a new tab instead of this one, such as a file beside a form being filled in. */
+  newTab?: boolean
   /**
    * Followed, it first posts to the API function `function`, with `body` filled where it draws, and goes where the
    * answer's `url` says, an `https:` URL or a path on the app's origin, such as an app's signed-in address once its

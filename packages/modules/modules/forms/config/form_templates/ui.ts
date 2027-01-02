@@ -21,6 +21,7 @@ export const formTemplatesViewIn = (about: readonly AboutResource[]) => view<Ret
   .layout((r) => [
     l.section('Form', [r.name, r.slug, r.access, ...(about.length > 0 ? [r.about] : []), r.thanks, r.archived]),
     l.related('Questions', { resource: 'form_questions', field: 'template_id', lines: { details: ['choices', 'help', 'shown_if_id', 'shown_answers'] }, help: 'People see changes once you publish the form.' }),
+    l.related('Guidance', { resource: 'form_guidance', field: 'template_id', columns: ['question_id', 'above', 'below', 'answers', 'message'], help: 'What the form says under a question for some answers, such as a reading above a limit. People see changes once you publish the form.' }),
     l.related('Filled in', { resource: 'form_submissions', field: 'template_id', columns: ['submitted_at', 'submitted_by', 'search_text'], sort: 'submitted_at desc' }),
     l.related('Published versions', { resource: 'form_versions', field: 'template_id', columns: ['number', 'published_at', 'published_by'], sort: 'number desc' }),
   ])

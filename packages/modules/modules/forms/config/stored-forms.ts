@@ -1,5 +1,5 @@
 import { sql, type RawBuilder } from 'kysely'
-import { formSource, type RecordAddress } from '@protobase/schema'
+import { formSource, type FormTools, type RecordAddress } from '@protobase/schema'
 import { formLayout } from '../form/form-layout'
 import { askedOf, isFileType, type Question } from '../form/question'
 import { questionModels } from '../form/question-fields'
@@ -10,11 +10,17 @@ const isKey = (text: string) => /^\d{1,18}$/.test(text)
 
 type StoredFiles = Record<string, string>
 type StoredLinks = Array<RecordAddress & { id: string }> | null
-type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null; records: RecordAddress[] | null; links: StoredLinks }
+type StoredForm = { organization_id: string; name: string; thanks: string; access: 'signed_in' | 'public'; version_id: string; questions: Question[]; about: string | null; files: StoredFiles | null; documents: StoredFiles | null; records: RecordAddress[] | null; links: StoredLinks }
 
 // The links of a submission, which tell its records only to who may read them
 const linksOf = (submission: RawBuilder<unknown>) => sql`(select jsonb_agg(jsonb_build_object('resource', resource, 'key', record_key, 'id', id::text)) from forms.links where submission_id = ${submission})`
 const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Object.fromEntries((links ?? []).map(({ id, resource, key }) => [`${resource}/${key}`, id])) })
+
+// Where the PDFs of a version open, by the file each is stored as
+const documentUrls = async (documents: StoredFiles, fileUrl: FormTools['fileUrl']) => {
+  const urls = await Promise.all(Object.entries(documents).map(async ([uri, key]) => [uri, await fileUrl({ resource: 'form_documents', key, field: 'file', uri })] as const))
+  return new Map(urls.flatMap(([uri, url]) => (url === undefined ? [] : [[uri, url] as const])))
+}
 
 /**
  * The published forms of `forms.templates`, each at its address: filling one in makes a submission of its version. One
@@ -23,7 +29,7 @@ const formLinks = (links: StoredLinks) => ({ resource: 'form_links', keys: Objec
 export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
   reopens: true,
   about: Object.fromEntries(about.map(({ resource, key }) => [resource, key])),
-  find: async (db, { name, version, submission, about: resource }) => {
+  find: async (db, { name, version, submission, about: resource }, { fileUrl }) => {
     if (submission !== undefined && !isKey(submission)) return
     // One already begun opens in its own version, also once its form is archived
     const asked = submission === undefined
@@ -32,12 +38,14 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
     const { rows: [form] } = await sql<StoredForm>`
       select t.organization_id, t.name, t.thanks, t.access, t.about, v.id as version_id, v.questions,
         ${submission === undefined ? sql`null` : sql`(select jsonb_object_agg(question, id::text) from forms.answers where organization_id = t.organization_id and submission_id = ${submission}::bigint and file is not null)`} as files,
+        (select jsonb_object_agg(file, id::text) from forms.documents where version_id = v.id) as documents,
         ${submission === undefined ? sql`null` : sql`(select about from forms.submissions where id = ${submission}::bigint)`} as records,
         ${submission === undefined ? sql`null` : linksOf(sql`${submission}::bigint`)} as links
       from forms.templates t join forms.versions v on v.template_id = t.id
       where t.slug = ${name} and ${asked}
       order by v.number desc limit 1`.execute(db)
     if (!form || !isAboutNow(about, form.about)) return
+    const urls = await documentUrls(form.documents ?? {}, fileUrl)
     return {
       title: form.name,
       thanks: form.thanks,
@@ -45,7 +53,7 @@ export const storedFormsIn = (about: readonly AboutResource[]) => formSource({
       tenant: form.organization_id,
       version: String(form.version_id),
       questions: askedOf(form.questions).map(({ key }) => key),
-      layout: formLayout(form.questions),
+      layout: formLayout(form.questions, urls),
       ...questionModels(name, form.questions),
       creates: { resource: 'form_submissions', values: { version_id: form.version_id }, answers: 'answers', status: { field: 'status', draft: 'draft', sent: 'submitted' }, ...(form.about !== null && { about: 'about' }) },
       ...(form.records && { about: form.records, links: formLinks(form.links) }),

@@ -2,18 +2,22 @@ import { sql } from 'kysely'
 import { f, FieldIssue, resource } from '@protobase/schema'
 import { choicesIn } from '../../form/choices'
 import { publicProblem } from '../../form/public-problem'
+import { guidanceOf, type WrittenGuidance } from '../../form/guidance'
 import type { Question, QuestionType } from '../../form/question'
 import { neverShown, shownWhen } from '../../form/shown-when'
 
-type QuestionRow = { id: string; key: string; label: string; help: string | null; type: QuestionType; required: boolean; choices: string | null; shown_if_id: string | null; shown_answers: string | null }
+type QuestionRow = { id: string; key: string; label: string; help: string | null; type: QuestionType; required: boolean; choices: string | null; shown_if_id: string | null; shown_answers: string | null; guidance: WrittenGuidance[] }
 
 const published = ({ key, label, help, type, required, choices }: QuestionRow): Question => ({
   key, label, type, required, ...(help && { help }), ...(choices && { choices: choicesIn(choices) }),
 })
 
-// The questions as they are asked, each with the answers it shows for
+// The questions as they are asked, each with the answers it shows for and the guidance for its own
 const publishedAll = (rows: readonly QuestionRow[]) => {
-  const questions = rows.map(published)
+  const questions = rows.map((row): Question => {
+    const question = published(row)
+    return { ...question, ...(row.guidance.length > 0 && { guidance: row.guidance.map((each) => guidanceOf(question, each)) }) }
+  })
   const asked = questions.map((question, index): Question => {
     const { shown_if_id, shown_answers } = rows[index]!
     if (shown_if_id === null) return question
@@ -47,7 +51,13 @@ export const formVersions = resource('form_versions')
     if (!template) throw new FieldIssue('template_id', 'There is no such form')
     // One the app got since would open in its place
     if (servesForm(template.slug)) throw new FieldIssue('template_id', `The app has a form of its own at the address "${template.slug}", so give this one another`)
-    const { rows } = await sql<QuestionRow>`select id, key, label, help, type, required, choices, shown_if_id, shown_answers from forms.questions where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
+    // Each with its guidance in one statement, which reads one moment: a question deleted in between two would be published without its warning
+    const { rows } = await sql<QuestionRow>`
+      select id, key, label, help, type, required, choices, shown_if_id, shown_answers, coalesce((
+        select jsonb_agg(jsonb_build_object('above', above::text, 'below', below::text, 'answers', g.answers, 'message', message, 'document', document, 'document_label', document_label, 'phone', phone, 'phone_label', phone_label) order by g.id)
+        from forms.guidance g where g.question_id = q.id
+      ), '[]') as guidance
+      from forms.questions q where template_id = ${values.template_id} and organization_id = ${tenant} order by position`.execute(trx)
     if (rows.every(({ type }) => type === 'section')) throw new FieldIssue('template_id', 'Add a question before you publish the form')
     const problem = template.access === 'public' ? publicProblem(rows) : undefined
     if (problem) throw new FieldIssue('template_id', problem)

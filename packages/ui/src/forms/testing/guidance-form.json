@@ -1,0 +1,231 @@
+{
+  "fields": [
+    "co_ppm",
+    "seal",
+    "safe"
+  ],
+  "resource": {
+    "name": "form:co-reading",
+    "table": {
+      "schema": "forms",
+      "name": "answers"
+    },
+    "fields": {
+      "id": {
+        "name": "id",
+        "column": "id",
+        "type": "bigint",
+        "nullable": false,
+        "readOnly": true,
+        "filterable": false,
+        "sortable": false,
+        "aliases": []
+      },
+      "co_ppm": {
+        "name": "co_ppm",
+        "column": "co_ppm",
+        "type": "decimal",
+        "nullable": false,
+        "readOnly": false,
+        "filterable": false,
+        "sortable": false,
+        "aliases": []
+      },
+      "seal": {
+        "name": "seal",
+        "column": "seal",
+        "type": "enum",
+        "nullable": true,
+        "readOnly": false,
+        "filterable": false,
+        "sortable": false,
+        "aliases": [],
+        "enumValues": [
+          "Whole",
+          "Broken"
+        ]
+      },
+      "safe": {
+        "name": "safe",
+        "column": "safe",
+        "type": "boolean",
+        "nullable": true,
+        "readOnly": false,
+        "filterable": false,
+        "sortable": false,
+        "aliases": []
+      }
+    },
+    "primaryKey": [
+      "id"
+    ]
+  },
+  "view": {
+    "resource": "form:co-reading",
+    "fields": {
+      "co_ppm": {
+        "label": "CO (ppm)"
+      },
+      "seal": {
+        "label": "Seal",
+        "valueLabels": {
+          "Whole": "Whole",
+          "Broken": "Broken"
+        }
+      },
+      "safe": {
+        "label": "Left safe"
+      }
+    },
+    "filters": [],
+    "layout": [],
+    "actions": [],
+    "createPage": {
+      "type": "CreatePage",
+      "props": {
+        "clearHidden": true
+      },
+      "children": [
+        {
+          "type": "FieldInput",
+          "props": {
+            "source": "co_ppm"
+          },
+          "children": []
+        },
+        {
+          "type": "Show",
+          "props": {
+            "when": "@form.co_ppm > 9"
+          },
+          "children": [
+            {
+              "type": "Banner",
+              "props": {
+                "tone": "warning"
+              },
+              "children": [
+                {
+                  "type": "Text",
+                  "props": {
+                    "className": "whitespace-pre-line"
+                  },
+                  "children": [
+                    "Measure again after ten minutes.\nStill above 9? Call your supervisor before you leave."
+                  ]
+                },
+                {
+                  "type": "Row",
+                  "props": {
+                    "className": "mt-2 flex-wrap gap-2"
+                  },
+                  "children": [
+                    {
+                      "type": "Box",
+                      "props": {},
+                      "children": [
+                        {
+                          "type": "Link",
+                          "props": {
+                            "href": "/api/files/co-steps.pdf",
+                            "newTab": true,
+                            "variant": "secondary",
+                            "className": "max-sm:min-h-11"
+                          },
+                          "children": [
+                            "What to do at high CO"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Box",
+                      "props": {},
+                      "children": [
+                        {
+                          "type": "Link",
+                          "props": {
+                            "href": "tel:+31201234567",
+                            "variant": "secondary",
+                            "className": "max-sm:min-h-11"
+                          },
+                          "children": [
+                            "Call who is on duty"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "FieldInput",
+          "props": {
+            "source": "seal"
+          },
+          "children": []
+        },
+        {
+          "type": "Show",
+          "props": {
+            "when": "@form.seal = \"Broken\""
+          },
+          "children": [
+            {
+              "type": "Banner",
+              "props": {
+                "tone": "warning"
+              },
+              "children": [
+                {
+                  "type": "Text",
+                  "props": {
+                    "className": "whitespace-pre-line"
+                  },
+                  "children": [
+                    "Replace the seal."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "FieldInput",
+          "props": {
+            "source": "safe"
+          },
+          "children": []
+        },
+        {
+          "type": "Show",
+          "props": {
+            "when": "@form.safe = false"
+          },
+          "children": [
+            {
+              "type": "Banner",
+              "props": {
+                "tone": "warning"
+              },
+              "children": [
+                {
+                  "type": "Text",
+                  "props": {
+                    "className": "whitespace-pre-line"
+                  },
+                  "children": [
+                    "Close the valve before you leave."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

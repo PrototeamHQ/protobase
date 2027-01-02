@@ -131,12 +131,33 @@ export type ListedForm = {
   }
 }
 
+/** A file a record of the app holds. */
+export type HeldFile = {
+  /** The resource of the record. */
+  resource: string
+  /** The record's key, as in its address. */
+  key: string
+  /** The file field that holds it. */
+  field: string
+  /** The file as the field stores it. */
+  uri: string
+}
+
+/** What a {@link FormSource} makes its forms with. */
+export type FormTools = {
+  /**
+   * A link to a file for whoever gets the form, such as a PDF a `Link` of its `layout` opens. It works for a day, as long
+   * as the record holds the file. `undefined` for a file of a storage provider the app does not have.
+   */
+  fileUrl: (file: HeldFile) => Promise<string | undefined>
+}
+
 /** What `formSource(...)` takes. */
 export type FormSourceInput = {
   /** The resources whose records its forms are about, each with its one primary key field, which the app checks as it starts. */
   about?: Readonly<Record<string, string>>
   /** The form at a name, read from the app's database; `undefined` when there is none. */
-  find: (db: Kysely<any>, asked: FormAsked) => Promise<SourcedForm | undefined>
+  find: (db: Kysely<any>, asked: FormAsked, tools: FormTools) => Promise<SourcedForm | undefined>
   /** That its `find` takes `submission`, and gives the form only for one filled in at that name. Without it, none is opened again, changed or finished later. */
   reopens?: true
   /** The forms to fill in, for the page that lists them: those about records of `about`, or those about none, and the unfinished ones of `user`. */

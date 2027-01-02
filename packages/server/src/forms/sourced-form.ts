@@ -1,7 +1,9 @@
 import { defaultFormPage, formPage, type LayoutNode } from '@protobase/layout'
-import type { FormAsked, FormSource, RecordAddress, SourcedForm } from '@protobase/schema'
+import type { FormAsked, FormSource, FormTools, RecordAddress, SourcedForm } from '@protobase/schema'
 import { defaultPerMinute } from '@protobase/schema/internal'
 import type { Deps } from '../deps'
+import { dayExpiry } from '../files/download-url'
+import { heldFileUrl } from '../files/file-link'
 import { badRequest, HttpProblem } from '../problem'
 import { snapshotReadTransaction } from '../transactions'
 import type { FieldError } from '../validate-body'
@@ -16,13 +18,16 @@ const served = (name: string, { title, thanks, access, perMinute = defaultPerMin
   tree: layout ? formPage(layout as LayoutNode) : defaultFormPage(questions),
 })
 
+/** What the app's form sources make their forms with. */
+export const formTools = ({ files }: Pick<Deps, 'files'>): FormTools => ({ fileUrl: (file) => heldFileUrl(files, file, dayExpiry()) })
+
 /**
  * The form of the app's source at the address `asked` for. One that was filled in is asked only of a source that says it
  * opens those again (`reopens`).
  */
-export const findSourcedForm = async ({ db, statementTimeoutMs }: Pick<Deps, 'db' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
+export const findSourcedForm = async ({ db, files, statementTimeoutMs }: Pick<Deps, 'db' | 'files' | 'statementTimeoutMs'>, source: FormSource, asked: FormAsked) => {
   if (asked.submission !== undefined && !source.reopens) return
-  const find = (trx: Deps['db']) => source.find(trx, asked)
+  const find = (trx: Deps['db']) => source.find(trx, asked, formTools({ files }))
   const form = await (db.isTransaction ? find(db) : snapshotReadTransaction(db, statementTimeoutMs, find))
   return form && served(asked.name, form, source.reopens === true)
 }

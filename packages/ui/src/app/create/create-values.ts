@@ -82,9 +82,9 @@ export const openedDraft = (model: ResourceModel, answers: Readonly<Record<strin
     return [[name, field.type === 'file' ? value : toFieldDraft(field, value)]]
   }))
 
-/** `body` with each answer that is still as it `opened` sent as it was given, so a number is not read again in the reader's language. */
-export const untouchedAnswers = (model: ResourceModel, body: Record<string, unknown>, draft: Draft, opened: Draft, answers: Readonly<Record<string, unknown>>) =>
-  Object.fromEntries(Object.entries(body).map(([name, value]) => [name, Object.hasOwn(opened, name) && draft[name] === opened[name] && model.fields[name]?.type !== 'file' ? answers[name] : value]))
+/** `body` with each answer of `kept`, those nobody changed, sent as it was given, so a number is not read again in the reader's language. */
+export const untouchedAnswers = (model: ResourceModel, body: Record<string, unknown>, kept: ReadonlySet<string>, answers: Readonly<Record<string, unknown>>) =>
+  Object.fromEntries(Object.entries(body).map(([name, value]) => [name, kept.has(name) && model.fields[name]?.type !== 'file' ? answers[name] : value]))
 
 export const hasDatabaseDefault = (field: FieldModel) => Boolean(field.default && 'db' in field.default)
 
