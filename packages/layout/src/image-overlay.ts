@@ -1,6 +1,6 @@
 import type { Styled } from './block-props'
 import { defineBlock } from './create-node'
-import type { LayoutChildren, LayoutNode } from './node'
+import type { LayoutChild, LayoutChildren, LayoutNode } from './node'
 import { walkTree } from './walk'
 
 // Fields on a picture of what they are about. A place on it is a share of
@@ -37,9 +37,12 @@ export const pinsOf = (overlay: LayoutNode): LayoutNode[] => {
 // What may stand between a picture and its pins: conditions on which of them show
 const wrappers: ReadonlySet<string> = new Set(['Show', 'Switch', 'Match', 'Fragment'])
 
+// What an element puts on the picture: its children, or the `fallback` of a `Show` or `Switch` in their place
+const drawnBy = ({ children, props: { fallback = [] } }: LayoutNode) => [...children, ...(Array.isArray(fallback) ? fallback : [fallback])] as LayoutChild[]
+
 // Anything else on a picture has no place on it
 const strayProblems = (parent: LayoutNode, path: string): string[] =>
-  parent.children.flatMap((child) => {
+  drawnBy(parent).flatMap((child) => {
     if (typeof child === 'string') return child.trim() === '' ? [] : [`${path}: <ImageOverlay> holds <Pin>s, not text; put it in one`]
     if (isOf(child, 'Pin')) return []
     return !child.custom && wrappers.has(child.type) ? strayProblems(child, path) : [`${path}: <ImageOverlay> holds <Pin>s; put <${child.type}> in one`]
