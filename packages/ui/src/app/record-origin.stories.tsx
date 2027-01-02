@@ -240,6 +240,38 @@ export const UnreadOrganizationChecks: StoryObj = {
   },
 }
 
+const flaky = { failing: false, failures: 0 }
+
+const flakySession = (): AuthSession => {
+  const acme = inOrganization('acme')
+  const current = () => {
+    if (!flaky.failing) return acme.organizations.current()
+    flaky.failures += 1
+    return Promise.reject(new NetworkError())
+  }
+  return { ...acme, organizations: { ...acme.organizations, current } }
+}
+
+export const FailedRefreshChecks: StoryObj = {
+  name: 'A failed refresh of the organization keeps the way back (checks)',
+  tags: ['play', '!dev'],
+  render: () => {
+    Object.assign(flaky, { failing: false, failures: 0 })
+    const auth = flakySession()
+    return renderShared(auth, auth)()
+  },
+  play: async ({ canvasElement }) => {
+    await openClient(canvasElement)
+    flaky.failing = true
+    // Coming back to the tab reads the organization again
+    window.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(flaky.failures).toBeGreaterThan(0))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(trailLinks(canvasElement)).toHaveLength(2)
+    expect(keptInTab()).toContain('Fix the leak')
+  },
+}
+
 export const SignOutChecks: StoryObj = {
   name: 'Signing out leaves no title or filter in the tab (checks)',
   tags: ['play', '!dev'],
